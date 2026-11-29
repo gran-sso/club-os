@@ -66,8 +66,10 @@ The payload inside Part 1 must adhere to this exact schema:
   "licensee": "Malabar Club Secretariat",
   "system_id": "37FA1B9EC09C1B22",
   "edition": "Enterprise Clubhouse Suite",
+  "license_type": "perpetual",
   "issued_at": "2026-11-29",
-  "expires_at": "2027-11-29",
+  "expires_at": null,
+  "amc_valid_until": "2027-11-29",
   "modules": [
     "membership",
     "member_portal",
@@ -99,8 +101,11 @@ The payload inside Part 1 must adhere to this exact schema:
 - `licensee` *(string, required)*: Legal purchasing entity (e.g. "Malabar Club, Vadakkencherry").
 - `system_id` *(string, required)*: Unique 16-hex installation fingerprint from the club server.
 - `edition` *(string, required)*: Commercial package name (*e.g., "Bar & F&B Edition", "Sports Club Suite", "Enterprise Clubhouse Suite"*).
+- `license_type` *(string, default: "perpetual")*: `"perpetual"` (lifetime software ownership) or `"subscription"`.
 - `issued_at` *(string YYYY-MM-DD, required)*: Date of license generation.
-- `expires_at` *(string YYYY-MM-DD or null, required)*: Expiration date. If `null`, license is perpetual.
+- `expires_at` *(string YYYY-MM-DD or null, required)*: Software execution expiration date. For perpetual licenses, this is `null` (lifetime operational rights).
+- `amc_valid_until` *(string YYYY-MM-DD, required)*: Annual Maintenance Contract (AMC) renewal boundary.
+  - **Critical Rule:** If AMC expires, purchased modules **remain 100% active and operational** under the club's perpetual grant. Only new software updates, premium cloud sync (e.g. WhatsApp notifications), and Skysys technical support tickets are held pending AMC renewal.
 - `modules` *(array of strings, required)*: List of unlocked module IDs. Must include `'membership'`.
 - `limits` *(object, optional)*: Authorized capacity caps for governance auditing.
 - `metadata` *(object, optional)*: Commercial contract number and support tier details.

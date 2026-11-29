@@ -15,7 +15,9 @@ class ClubLicenseCommand extends Command
         {--edition= : Commercial edition name (for generate)}
         {--club= : Club / Licensee name (for generate)}
         {--code= : Short club code (for generate)}
-        {--expires= : Expiry date YYYY-MM-DD or "+1 year" (for generate)}
+        {--expires= : Subscription expiry date YYYY-MM-DD (omit or pass --perpetual for perpetual license)}
+        {--perpetual : Issue as a lifetime perpetual license (default)}
+        {--amc= : AMC validity date YYYY-MM-DD or "+1 year" (for generate)}
         {--secret= : Custom signing secret (for generate/verify)}';
 
     protected $description = 'Inspect, generate, verify, or install Skysys Club OS commercial product license keys.';
@@ -51,12 +53,14 @@ class ClubLicenseCommand extends Command
             [
                 ['System ID', $systemId],
                 ['Status', $info['status_label'] ?? $info['status']],
+                ['License Type', !empty($info['is_perpetual']) ? 'Perpetual (Lifetime Ownership)' : 'Subscription'],
                 ['Edition', $info['edition'] ?? 'Unknown'],
                 ['Licensee', $info['licensee'] ?? config('club.name')],
                 ['Club Code', $info['club_code'] ?? config('club.short_name')],
                 ['Issued At', $info['issued_at'] ?? 'N/A'],
-                ['Expires At', $info['expires_at'] ?? 'Never (Perpetual)'],
-                ['Days Remaining', $info['days_remaining'] !== null ? "{$info['days_remaining']} days" : 'N/A'],
+                ['Software Expiry', $info['expires_at'] ?? 'Never (Lifetime Perpetual)'],
+                ['AMC Active Until', $info['amc_valid_until'] ?? 'N/A'],
+                ['AMC Status', isset($info['amc_days_remaining']) ? (!empty($info['is_amc_expired']) ? '<fg=yellow;options=bold>AMC Renewal Due</>' : "{$info['amc_days_remaining']} days remaining") : 'N/A'],
                 ['Active Modules', count($activeModules) . ' / ' . count($catalog) . ' unlocked'],
             ]
         );
@@ -101,11 +105,23 @@ class ClubLicenseCommand extends Command
             }
         }
 
-        $expiresInput = (string) ($this->option('expires') ?? '+1 year');
+        $isPerpetual = $this->option('perpetual') || ! $this->option('expires');
+        $expiresAt = null;
+        if (! $isPerpetual && $this->option('expires')) {
+            try {
+                $expiresAt = Carbon::parse((string) $this->option('expires'))->toDateString();
+            } catch (\Throwable $e) {
+                $this->error("Invalid expires date: {$this->option('expires')}");
+
+                return self::FAILURE;
+            }
+        }
+
+        $amcInput = (string) ($this->option('amc') ?? '+1 year');
         try {
-            $expiresAt = Carbon::parse($expiresInput)->toDateString();
+            $amcValidUntil = Carbon::parse($amcInput)->toDateString();
         } catch (\Throwable $e) {
-            $this->error("Invalid expires date: {$expiresInput}");
+            $this->error("Invalid amc date: {$amcInput}");
 
             return self::FAILURE;
         }
@@ -115,8 +131,10 @@ class ClubLicenseCommand extends Command
             'club_code' => (string) ($this->option('code') ?? config('club.short_name', 'MC')),
             'licensee' => (string) ($this->option('club') ?? config('club.name', 'Malabar Club Secretariat')),
             'edition' => (string) ($this->option('edition') ?? 'Custom Commercial Edition'),
+            'license_type' => $isPerpetual ? 'perpetual' : 'subscription',
             'issued_at' => Carbon::now()->toDateString(),
             'expires_at' => $expiresAt,
+            'amc_valid_until' => $amcValidUntil,
             'modules' => $modules,
             'limits' => [
                 'max_members' => 5000,
@@ -134,7 +152,8 @@ class ClubLicenseCommand extends Command
 
         $this->line("Edition:        <fg=cyan>{$payload['edition']}</>");
         $this->line("Licensee:       <fg=cyan>{$payload['licensee']}</>");
-        $this->line("Expires:        <fg=cyan>{$payload['expires_at']}</>");
+        $this->line("License Type:   <fg=cyan>" . ($isPerpetual ? 'Perpetual (Lifetime Ownership)' : 'Subscription') . "</>");
+        $this->line("AMC Valid Till: <fg=cyan>{$payload['amc_valid_until']}</>");
         $this->line('Modules (' . count($modules) . '):  <fg=cyan>' . implode(', ', $modules) . '</>');
         $this->newLine();
 

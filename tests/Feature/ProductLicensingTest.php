@@ -226,4 +226,46 @@ class ProductLicensingTest extends TestCase
         $response->assertSee('Enter License Key', false);
         $response->assertSee('https://www.skysysonline.com/', false);
     }
+
+    public function test_perpetual_license_with_yearly_amc_keeps_modules_active_even_when_amc_expires(): void
+    {
+        // 1. Perpetual license with active AMC
+        $perpetualKey = LicenseManager::generateLicenseKey([
+            'edition' => 'Perpetual Clubhouse Edition',
+            'license_type' => 'perpetual',
+            'expires_at' => null,
+            'amc_valid_until' => Carbon::now()->addMonths(6)->toDateString(),
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+
+        $verified = LicenseManager::verifyLicenseKey($perpetualKey);
+        $this->assertTrue($verified['valid']);
+        $this->assertTrue($verified['is_perpetual']);
+        $this->assertNull($verified['expires_at']);
+        $this->assertFalse($verified['is_amc_expired']);
+        $this->assertEquals('active', $verified['status']);
+
+        LicenseManager::installLicenseKey($perpetualKey);
+        $this->assertTrue(LicenseManager::isActive('pos_counter'));
+
+        // 2. Perpetual license where AMC has lapsed
+        $lapsedAmcKey = LicenseManager::generateLicenseKey([
+            'edition' => 'Perpetual Clubhouse Edition',
+            'license_type' => 'perpetual',
+            'expires_at' => null,
+            'amc_valid_until' => Carbon::now()->subMonths(2)->toDateString(),
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+
+        $lapsedVerified = LicenseManager::verifyLicenseKey($lapsedAmcKey);
+        $this->assertTrue($lapsedVerified['valid'], 'Perpetual license must remain valid even if AMC is expired');
+        $this->assertTrue($lapsedVerified['is_perpetual']);
+        $this->assertTrue($lapsedVerified['is_amc_expired']);
+        $this->assertEquals('amc_due', $lapsedVerified['status']);
+        $this->assertStringContainsString('AMC Renewal Due', $lapsedVerified['status_label']);
+
+        LicenseManager::installLicenseKey($lapsedAmcKey);
+        // Crucial business rule: Purchased modules remain completely active and operational
+        $this->assertTrue(LicenseManager::isActive('pos_counter'));
+    }
 }

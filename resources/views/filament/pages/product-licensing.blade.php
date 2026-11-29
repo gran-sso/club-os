@@ -47,7 +47,19 @@
                             <span><strong>Licensee:</strong> {{ $licenseInfo['licensee'] ?? config('club.name') }}</span>
                             <span class="text-slate-300">•</span>
                             <span><strong>Club Code:</strong> {{ $licenseInfo['club_code'] ?? config('club.short_name') }}</span>
-                            @if(!empty($licenseInfo['expires_at']))
+                            <span class="text-slate-300">•</span>
+                            <span><strong>License Type:</strong> <span class="font-bold text-teal-800">{{ !empty($licenseInfo['is_perpetual']) ? 'Perpetual (Lifetime)' : 'Subscription' }}</span></span>
+                            @if(!empty($licenseInfo['amc_valid_until']))
+                                <span class="text-slate-300">•</span>
+                                <span><strong>AMC Active Until:</strong> {{ \Carbon\Carbon::parse($licenseInfo['amc_valid_until'])->format('d M Y') }}</span>
+                                @if(isset($licenseInfo['amc_days_remaining']))
+                                    @if(!empty($licenseInfo['is_amc_expired']))
+                                        <span class="font-bold text-amber-700">(AMC Renewal Due)</span>
+                                    @else
+                                        <span class="font-bold text-emerald-700">({{ $licenseInfo['amc_days_remaining'] }} days)</span>
+                                    @endif
+                                @endif
+                            @elseif(!empty($licenseInfo['expires_at']))
                                 <span class="text-slate-300">•</span>
                                 <span><strong>Valid Until:</strong> {{ \Carbon\Carbon::parse($licenseInfo['expires_at'])->format('d M Y') }}</span>
                                 @if($daysRemaining !== null)

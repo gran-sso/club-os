@@ -282,16 +282,29 @@ class LicenseManager
             ];
         }
 
-        // Check expiration
-        $expiresAt = isset($payload['expires_at']) ? Carbon::parse($payload['expires_at']) : null;
+        // Check license type and expiration
+        $isPerpetual = empty($payload['expires_at']) || ($payload['license_type'] ?? '') === 'perpetual';
+        $expiresAt = (! empty($payload['expires_at'])) ? Carbon::parse($payload['expires_at']) : null;
         $isExpired = $expiresAt ? $expiresAt->isPast() : false;
         $daysRemaining = $expiresAt ? max(0, (int) Carbon::now()->diffInDays($expiresAt, false)) : null;
+
+        // If an expiration date is explicitly passed and has lapsed, the license has expired
+        if ($isExpired) {
+            $isPerpetual = false;
+        }
+
+        // Check AMC (Annual Maintenance Contract)
+        $amcValidUntil = isset($payload['amc_valid_until']) ? Carbon::parse($payload['amc_valid_until']) : null;
+        $isAmcExpired = $amcValidUntil ? $amcValidUntil->isPast() : false;
+        $amcDaysRemaining = $amcValidUntil ? max(0, (int) Carbon::now()->diffInDays($amcValidUntil, false)) : null;
 
         if ($isExpired) {
             return [
                 'valid' => false,
                 'status' => 'expired',
                 'status_label' => 'Subscription License Expired',
+                'license_type' => 'subscription',
+                'is_perpetual' => false,
                 'edition' => $payload['edition'] ?? 'Expired License',
                 'club_name' => $payload['club_name'] ?? config('club.name'),
                 'licensee' => $payload['licensee'] ?? 'Licensed Club',
@@ -299,6 +312,9 @@ class LicenseManager
                 'expires_at' => $payload['expires_at'] ?? null,
                 'days_remaining' => 0,
                 'is_expired' => true,
+                'amc_valid_until' => $payload['amc_valid_until'] ?? null,
+                'amc_days_remaining' => $amcDaysRemaining,
+                'is_amc_expired' => $isAmcExpired,
                 'modules' => ['membership'], // Drop to core on expiry
                 'limits' => $payload['limits'] ?? [],
                 'raw_key' => $key,
@@ -308,17 +324,26 @@ class LicenseManager
         // Ensure core membership is always included
         $modules = array_values(array_unique(array_merge(['membership'], $payload['modules'])));
 
+        $statusLabel = $isPerpetual
+            ? ($isAmcExpired ? 'Perpetual License (AMC Renewal Due)' : 'Perpetual License (AMC Active)')
+            : 'Active Certified License';
+
         return [
             'valid' => true,
-            'status' => 'active',
-            'status_label' => 'Active Certified License',
+            'status' => $isAmcExpired ? 'amc_due' : 'active',
+            'status_label' => $statusLabel,
+            'license_type' => $isPerpetual ? 'perpetual' : 'subscription',
+            'is_perpetual' => $isPerpetual,
             'edition' => $payload['edition'] ?? 'Custom Commercial Edition',
             'club_name' => $payload['club_name'] ?? config('club.name'),
             'club_code' => $payload['club_code'] ?? config('club.short_name'),
             'licensee' => $payload['licensee'] ?? 'Licensed Club',
             'issued_at' => $payload['issued_at'] ?? null,
-            'expires_at' => $payload['expires_at'] ?? null,
+            'expires_at' => $expiresAt?->toDateString(),
             'days_remaining' => $daysRemaining,
+            'amc_valid_until' => $amcValidUntil?->toDateString(),
+            'amc_days_remaining' => $amcDaysRemaining,
+            'is_amc_expired' => $isAmcExpired,
             'is_expired' => false,
             'modules' => $modules,
             'limits' => $payload['limits'] ?? [],
@@ -339,7 +364,8 @@ class LicenseManager
             'licensee' => config('club.name', 'Malabar Club Secretariat'),
             'edition' => 'Enterprise Clubhouse Suite',
             'issued_at' => Carbon::now()->toDateString(),
-            'expires_at' => Carbon::now()->addYear()->toDateString(),
+            'expires_at' => null, // Perpetual lifetime ownership by default
+            'amc_valid_until' => Carbon::now()->addYear()->toDateString(),
             'modules' => array_keys(static::MODULES),
             'limits' => [
                 'max_members' => 5000,
@@ -348,6 +374,9 @@ class LicenseManager
         ];
 
         $merged = array_merge($defaults, $payload);
+        if (! isset($merged['license_type'])) {
+            $merged['license_type'] = ! empty($merged['expires_at']) ? 'subscription' : 'perpetual';
+        }
         $payloadJson = json_encode($merged, JSON_UNESCAPED_SLASHES);
         $b64Payload = base64_encode($payloadJson);
         $signature = hash_hmac('sha256', $payloadJson, $signingSecret);
@@ -396,6 +425,7 @@ class LicenseManager
     public static function removeInstalledLicenseKey(): void
     {
         SystemSetting::where('key', 'club_license_key')->delete();
+        Cache::forget('system_setting.club_license_key');
         Cache::forget('club_os_license_info');
     }
 
