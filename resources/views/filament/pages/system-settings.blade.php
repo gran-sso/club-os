@@ -164,6 +164,34 @@
         <!-- ================================================================= -->
         @if ($activeTab === 'identity')
             <div class="space-y-5 animate-fade-in">
+                <!-- Club OS Commercial Edition & Licensing Summary -->
+                @php
+                    $licenseInfo = \App\Domain\Shared\Services\LicenseManager::getLicenseInfo();
+                    $activeCount = count($licenseInfo['modules'] ?? []);
+                @endphp
+                <div class="p-5 bg-gradient-to-r from-slate-900 via-slate-800 to-teal-950 rounded-3xl text-white shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-10 h-10 rounded-2xl bg-teal-500/20 border border-teal-500/30 flex items-center justify-center text-teal-400 font-bold text-lg shrink-0">
+                            🛡️
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm font-extrabold text-white tracking-tight">{{ $licenseInfo['edition'] ?? 'Club OS Enterprise' }}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                                    {{ !empty($licenseInfo['is_perpetual']) ? 'Perpetual' : 'Subscription' }}
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-300 mt-0.5">
+                                {{ $activeCount }} of 10 commercial modules active • System ID: <code class="font-mono text-teal-300">{{ \App\Domain\Shared\Services\LicenseManager::getSystemId() }}</code>
+                            </p>
+                        </div>
+                    </div>
+                    <a href="{{ url('/admin/product-licensing') }}" class="h-9 px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs shadow-xs transition-all shrink-0 cursor-pointer">
+                        <span>Manage License &amp; Modules</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                    </a>
+                </div>
+
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div>
                         <h3 class="text-sm font-extrabold text-slate-900">Legal Business Profile &amp; Letterhead</h3>

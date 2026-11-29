@@ -10,6 +10,8 @@ use Filament\Support\Icons\Heroicon;
 
 class ProductLicensingPage extends Page
 {
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
     protected static string|\UnitEnum|null $navigationGroup = 'System & Access Control';

@@ -85,6 +85,12 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->userMenuItems([
                 \Filament\Navigation\MenuItem::make()
+                    ->label('Product Licensing')
+                    ->url(fn (): string => url('/admin/product-licensing'))
+                    ->icon(Heroicon::OutlinedShieldCheck)
+                    ->visible(fn (): bool => (bool) ($user = auth()->user())
+                        && ($user->isSuperAdmin() || $user->hasClubPermission('settings.manage'))),
+                \Filament\Navigation\MenuItem::make()
                     ->label('Change My Password')
                     ->url(fn (): string => route('password.change'))
                     ->icon(Heroicon::OutlinedKey),
