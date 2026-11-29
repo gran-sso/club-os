@@ -65,6 +65,11 @@ class IntegrationStatusPage extends Page
 
     public static function canAccess(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('tally_bridge') &&
+            ! \App\Domain\Shared\Services\LicenseManager::isActive('hardware_access')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['integrations.view', 'integrations.manage']));

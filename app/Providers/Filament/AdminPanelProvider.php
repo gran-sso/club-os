@@ -80,6 +80,7 @@ class AdminPanelProvider extends PanelProvider
                     ->sort(-1)
                     ->visible(fn (): bool => (bool) ($user = auth()->user())
                         && ! $user->isSuperAdmin()
+                        && \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter')
                         && $user->hasClubPermission('counter.operate')),
             ])
             ->userMenuItems([

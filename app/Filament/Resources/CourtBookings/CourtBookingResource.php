@@ -70,6 +70,10 @@ class CourtBookingResource extends Resource
 
     public static function canViewAny(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('sports')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['courts.view_schedule', 'courts.manage_bookings']));

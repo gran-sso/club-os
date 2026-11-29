@@ -45,6 +45,10 @@ class FinancialReportsPage extends Page
 
     public static function canAccess(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('accounting')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasClubPermission('reports.view'));

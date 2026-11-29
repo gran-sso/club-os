@@ -71,6 +71,10 @@ class FacilitySubscriptionResource extends Resource
 
     public static function canViewAny(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('sports')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['subscriptions.view', 'subscriptions.manage']));

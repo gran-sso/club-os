@@ -60,4 +60,17 @@ return [
     'pos' => [
         'max_held_tabs' => (int) env('CLUB_POS_MAX_HELD_TABS', 50),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Product Licensing & Commercial Modularity
+    |--------------------------------------------------------------------------
+    |
+    | Master signing secret and default commercial license key configuration.
+    |
+    */
+    'licensing' => [
+        'secret' => env('SKYSYS_LICENSE_SECRET', env('APP_KEY', 'skysys-malabar-club-master-signing-secret')),
+        'key' => env('CLUB_LICENSE_KEY', null),
+    ],
 ];

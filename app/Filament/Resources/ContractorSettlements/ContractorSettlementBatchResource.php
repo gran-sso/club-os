@@ -58,6 +58,10 @@ class ContractorSettlementBatchResource extends Resource
 
     public static function canViewAny(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('food_contractor')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['contractor.view', 'contractor.settle']));

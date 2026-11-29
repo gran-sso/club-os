@@ -75,6 +75,10 @@ class SupplierResource extends Resource
 
     public static function canViewAny(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('inventory')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['suppliers.view', 'suppliers.manage']));

@@ -37,7 +37,7 @@ Route::middleware(['auth:web'])->group(function () {
 
     // Operational routes guarded by mandatory password setup
     Route::middleware([\App\Http\Middleware\EnsurePasswordIsChanged::class])->group(function () {
-        Route::get('/pos', CounterPos::class)->name('pos');
+        Route::get('/pos', CounterPos::class)->middleware('module:pos_counter')->name('pos');
         Route::get('/documents/members/{member}/{filename}', [\App\Http\Controllers\DocumentController::class, 'showMemberDocument'])
             ->name('members.documents.show');
         Route::get('/documents/dependents/{dependent}/photo', [\App\Http\Controllers\DocumentController::class, 'showDependentPhoto'])
@@ -53,7 +53,7 @@ Route::prefix('member')->name('member.')->group(function () {
     Route::post('/activate', [MemberAuthController::class, 'activate'])->middleware('throttle:10,1')->name('activate.submit');
     Route::post('/logout', [MemberAuthController::class, 'logout'])->name('logout');
 
-    Route::middleware(['auth:member'])->group(function () {
+    Route::middleware(['auth:member', 'module:member_portal'])->group(function () {
         Route::get('/', function () {
             return redirect()->route('member.dashboard');
         });

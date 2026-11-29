@@ -38,6 +38,10 @@ class CounterStationsPulseWidget extends Widget
 
     public static function canView(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['shifts.view', 'shifts.manage']));

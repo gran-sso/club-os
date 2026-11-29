@@ -21,6 +21,11 @@ class FrontDeskPulseWidget extends Widget
 
     public static function canView(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('lodging') &&
+            ! \App\Domain\Shared\Services\LicenseManager::isActive('sports')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['rooms.view_rack', 'courts.view_schedule']));

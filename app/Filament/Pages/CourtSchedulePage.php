@@ -31,6 +31,10 @@ class CourtSchedulePage extends Page
 
     public static function canAccess(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('sports')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasClubPermission('courts.view_schedule'));

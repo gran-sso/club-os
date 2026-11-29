@@ -3260,6 +3260,33 @@ For environments where full browser automation is unavailable, operators should 
   - Added `test_favicon_and_brand_icon_assets_exist_and_are_referenced` in [`tests/Feature/PoweredBySkysysFooterTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/PoweredBySkysysFooterTest.php): 15 tests passed, 140 assertions, 0 errors.
   - Built production assets (`npm run build`).
 
+### 2026-11-29: Commercial Modularisation & Master Product Licensing Control Panel
+
+- **Objective:** Modularise Club OS into 10 autonomous product modules (Bar POS, Membership, Lodging, Sports, Inventory, Food Contractor, Accounting, Access Control, Tally, Member PWA) and establish a Master Product Licensing Control Panel powered by Option B (Cryptographically Signed HMAC-SHA256 License Keys).
+- **Implementation:**
+  1. **Commercial Module Catalog & Offline Cryptographic Engine:**
+     - Defined 10 distinct modules in [`app/Domain/Shared/Services/LicenseManager.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Shared/Services/LicenseManager.php): `membership` (Core Foundation, always active), `member_portal`, `pos_counter`, `inventory`, `food_contractor`, `lodging`, `sports`, `hardware_access`, `tally_bridge`, and `accounting`.
+     - Built HMAC-SHA256 offline verification engine for `SKYSYS-LIC-{BASE64_PAYLOAD}.{HEX_SIGNATURE}` license strings with tamper detection, expiration validation, System ID generation, and automatic 365-day evaluation mode fallback in non-production environments.
+     - Updated [`config/club.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/config/club.php) with `licensing` configuration block (`secret`, `key`).
+  2. **Route Gating & Branded 403 Unlicensed Screen:**
+     - Created `RequireModule` middleware in [`app/Http/Middleware/RequireModule.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Http/Middleware/RequireModule.php) and registered alias `'module'` in [`bootstrap/app.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/bootstrap/app.php).
+     - Built branded error view [`resources/views/errors/module-unlicensed.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/errors/module-unlicensed.blade.php) featuring module details, installed edition, return to dashboard, and contact link to `https://www.skysysonline.com/`.
+     - Guarded `/pos` (`module:pos_counter`) and authenticated `/member/*` routes (`module:member_portal`) in [`routes/web.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/routes/web.php).
+  3. **Filament Back-Office Resource & Page Gating:**
+     - Conditionally hidden navigation items in [`app/Providers/Filament/AdminPanelProvider.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Providers/Filament/AdminPanelProvider.php) and topbar links in [`resources/views/layouts/app.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/layouts/app.blade.php).
+     - Applied `LicenseManager::isActive()` checks across `canAccess()` in `RoomRackPage`, `CourtSchedulePage`, `FinancialReportsPage`, `IntegrationStatusPage`.
+     - Applied `LicenseManager::isActive()` checks across `canViewAny()` in 17 Filament resources (`RoomReservationResource`, `CourtBookingResource`, `FacilitySubscriptionResource`, `BillResource`, `CounterResource`, `ShiftResource`, `WaiterResource`, `InventoryItemResource`, `PurchaseReceiptResource`, `SupplierResource`, `ContractorResource`, `ContractorSettlementBatchResource`, `AccountResource`, `JournalHeaderResource`, `FinancialPeriodResource`, `ExpenseResource`, `BankAccountResource`).
+     - Applied checks in dashboard widgets (`FrontDeskPulseWidget`, `CounterStationsPulseWidget`, `ContractorAndShiftStatusWidget`).
+  4. **Master Product Licensing Control Panel:**
+     - Created [`app/Filament/Pages/ProductLicensingPage.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Pages/ProductLicensingPage.php) under 'System & Access Control'.
+     - Designed responsive blade view [`resources/views/filament/pages/product-licensing.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/pages/product-licensing.blade.php) with certified status banner, System ID copy button, interactive 10-module grid with Active/Locked status pills and launch shortcuts, and modal dialog for entering license keys.
+  5. **Artisan CLI Tooling:**
+     - Created [`app/Console/Commands/ClubLicenseCommand.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Console/Commands/ClubLicenseCommand.php) (`php artisan club:license [status|generate|install|verify|reset]`).
+- **Verification:**
+  - Dedicated automated test suite [`tests/Feature/ProductLicensingTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/ProductLicensingTest.php): 8 tests passed, 50 assertions, 0 errors.
+  - Regression test suite (`PoweredBySkysysFooterTest`, `AdminPanelTest`, `UnifiedLoginTest`, `CounterPosTest`, `MemberPortalTest`): 45 tests passed, 370 assertions, 0 errors.
+  - Production asset compilation (`npm run build`): Vite build completed in 560ms.
+
 
 
 

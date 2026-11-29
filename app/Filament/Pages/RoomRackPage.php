@@ -45,6 +45,10 @@ class RoomRackPage extends Page
 
     public static function canAccess(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('lodging')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasClubPermission('rooms.view_rack'));
