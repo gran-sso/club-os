@@ -108,34 +108,6 @@
                 </div>
 
             </div>
-
-            <!-- Quick Metrics Strip -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 mt-5 border-t border-slate-100 text-xs">
-                <div>
-                    <span class="text-slate-400 font-medium">Licensed Modules</span>
-                    <p class="text-base font-extrabold text-slate-900 mt-0.5">
-                        {{ count($activeModules) }} / {{ count($modulesCatalog) }} Active
-                    </p>
-                </div>
-                <div>
-                    <span class="text-slate-400 font-medium">Signature Engine</span>
-                    <p class="text-base font-extrabold text-slate-900 mt-0.5">
-                        HMAC-SHA256 (Offline)
-                    </p>
-                </div>
-                <div>
-                    <span class="text-slate-400 font-medium">Core Protection</span>
-                    <p class="text-base font-extrabold text-emerald-800 mt-0.5">
-                        Guaranteed Active
-                    </p>
-                </div>
-                <div>
-                    <span class="text-slate-400 font-medium">Licensing Authority</span>
-                    <p class="text-base font-extrabold text-teal-800 mt-0.5">
-                        <a href="https://www.skysysonline.com/" target="_blank" rel="noopener noreferrer" class="hover:underline">Skysys Technologies</a>
-                    </p>
-                </div>
-            </div>
         </div>
 
         <!-- Section: Modular Product Catalog -->
@@ -145,8 +117,8 @@
                     <h3 class="text-base font-bold text-slate-900">Commercial Module Catalog</h3>
                     <p class="text-xs text-slate-500">Each module operates autonomously on our single ledger architecture without breaking database integrity.</p>
                 </div>
-                <div class="text-xs text-slate-400 font-medium">
-                    10 Available Modules
+                <div class="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
+                    {{ count($activeModules) }} Active / {{ count($modulesCatalog) }} Total Modules
                 </div>
             </div>
 
@@ -255,16 +227,16 @@
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                     <h4 class="text-sm font-bold text-white flex items-center gap-2">
-                        <span>Need to unlock additional modules or renew your subscription?</span>
+                        <span>Need to activate additional modules or renew your AMC?</span>
                     </h4>
                     <p class="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                        Club OS license keys are issued and certified by Skysys Technologies. Each key is cryptographically signed and verified completely offline with zero vendor lock-in. Provide your <strong>System ID ({{ $systemId }})</strong> when placing an order.
+                        To add new modules to your perpetual license or renew your Annual Maintenance Contract (AMC), please contact software support quoting your <strong>System ID ({{ $systemId }})</strong>.
                     </p>
                 </div>
                 <div class="shrink-0">
                     <a href="https://www.skysysonline.com/" target="_blank" rel="noopener noreferrer"
                         class="h-9 px-4 inline-flex items-center justify-center gap-2 bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer">
-                        <span>Contact Skysys Licensing</span>
+                        <span>Contact Support</span>
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                     </a>
                 </div>
