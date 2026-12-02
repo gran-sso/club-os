@@ -3293,7 +3293,8 @@ For environments where full browser automation is unavailable, operators should 
 - **Implementation:**
   1. **Ed25519 Verification & System ID Enforcement:**
      - Embedded `LicenseManager::SKYSYS_PUBLIC_KEY_HEX` in [`app/Domain/Shared/Services/LicenseManager.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Shared/Services/LicenseManager.php) and removed `APP_KEY` fallback from `config/club.php` (`SKYSYS_LICENSING_HUB_URL`, `SKYSYS_LICENSE_PUBLIC_KEY`, `SKYSYS_LICENSE_SECRET`, `CLUB_LICENSE_KEY`).
-     - Verified 128-hex Ed25519 signatures via `sodium_crypto_sign_verify_detached()`, keeping 64-hex HMAC verification active only when an explicit `SKYSYS_LICENSE_SECRET` is configured.
+     - Added `paragonie/sodium_compat` (`^2.6`) in `composer.json` and replaced direct `SODIUM_CRYPTO_SIGN_*` C-extension constants with explicit Ed25519 RFC 8032 lengths (`64`/`32` bytes) and `ParagonIE_Sodium_Compat` fallback so Ed25519 verification works on shared hosting servers where `ext-sodium` is disabled.
+     - Verified 128-hex Ed25519 signatures via `sodium_crypto_sign_verify_detached()` / `ParagonIE_Sodium_Compat::crypto_sign_verify_detached()`, keeping 64-hex HMAC verification active only when an explicit `SKYSYS_LICENSE_SECRET` is configured.
      - Enforced `system_id` verification in `production` (returning `system_id_mismatch` on mismatch, allowing wildcard `'*'` for staging/demo).
      - Preserved Perpetual (`expires_at === null` / `license_type === 'perpetual'`) + `amc_valid_until` handling so purchased modules stay active if AMC expires.
   2. **1-Step Online Activation & Encrypted Sync Token Storage:**

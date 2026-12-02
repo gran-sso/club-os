@@ -19,6 +19,10 @@ class LicenseManager
      */
     public const SKYSYS_PUBLIC_KEY_HEX = '5f9be5cc5f0d6714eb5bcc31e1cb7d44c9fd6b831f109ea3089ceb70b304b7f5';
 
+    private const ED25519_SIGNATURE_BYTES = 64;
+    private const ED25519_PUBLIC_KEY_BYTES = 32;
+    private const ED25519_SECRET_KEY_BYTES = 64;
+
     /**
      * Complete catalog of commercial product modules for Club OS.
      */
@@ -315,15 +319,19 @@ class LicenseManager
         // Validate cryptographic signature (Ed25519 128-hex preferred, optional explicit legacy HMAC 64-hex)
         $signatureValid = false;
 
-        if (ctype_xdigit($signature) && strlen($signature) === SODIUM_CRYPTO_SIGN_BYTES * 2) {
+        if (ctype_xdigit($signature) && strlen($signature) === self::ED25519_SIGNATURE_BYTES * 2) {
             $sigBin = @hex2bin($signature);
             $resolvedPubHex = trim((string) ($publicKeyHex ?? config('club.licensing.public_key') ?: self::SKYSYS_PUBLIC_KEY_HEX));
-            $pubBin = (ctype_xdigit($resolvedPubHex) && strlen($resolvedPubHex) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES * 2)
+            $pubBin = (ctype_xdigit($resolvedPubHex) && strlen($resolvedPubHex) === self::ED25519_PUBLIC_KEY_BYTES * 2)
                 ? @hex2bin($resolvedPubHex)
                 : false;
 
-            if ($sigBin !== false && $pubBin !== false && function_exists('sodium_crypto_sign_verify_detached')) {
-                $signatureValid = sodium_crypto_sign_verify_detached($sigBin, $payloadJson, $pubBin);
+            if ($sigBin !== false && $pubBin !== false) {
+                if (function_exists('sodium_crypto_sign_verify_detached')) {
+                    $signatureValid = sodium_crypto_sign_verify_detached($sigBin, $payloadJson, $pubBin);
+                } elseif (class_exists(\ParagonIE_Sodium_Compat::class)) {
+                    $signatureValid = \ParagonIE_Sodium_Compat::crypto_sign_verify_detached($sigBin, $payloadJson, $pubBin);
+                }
             }
         } elseif (ctype_xdigit($signature) && strlen($signature) === 64) {
             $legacySecret = $secret ?? static::getLegacyHmacSecret();
@@ -471,8 +479,15 @@ class LicenseManager
         $payloadJson = json_encode($merged, JSON_UNESCAPED_SLASHES);
         $b64Payload = base64_encode($payloadJson);
 
-        if (ctype_xdigit($signingKey) && strlen($signingKey) === SODIUM_CRYPTO_SIGN_SECRETKEYBYTES * 2) {
-            $signature = bin2hex(sodium_crypto_sign_detached($payloadJson, hex2bin($signingKey)));
+        if (ctype_xdigit($signingKey) && strlen($signingKey) === self::ED25519_SECRET_KEY_BYTES * 2) {
+            $secretBin = hex2bin($signingKey);
+            if (function_exists('sodium_crypto_sign_detached')) {
+                $signature = bin2hex(sodium_crypto_sign_detached($payloadJson, $secretBin));
+            } elseif (class_exists(\ParagonIE_Sodium_Compat::class)) {
+                $signature = bin2hex(\ParagonIE_Sodium_Compat::crypto_sign_detached($payloadJson, $secretBin));
+            } else {
+                throw new \RuntimeException('Ed25519 signing requires ext-sodium or paragonie/sodium_compat.');
+            }
         } else {
             $signature = hash_hmac('sha256', $payloadJson, $signingKey);
         }
