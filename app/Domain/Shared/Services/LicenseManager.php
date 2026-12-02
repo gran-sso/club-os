@@ -2,13 +2,23 @@
 
 namespace App\Domain\Shared\Services;
 
+use App\Domain\Billing\Models\Bill;
+use App\Domain\Membership\Models\Member;
 use App\Domain\Shared\Models\SystemSetting;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class LicenseManager
 {
+    /**
+     * Official Skysys Licensing Hub Ed25519 public key (hex-encoded 32 bytes).
+     * Never store any private signing key inside Club OS deployments.
+     */
+    public const SKYSYS_PUBLIC_KEY_HEX = '5f9be5cc5f0d6714eb5bcc31e1cb7d44c9fd6b831f109ea3089ceb70b304b7f5';
+
     /**
      * Complete catalog of commercial product modules for Club OS.
      */
@@ -133,6 +143,27 @@ class LicenseManager
     }
 
     /**
+     * Retrieve the raw configured license key string (DB -> config/env -> storage file).
+     */
+    public static function getRawLicenseKey(): ?string
+    {
+        $rawKey = SystemSetting::get('club_license_key');
+
+        if (empty($rawKey)) {
+            $rawKey = config('club.licensing.key');
+        }
+
+        if (empty($rawKey)) {
+            $licensePath = storage_path('app/license.key');
+            if (file_exists($licensePath)) {
+                $rawKey = trim((string) file_get_contents($licensePath));
+            }
+        }
+
+        return ! empty($rawKey) ? trim((string) $rawKey) : null;
+    }
+
+    /**
      * Retrieve full license information, checking database, file, and evaluation fallback.
      */
     public static function getLicenseInfo(): array
@@ -140,33 +171,44 @@ class LicenseManager
         $cacheKey = 'club_os_license_info';
 
         return Cache::remember($cacheKey, 60, function () {
-            // 1. Check database setting
-            $rawKey = SystemSetting::get('club_license_key');
-
-            // 2. Check config / .env fallback
-            if (empty($rawKey)) {
-                $rawKey = config('club.licensing.key');
-            }
-
-            // 3. Check storage file
-            if (empty($rawKey)) {
-                $licensePath = storage_path('app/license.key');
-                if (file_exists($licensePath)) {
-                    $rawKey = trim(file_get_contents($licensePath));
-                }
-            }
+            $rawKey = static::getRawLicenseKey();
 
             if (! empty($rawKey)) {
                 $verified = static::verifyLicenseKey($rawKey);
-                if ($verified['valid']) {
-                    return $verified;
-                }
+                $verified['has_sync_token'] = static::hasSyncToken();
+                $verified['last_synced_at'] = static::getLastSyncedAt();
 
-                // If a key was provided but is invalid or expired, return with status
                 return $verified;
             }
 
-            // 4. Default evaluation mode for non-production environments
+            // Explicit revocation state (blocks evaluation fallback until reactivated or reset)
+            $revokedReason = SystemSetting::get('club_license_revoked_reason');
+            if (! empty($revokedReason)) {
+                return [
+                    'valid' => false,
+                    'status' => 'revoked',
+                    'status_label' => 'License Revoked by Skysys',
+                    'revocation_reason' => $revokedReason,
+                    'edition' => 'Club OS Starter (Revoked)',
+                    'club_name' => config('club.name', 'Malabar Club'),
+                    'club_code' => config('club.short_name', 'MC'),
+                    'licensee' => 'Revoked Deployment',
+                    'issued_at' => null,
+                    'expires_at' => null,
+                    'days_remaining' => 0,
+                    'is_expired' => true,
+                    'modules' => ['membership'],
+                    'limits' => [
+                        'max_members' => 500,
+                        'max_pos_terminals' => 1,
+                    ],
+                    'has_sync_token' => static::hasSyncToken(),
+                    'last_synced_at' => static::getLastSyncedAt(),
+                    'raw_key' => null,
+                ];
+            }
+
+            // Default evaluation mode for non-production environments
             if (! app()->environment('production')) {
                 return [
                     'valid' => true,
@@ -185,11 +227,13 @@ class LicenseManager
                         'max_members' => 10000,
                         'max_pos_terminals' => 20,
                     ],
+                    'has_sync_token' => static::hasSyncToken(),
+                    'last_synced_at' => static::getLastSyncedAt(),
                     'raw_key' => null,
                 ];
             }
 
-            // 5. Unlicensed production fallback: Core Membership only
+            // Unlicensed production fallback: Core Membership only
             return [
                 'valid' => false,
                 'status' => 'unlicensed',
@@ -207,15 +251,17 @@ class LicenseManager
                     'max_members' => 500,
                     'max_pos_terminals' => 1,
                 ],
+                'has_sync_token' => static::hasSyncToken(),
+                'last_synced_at' => static::getLastSyncedAt(),
                 'raw_key' => null,
             ];
         });
     }
 
     /**
-     * Verify a raw license key string.
+     * Verify a raw license key string using Ed25519 asymmetric public key (with optional legacy HMAC fallback).
      */
-    public static function verifyLicenseKey(string $key, ?string $secret = null): array
+    public static function verifyLicenseKey(string $key, ?string $secret = null, ?string $publicKeyHex = null): array
     {
         $cleanKey = trim($key);
 
@@ -238,6 +284,7 @@ class LicenseManager
         }
 
         [$b64Payload, $signature] = $parts;
+        $signature = trim($signature);
         $payloadJson = base64_decode($b64Payload, true);
 
         if ($payloadJson === false) {
@@ -265,11 +312,28 @@ class LicenseManager
             ];
         }
 
-        // Validate cryptographic signature
-        $signingSecret = $secret ?? static::getSigningSecret();
-        $expectedSignature = hash_hmac('sha256', $payloadJson, $signingSecret);
+        // Validate cryptographic signature (Ed25519 128-hex preferred, optional explicit legacy HMAC 64-hex)
+        $signatureValid = false;
 
-        if (! hash_equals($expectedSignature, $signature)) {
+        if (ctype_xdigit($signature) && strlen($signature) === SODIUM_CRYPTO_SIGN_BYTES * 2) {
+            $sigBin = @hex2bin($signature);
+            $resolvedPubHex = trim((string) ($publicKeyHex ?? config('club.licensing.public_key') ?: self::SKYSYS_PUBLIC_KEY_HEX));
+            $pubBin = (ctype_xdigit($resolvedPubHex) && strlen($resolvedPubHex) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES * 2)
+                ? @hex2bin($resolvedPubHex)
+                : false;
+
+            if ($sigBin !== false && $pubBin !== false && function_exists('sodium_crypto_sign_verify_detached')) {
+                $signatureValid = sodium_crypto_sign_verify_detached($sigBin, $payloadJson, $pubBin);
+            }
+        } elseif (ctype_xdigit($signature) && strlen($signature) === 64) {
+            $legacySecret = $secret ?? static::getLegacyHmacSecret();
+            if (! empty($legacySecret)) {
+                $expectedSignature = hash_hmac('sha256', $payloadJson, $legacySecret);
+                $signatureValid = hash_equals($expectedSignature, strtolower($signature));
+            }
+        }
+
+        if (! $signatureValid) {
             return [
                 'valid' => false,
                 'status' => 'signature_mismatch',
@@ -280,6 +344,25 @@ class LicenseManager
                 'is_expired' => false,
                 'raw_key' => $key,
             ];
+        }
+
+        // Enforce system_id binding in production (wildcard '*' allowed for staging/demo)
+        $payloadSystemId = trim((string) ($payload['system_id'] ?? ''));
+        if ($payloadSystemId !== '*' && app()->environment('production')) {
+            if ($payloadSystemId === '' || strtoupper($payloadSystemId) !== strtoupper(static::getSystemId())) {
+                return [
+                    'valid' => false,
+                    'status' => 'system_id_mismatch',
+                    'status_label' => 'License Bound to Another System ID',
+                    'edition' => $payload['edition'] ?? 'Mismatched License',
+                    'club_name' => $payload['club_name'] ?? config('club.name'),
+                    'licensee' => $payload['licensee'] ?? 'Licensed Club',
+                    'system_id' => $payloadSystemId,
+                    'modules' => ['membership'],
+                    'is_expired' => false,
+                    'raw_key' => $key,
+                ];
+            }
         }
 
         // Check license type and expiration
@@ -308,6 +391,7 @@ class LicenseManager
                 'edition' => $payload['edition'] ?? 'Expired License',
                 'club_name' => $payload['club_name'] ?? config('club.name'),
                 'licensee' => $payload['licensee'] ?? 'Licensed Club',
+                'system_id' => $payloadSystemId !== '' ? $payloadSystemId : null,
                 'issued_at' => $payload['issued_at'] ?? null,
                 'expires_at' => $payload['expires_at'] ?? null,
                 'days_remaining' => 0,
@@ -338,6 +422,7 @@ class LicenseManager
             'club_name' => $payload['club_name'] ?? config('club.name'),
             'club_code' => $payload['club_code'] ?? config('club.short_name'),
             'licensee' => $payload['licensee'] ?? 'Licensed Club',
+            'system_id' => $payloadSystemId !== '' ? $payloadSystemId : null,
             'issued_at' => $payload['issued_at'] ?? null,
             'expires_at' => $expiresAt?->toDateString(),
             'days_remaining' => $daysRemaining,
@@ -352,16 +437,22 @@ class LicenseManager
     }
 
     /**
-     * Generate an authentic cryptographically-signed license key for a club.
+     * Generate a signed license key for testing/tooling when supplied an Ed25519 secret key (128-hex)
+     * or an explicit legacy HMAC secret.
      */
-    public static function generateLicenseKey(array $payload, ?string $secret = null): string
+    public static function generateLicenseKey(array $payload, ?string $secretOrPrivateKey = null): string
     {
-        $signingSecret = $secret ?? static::getSigningSecret();
+        $signingKey = $secretOrPrivateKey ?? static::getLegacyHmacSecret();
+
+        if (empty($signingKey)) {
+            throw new \RuntimeException('No signing key provided. Issue commercial keys via Skysys Licensing Hub or pass an Ed25519 private key.');
+        }
 
         $defaults = [
             'club_name' => config('club.name', 'Malabar Club'),
             'club_code' => config('club.short_name', 'MC'),
             'licensee' => config('club.name', 'Malabar Club Secretariat'),
+            'system_id' => static::getSystemId(),
             'edition' => 'Enterprise Clubhouse Suite',
             'issued_at' => Carbon::now()->toDateString(),
             'expires_at' => null, // Perpetual lifetime ownership by default
@@ -379,7 +470,12 @@ class LicenseManager
         }
         $payloadJson = json_encode($merged, JSON_UNESCAPED_SLASHES);
         $b64Payload = base64_encode($payloadJson);
-        $signature = hash_hmac('sha256', $payloadJson, $signingSecret);
+
+        if (ctype_xdigit($signingKey) && strlen($signingKey) === SODIUM_CRYPTO_SIGN_SECRETKEYBYTES * 2) {
+            $signature = bin2hex(sodium_crypto_sign_detached($payloadJson, hex2bin($signingKey)));
+        } else {
+            $signature = hash_hmac('sha256', $payloadJson, $signingKey);
+        }
 
         return "SKYSYS-LIC-{$b64Payload}.{$signature}";
     }
@@ -399,7 +495,9 @@ class LicenseManager
             ];
         }
 
-        // Store into system settings
+        // Clear any prior revocation flag and store the verified key
+        SystemSetting::where('key', 'club_license_revoked_reason')->delete();
+        Cache::forget('system_setting.club_license_revoked_reason');
         SystemSetting::set('club_license_key', trim($key), 'licensing');
 
         // Clear cached license info
@@ -420,13 +518,285 @@ class LicenseManager
     }
 
     /**
+     * Activate this Club OS installation against the Skysys Licensing Hub using a short activation code.
+     */
+    public static function activateWithCode(string $activationCode): array
+    {
+        $cleanCode = trim($activationCode);
+        if ($cleanCode === '') {
+            return [
+                'success' => false,
+                'message' => 'Please enter a valid Skysys activation code.',
+            ];
+        }
+
+        $endpoint = static::getHubUrl() . '/api/v1/licenses/activate';
+
+        try {
+            $response = Http::timeout(10)
+                ->acceptJson()
+                ->post($endpoint, [
+                    'activation_code' => $cleanCode,
+                    'system_id' => static::getSystemId(),
+                    'club_code' => (string) config('club.short_name', 'MC'),
+                    'app_version' => static::getAppVersion(),
+                    'server_domain' => static::getServerDomain(),
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning('Skysys Licensing Hub activation connection failed', [
+                'endpoint' => $endpoint,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'success' => false,
+                'message' => 'Unable to reach Skysys Licensing Hub. Check internet connectivity or use offline license key entry.',
+            ];
+        }
+
+        $data = $response->json() ?? [];
+
+        if (! $response->successful()) {
+            $errorMsg = $data['message'] ?? $data['error'] ?? "Activation rejected by licensing hub (HTTP {$response->status()}).";
+
+            return [
+                'success' => false,
+                'status_code' => $response->status(),
+                'message' => $errorMsg,
+            ];
+        }
+
+        $licenseKey = trim((string) ($data['license_key'] ?? ''));
+        if ($licenseKey === '') {
+            return [
+                'success' => false,
+                'message' => 'Licensing hub response did not include a license key.',
+            ];
+        }
+
+        $installResult = static::installLicenseKey($licenseKey);
+        if (! $installResult['success']) {
+            return $installResult;
+        }
+
+        if (! empty($data['sync_token'])) {
+            static::setSyncToken((string) $data['sync_token']);
+        }
+
+        SystemSetting::set('club_license_last_synced_at', Carbon::now()->toIso8601String(), 'licensing');
+        Cache::forget('club_os_license_info');
+
+        return [
+            'success' => true,
+            'message' => $installResult['message'],
+            'details' => static::getLicenseInfo(),
+            'data' => $data,
+        ];
+    }
+
+    /**
+     * Synchronize license updates, AMC renewals, or revocations with Skysys Licensing Hub.
+     * Always fails gracefully on network outages so offline clubs are never disrupted.
+     */
+    public static function syncWithHub(): array
+    {
+        $syncToken = static::getSyncToken();
+        if (empty($syncToken)) {
+            return [
+                'success' => true,
+                'action' => 'skipped',
+                'message' => 'Online sync token is not configured (running in offline/manual mode).',
+            ];
+        }
+
+        $endpoint = static::getHubUrl() . '/api/v1/licenses/sync';
+        $currentKey = static::getRawLicenseKey();
+        $currentKeyHash = $currentKey ? hash('sha256', trim($currentKey)) : '';
+
+        try {
+            $response = Http::timeout(5)
+                ->withToken($syncToken)
+                ->acceptJson()
+                ->post($endpoint, [
+                    'system_id' => static::getSystemId(),
+                    'current_key_hash' => $currentKeyHash,
+                    'app_version' => static::getAppVersion(),
+                    'metrics' => static::collectUsageMetrics(),
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning('Skysys license sync skipped due to network error', [
+                'endpoint' => $endpoint,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'success' => false,
+                'action' => 'offline',
+                'message' => 'Unable to reach Skysys Licensing Hub; continuing with locally cached license.',
+            ];
+        }
+
+        $data = $response->json() ?? [];
+
+        if (! $response->successful()) {
+            $errorMsg = $data['message'] ?? $data['error'] ?? "License sync returned HTTP {$response->status()}.";
+            Log::warning('Skysys license sync non-success response', [
+                'status' => $response->status(),
+                'message' => $errorMsg,
+            ]);
+
+            return [
+                'success' => false,
+                'action' => 'error',
+                'status_code' => $response->status(),
+                'message' => $errorMsg,
+            ];
+        }
+
+        $action = strtolower((string) ($data['action'] ?? 'unchanged'));
+        SystemSetting::set('club_license_last_synced_at', Carbon::now()->toIso8601String(), 'licensing');
+
+        if ($action === 'update') {
+            $newKey = trim((string) ($data['license_key'] ?? ''));
+            if ($newKey === '') {
+                return [
+                    'success' => false,
+                    'action' => 'error',
+                    'message' => 'Hub signaled update without providing a license_key.',
+                ];
+            }
+
+            $installResult = static::installLicenseKey($newKey);
+            if (! $installResult['success']) {
+                return [
+                    'success' => false,
+                    'action' => 'error',
+                    'message' => $installResult['message'],
+                ];
+            }
+
+            return [
+                'success' => true,
+                'action' => 'update',
+                'message' => 'License updated from Skysys Hub: ' . $installResult['message'],
+                'details' => static::getLicenseInfo(),
+            ];
+        }
+
+        if ($action === 'revoke') {
+            $reason = trim((string) ($data['reason'] ?? 'Revoked by Skysys Licensing Hub.'));
+            static::revokeInstalledLicense($reason);
+
+            Log::warning('Club OS license revoked via Skysys Licensing Hub sync', ['reason' => $reason]);
+
+            return [
+                'success' => true,
+                'action' => 'revoke',
+                'message' => 'License has been revoked: ' . $reason,
+                'details' => static::getLicenseInfo(),
+            ];
+        }
+
+        Cache::forget('club_os_license_info');
+
+        return [
+            'success' => true,
+            'action' => 'unchanged',
+            'message' => 'License is up to date.',
+            'details' => static::getLicenseInfo(),
+        ];
+    }
+
+    /**
+     * Mark license revoked and drop active license key so Club OS falls back to Core membership.
+     */
+    public static function revokeInstalledLicense(string $reason = 'License revoked by Skysys Licensing Hub.'): void
+    {
+        SystemSetting::where('key', 'club_license_key')->delete();
+        Cache::forget('system_setting.club_license_key');
+        SystemSetting::set('club_license_revoked_reason', $reason, 'licensing');
+        Cache::forget('club_os_license_info');
+    }
+
+    /**
      * Remove the currently installed license key from system settings (reverts to default evaluation/fallback).
      */
     public static function removeInstalledLicenseKey(): void
     {
-        SystemSetting::where('key', 'club_license_key')->delete();
+        SystemSetting::whereIn('key', [
+            'club_license_key',
+            'club_license_revoked_reason',
+            'club_license_sync_token',
+            'club_license_last_synced_at',
+        ])->delete();
         Cache::forget('system_setting.club_license_key');
+        Cache::forget('system_setting.club_license_revoked_reason');
+        Cache::forget('system_setting.club_license_sync_token');
+        Cache::forget('system_setting.club_license_last_synced_at');
         Cache::forget('club_os_license_info');
+    }
+
+    /**
+     * Store the sync bearer token encrypted in system settings.
+     */
+    public static function setSyncToken(string $token): void
+    {
+        SystemSetting::set('club_license_sync_token', Crypt::encryptString(trim($token)), 'licensing');
+        Cache::forget('club_os_license_info');
+    }
+
+    /**
+     * Retrieve the decrypted sync bearer token, if present.
+     */
+    public static function getSyncToken(): ?string
+    {
+        $stored = SystemSetting::get('club_license_sync_token');
+        if (empty($stored)) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString((string) $stored);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether an online sync token is stored on this installation.
+     */
+    public static function hasSyncToken(): bool
+    {
+        return ! empty(static::getSyncToken());
+    }
+
+    /**
+     * Remove stored online sync token and timestamp.
+     */
+    public static function clearSyncToken(): void
+    {
+        SystemSetting::whereIn('key', ['club_license_sync_token', 'club_license_last_synced_at'])->delete();
+        Cache::forget('system_setting.club_license_sync_token');
+        Cache::forget('system_setting.club_license_last_synced_at');
+        Cache::forget('club_os_license_info');
+    }
+
+    /**
+     * Retrieve the last successful sync ISO timestamp, if recorded.
+     */
+    public static function getLastSyncedAt(): ?string
+    {
+        $ts = SystemSetting::get('club_license_last_synced_at');
+
+        return ! empty($ts) ? (string) $ts : null;
+    }
+
+    /**
+     * Resolve the configured Skysys Licensing Hub base URL.
+     */
+    public static function getHubUrl(): string
+    {
+        return rtrim((string) config('club.licensing.hub_url', 'https://license.skysysonline.com'), '/');
     }
 
     /**
@@ -440,16 +810,51 @@ class LicenseManager
     }
 
     /**
-     * Resolve the HMAC signature secret from configuration.
+     * Resolve legacy HMAC secret ONLY if explicitly configured (never falls back to APP_KEY).
      */
-    protected static function getSigningSecret(): string
+    protected static function getLegacyHmacSecret(): ?string
     {
         $secret = config('club.licensing.secret');
 
-        if (! empty($secret)) {
-            return $secret;
+        return ! empty($secret) ? (string) $secret : null;
+    }
+
+    protected static function getAppVersion(): string
+    {
+        return (string) config('club.version', app()->version());
+    }
+
+    protected static function getServerDomain(): string
+    {
+        try {
+            if (app()->bound('request') && request() && request()->getHost()) {
+                return request()->getHost();
+            }
+        } catch (\Throwable) {
         }
 
-        return config('app.key', 'skysys-malabar-club-master-signing-secret');
+        return (string) (parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost');
+    }
+
+    /**
+     * Collect basic non-PII operational telemetry counts for sync heartbeats.
+     *
+     * @return array<string, int>
+     */
+    protected static function collectUsageMetrics(): array
+    {
+        $activeMembers = 0;
+        $posBillsToday = 0;
+
+        try {
+            $activeMembers = Member::where('status', 'active')->count();
+            $posBillsToday = Bill::whereDate('created_at', today())->where('status', 'paid')->count();
+        } catch (\Throwable) {
+        }
+
+        return [
+            'total_active_members' => $activeMembers,
+            'total_pos_bills_today' => $posBillsToday,
+        ];
     }
 }

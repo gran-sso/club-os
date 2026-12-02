@@ -34,9 +34,15 @@ class ProductLicensingPage extends Page
 
     public string $licenseKeyInput = '';
 
+    public string $activationCodeInput = '';
+
     public bool $showInstallModal = false;
 
+    public bool $showActivateModal = false;
+
     public ?string $validationError = null;
+
+    public ?string $activationError = null;
 
     public static function canAccess(): bool
     {
@@ -106,6 +112,102 @@ class ProductLicensingPage extends Page
             ->title('License Key Installed')
             ->body($result['message'])
             ->success()
+            ->send();
+    }
+
+    public function openActivateModal(): void
+    {
+        $this->activationCodeInput = '';
+        $this->activationError = null;
+        $this->showActivateModal = true;
+    }
+
+    public function closeActivateModal(): void
+    {
+        $this->showActivateModal = false;
+        $this->activationError = null;
+    }
+
+    public function activateWithCode(): void
+    {
+        $trimmedCode = trim($this->activationCodeInput);
+
+        if ($trimmedCode === '') {
+            $this->activationError = 'Please enter a valid Skysys activation code (e.g. MC-PROD-XXXX).';
+            Notification::make()
+                ->title('Missing Activation Code')
+                ->body($this->activationError)
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $result = LicenseManager::activateWithCode($trimmedCode);
+
+        if (! $result['success']) {
+            $this->activationError = $result['message'];
+            Notification::make()
+                ->title('Online Activation Failed')
+                ->body($result['message'])
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->showActivateModal = false;
+        $this->activationError = null;
+        $this->refreshLicenseState();
+
+        Notification::make()
+            ->title('Online Activation Complete')
+            ->body($result['message'])
+            ->success()
+            ->send();
+    }
+
+    public function syncNow(): void
+    {
+        $result = LicenseManager::syncWithHub();
+        $this->refreshLicenseState();
+
+        $action = $result['action'] ?? 'unknown';
+
+        if (in_array($action, ['update', 'unchanged'], true)) {
+            Notification::make()
+                ->title($action === 'update' ? 'License Updated' : 'License Up to Date')
+                ->body($result['message'])
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        if ($action === 'revoke') {
+            Notification::make()
+                ->title('License Revoked')
+                ->body($result['message'])
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if (in_array($action, ['skipped', 'offline'], true)) {
+            Notification::make()
+                ->title($action === 'offline' ? 'Hub Unreachable (Offline Mode)' : 'Sync Skipped')
+                ->body($result['message'])
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('Sync Error')
+            ->body($result['message'] ?? 'Unable to synchronize license.')
+            ->danger()
             ->send();
     }
 

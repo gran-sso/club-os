@@ -3287,6 +3287,29 @@ For environments where full browser automation is unavailable, operators should 
   - Regression test suite (`PoweredBySkysysFooterTest`, `AdminPanelTest`, `UnifiedLoginTest`, `CounterPosTest`, `MemberPortalTest`): 45 tests passed, 370 assertions, 0 errors.
   - Production asset compilation (`npm run build`): Vite build completed in 560ms.
 
+### 2026-12-02: Ed25519 Asymmetric Licensing, System ID Binding, 1-Step Activation & Background Auto-Sync
+
+- **Objective:** Upgrade Club OS licensing to verify Ed25519 asymmetric signatures from `https://license.skysysonline.com`, enforce `system_id` binding in production (with `'*'` wildcard support), support 1-step activation codes (`POST /api/v1/licenses/activate`), and run non-blocking background auto-sync (`POST /api/v1/licenses/sync`).
+- **Implementation:**
+  1. **Ed25519 Verification & System ID Enforcement:**
+     - Embedded `LicenseManager::SKYSYS_PUBLIC_KEY_HEX` in [`app/Domain/Shared/Services/LicenseManager.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Shared/Services/LicenseManager.php) and removed `APP_KEY` fallback from `config/club.php` (`SKYSYS_LICENSING_HUB_URL`, `SKYSYS_LICENSE_PUBLIC_KEY`, `SKYSYS_LICENSE_SECRET`, `CLUB_LICENSE_KEY`).
+     - Verified 128-hex Ed25519 signatures via `sodium_crypto_sign_verify_detached()`, keeping 64-hex HMAC verification active only when an explicit `SKYSYS_LICENSE_SECRET` is configured.
+     - Enforced `system_id` verification in `production` (returning `system_id_mismatch` on mismatch, allowing wildcard `'*'` for staging/demo).
+     - Preserved Perpetual (`expires_at === null` / `license_type === 'perpetual'`) + `amc_valid_until` handling so purchased modules stay active if AMC expires.
+  2. **1-Step Online Activation & Encrypted Sync Token Storage:**
+     - Implemented `LicenseManager::activateWithCode()` calling `POST {hub_url}/api/v1/licenses/activate` (10s timeout), verifying returned keys with Ed25519 locally, and storing `club_license_sync_token` encrypted via `Crypt::encryptString()` alongside `club_license_last_synced_at`.
+  3. **Non-Blocking Background Auto-Sync & Scheduler:**
+     - Implemented `LicenseManager::syncWithHub()` calling `POST {hub_url}/api/v1/licenses/sync` (5s timeout) with Bearer sync token, `system_id`, `current_key_hash`, `app_version`, and safe non-PII usage metrics (`total_active_members`, `total_pos_bills_today`), handling `update`, `revoke`, `unchanged`, `skipped` (air-gapped), and offline `ConnectionException` resilience.
+     - Scheduled `club:license sync` every 6 hours in [`routes/console.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/routes/console.php).
+  4. **CLI & Admin UI Upgrades:**
+     - Extended [`app/Console/Commands/ClubLicenseCommand.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Console/Commands/ClubLicenseCommand.php) with `activate --code=...` and `sync` actions plus online sync status display.
+     - Updated [`app/Filament/Pages/ProductLicensingPage.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Pages/ProductLicensingPage.php) and [`resources/views/filament/pages/product-licensing.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/pages/product-licensing.blade.php) with **Activate with Code** modal, **Sync License Now** button, and sync status indicator (without exposing the raw sync token), preserving manual **Enter License Key** for air-gapped deployments.
+- **Verification:**
+  - `php artisan test tests/Feature/ProductLicensingTest.php`: **16 passed, 121 assertions, 0 failures** (covering Ed25519 verification, `APP_KEY` isolation, tamper & wrong-key rejection, explicit legacy HMAC fallback, `system_id` mismatch & wildcard `'*'`, mocked `activateWithCode` 200 & 403, mocked `syncWithHub` `unchanged`/`update`/`revoke`/offline `ConnectionException`, Artisan `activate` & `sync`, route/Filament gating, and perpetual/AMC behavior).
+  - `php artisan test tests/Feature/AdminPanelTest.php tests/Feature/CounterPosTest.php tests/Feature/MemberPortalTest.php`: **30 passed, 230 assertions, 0 failures**.
+  - `npm run build`: Vite production build succeeded in 450ms.
+  - Note: External HTTP calls to `https://license.skysysonline.com` were verified using `Http::fake()` in automated tests; live network activation against the hosted `license.skysysonline.com` instance awaits live staging/production verification.
+
 
 
 

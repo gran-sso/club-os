@@ -66,11 +66,14 @@ return [
     | Product Licensing & Commercial Modularity
     |--------------------------------------------------------------------------
     |
-    | Master signing secret and default commercial license key configuration.
+    | Central Skysys Licensing Hub URL, Ed25519 public key override (optional),
+    | legacy HMAC secret (optional), and default commercial license key.
     |
     */
     'licensing' => [
-        'secret' => env('SKYSYS_LICENSE_SECRET', env('APP_KEY', 'skysys-malabar-club-master-signing-secret')),
+        'hub_url' => env('SKYSYS_LICENSING_HUB_URL', 'https://license.skysysonline.com'),
+        'public_key' => env('SKYSYS_LICENSE_PUBLIC_KEY', null),
+        'secret' => env('SKYSYS_LICENSE_SECRET', null),
         'key' => env('CLUB_LICENSE_KEY', null),
     ],
 ];

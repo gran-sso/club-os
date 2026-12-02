@@ -7,6 +7,8 @@
             $activeModules = $licenseInfo['modules'] ?? ['membership'];
             $daysRemaining = $licenseInfo['days_remaining'] ?? null;
             $hasCustomKey = !empty($licenseInfo['raw_key']);
+            $hasSyncToken = !empty($licenseInfo['has_sync_token']);
+            $lastSyncedAt = $licenseInfo['last_synced_at'] ?? null;
         @endphp
 
         <!-- Top Header & Licensing Overview Banner -->
@@ -66,12 +68,19 @@
                                     <span class="font-bold {{ $daysRemaining > 30 ? 'text-emerald-700' : 'text-red-700' }}">({{ $daysRemaining }} days remaining)</span>
                                 @endif
                             @endif
+                            @if($hasSyncToken)
+                                <span class="text-slate-300">•</span>
+                                <span class="text-emerald-700 font-semibold">Auto-Sync Active</span>
+                                @if($lastSyncedAt)
+                                    <span class="text-slate-400">({{ \Carbon\Carbon::parse($lastSyncedAt)->diffForHumans() }})</span>
+                                @endif
+                            @endif
                         </div>
                     </div>
                 </div>
 
                 <!-- Right: System ID & Action Buttons -->
-                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
                     <!-- System ID Pill with Copy Button -->
                     <div x-data="{ copied: false }" class="inline-flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-700">
                         <span class="text-[11px] font-sans font-medium text-slate-500">System ID:</span>
@@ -87,20 +96,43 @@
                         </button>
                     </div>
 
-                    <!-- Update License Key Button -->
+                    <!-- 1-Step Online Activation Button -->
                     <button type="button"
-                        wire:click="openInstallModal"
+                        wire:click="openActivateModal"
                         class="h-10 px-4 inline-flex items-center justify-center gap-2 bg-teal-800 hover:bg-teal-900 text-white font-bold text-xs rounded-xl shadow-xs transition-all active:scale-98 cursor-pointer">
                         <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                        <span>Activate with Code</span>
+                    </button>
+
+                    @if($hasSyncToken)
+                        <!-- Sync License Now Button -->
+                        <button type="button"
+                            wire:click="syncNow"
+                            wire:loading.attr="disabled"
+                            class="h-10 px-3.5 inline-flex items-center justify-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-200 shadow-2xs transition-all active:scale-98 cursor-pointer disabled:opacity-60">
+                            <svg class="w-3.5 h-3.5" wire:loading.class="animate-spin" wire:target="syncNow" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                            </svg>
+                            <span>Sync License Now</span>
+                        </button>
+                    @endif
+
+                    <!-- Offline / Manual License Key Button -->
+                    <button type="button"
+                        wire:click="openInstallModal"
+                        class="h-10 px-3.5 inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs transition-all active:scale-98 cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
                         </svg>
                         <span>Enter License Key</span>
                     </button>
 
-                    @if($hasCustomKey)
+                    @if($hasCustomKey || $hasSyncToken)
                         <button type="button"
                             wire:click="resetToDefault"
-                            wire:confirm="Revert to environment default license mode? Any custom installed license key will be cleared."
+                            wire:confirm="Revert to environment default license mode? Any custom installed license key and sync link will be cleared."
                             class="h-10 px-3 inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs transition-all active:scale-98 cursor-pointer">
                             <span>Reset</span>
                         </button>
@@ -243,9 +275,79 @@
             </div>
         </div>
 
+        <!-- 1-Step Activation Code Modal Dialog -->
+        @if($showActivateModal)
+            <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+                @keydown.escape.window="$wire.closeActivateModal()">
+                <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden" wire:click.outside="closeActivateModal">
+
+                    <!-- Modal Header -->
+                    <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-sm">
+                                ⚡
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900">Online License Activation</h3>
+                                <p class="text-[11px] text-slate-500">Bind this server and pull your license automatically.</p>
+                            </div>
+                        </div>
+                        <button type="button" wire:click="closeActivateModal" class="text-slate-400 hover:text-slate-600 p-1">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Modal Body -->
+                    <div class="p-6 space-y-4">
+                        @if($activationError)
+                            <div class="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 flex items-start gap-2">
+                                <svg class="w-4 h-4 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span>{{ $activationError }}</span>
+                            </div>
+                        @endif
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">
+                                Activation Code
+                            </label>
+                            <input
+                                type="text"
+                                wire:model="activationCodeInput"
+                                placeholder="MC-PROD-8F3K-29XA"
+                                class="w-full text-sm font-mono uppercase tracking-wider p-3 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 focus:bg-white transition-all" />
+                            <p class="text-[11px] text-slate-400 mt-1">
+                                System ID <code class="bg-slate-100 px-1 py-0.5 rounded">{{ $systemId }}</code> will be registered automatically.
+                            </p>
+                        </div>
+
+                        <div class="p-3 bg-teal-50/70 border border-teal-200/80 rounded-xl text-[11px] text-teal-900 leading-relaxed">
+                            <strong>Seamless Updates:</strong> Once activated, future module upgrades and AMC renewals sync automatically in the background while continuing to work offline.
+                        </div>
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                        <button type="button" wire:click="closeActivateModal"
+                            class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-all cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="button" wire:click="activateWithCode"
+                            wire:loading.attr="disabled"
+                            class="px-5 py-2 text-xs font-bold text-white bg-teal-800 hover:bg-teal-900 rounded-xl shadow-xs transition-all active:scale-98 cursor-pointer flex items-center gap-1.5 disabled:opacity-60">
+                            <svg class="w-3.5 h-3.5 text-teal-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                            <span wire:loading.remove wire:target="activateWithCode">Activate Online</span>
+                            <span wire:loading wire:target="activateWithCode">Activating...</span>
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        @endif
+
         <!-- Enter License Key Modal Dialog -->
         @if($showInstallModal)
-            <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+                @keydown.escape.window="$wire.closeInstallModal()">
                 <div class="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden" wire:click.outside="closeInstallModal">
                     
                     <!-- Modal Header -->

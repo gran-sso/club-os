@@ -9,18 +9,18 @@ use Illuminate\Console\Command;
 class ClubLicenseCommand extends Command
 {
     protected $signature = 'club:license
-        {action=status : Action to perform: status, generate, install, verify, reset}
+        {action=status : Action to perform: status, activate, sync, generate, install, verify, reset}
         {--key= : The license key string (for install or verify)}
+        {--code= : Activation code (for activate) or short club code (for generate)}
         {--modules= : Comma-separated module IDs or "all" (for generate)}
         {--edition= : Commercial edition name (for generate)}
         {--club= : Club / Licensee name (for generate)}
-        {--code= : Short club code (for generate)}
         {--expires= : Subscription expiry date YYYY-MM-DD (omit or pass --perpetual for perpetual license)}
         {--perpetual : Issue as a lifetime perpetual license (default)}
         {--amc= : AMC validity date YYYY-MM-DD or "+1 year" (for generate)}
-        {--secret= : Custom signing secret (for generate/verify)}';
+        {--secret= : Ed25519 private key (128 hex) or legacy HMAC secret (for generate/verify)}';
 
-    protected $description = 'Inspect, generate, verify, or install Skysys Club OS commercial product license keys.';
+    protected $description = 'Inspect, activate, sync, verify, or install Skysys Club OS commercial product license keys.';
 
     public function handle(): int
     {
@@ -28,6 +28,8 @@ class ClubLicenseCommand extends Command
 
         return match ($action) {
             'status' => $this->showStatus(),
+            'activate' => $this->activateWithCode(),
+            'sync' => $this->syncWithHub(),
             'generate' => $this->generateKey(),
             'install' => $this->installKey(),
             'verify' => $this->verifyKey(),
@@ -61,6 +63,8 @@ class ClubLicenseCommand extends Command
                 ['Software Expiry', $info['expires_at'] ?? 'Never (Lifetime Perpetual)'],
                 ['AMC Active Until', $info['amc_valid_until'] ?? 'N/A'],
                 ['AMC Status', isset($info['amc_days_remaining']) ? (!empty($info['is_amc_expired']) ? '<fg=yellow;options=bold>AMC Renewal Due</>' : "{$info['amc_days_remaining']} days remaining") : 'N/A'],
+                ['Online Auto-Sync', !empty($info['has_sync_token']) ? '<fg=green>Linked (' . LicenseManager::getHubUrl() . ')</>' : 'Manual / Air-Gapped'],
+                ['Last Synced At', $info['last_synced_at'] ?? 'Never'],
                 ['Active Modules', count($activeModules) . ' / ' . count($catalog) . ' unlocked'],
             ]
         );
@@ -143,7 +147,13 @@ class ClubLicenseCommand extends Command
         ];
 
         $secret = $this->option('secret');
-        $licenseKey = LicenseManager::generateLicenseKey($payload, $secret);
+        try {
+            $licenseKey = LicenseManager::generateLicenseKey($payload, $secret);
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         $this->newLine();
         $this->info('Official Skysys Club OS License Key Generated Successfully:');
@@ -221,6 +231,67 @@ class ClubLicenseCommand extends Command
         return $result['valid'] ? self::SUCCESS : self::FAILURE;
     }
 
+    protected function activateWithCode(): int
+    {
+        $code = (string) $this->option('code');
+
+        if (empty($code)) {
+            $code = (string) $this->ask('Please enter your Skysys Activation Code (e.g. MC-PROD-XXXX-XXXX)');
+        }
+
+        if (empty(trim($code))) {
+            $this->error('Activation code cannot be empty.');
+
+            return self::FAILURE;
+        }
+
+        $this->info('Contacting Skysys Licensing Hub (' . LicenseManager::getHubUrl() . ')...');
+        $result = LicenseManager::activateWithCode($code);
+
+        if (! $result['success']) {
+            $this->error($result['message']);
+
+            return self::FAILURE;
+        }
+
+        $this->info($result['message']);
+        $this->showStatus();
+
+        return self::SUCCESS;
+    }
+
+    protected function syncWithHub(): int
+    {
+        $result = LicenseManager::syncWithHub();
+        $action = $result['action'] ?? 'unknown';
+
+        if ($action === 'skipped') {
+            $this->line($result['message']);
+
+            return self::SUCCESS;
+        }
+
+        if ($action === 'offline') {
+            $this->warn($result['message']);
+
+            return self::SUCCESS;
+        }
+
+        if (! $result['success']) {
+            $this->error($result['message']);
+
+            return self::FAILURE;
+        }
+
+        $this->info($result['message']);
+
+        if (in_array($action, ['update', 'revoke'], true)) {
+            $this->showStatus();
+        }
+
+        return self::SUCCESS;
+    }
+
     protected function resetLicense(): int
     {
         LicenseManager::removeInstalledLicenseKey();
@@ -232,7 +303,7 @@ class ClubLicenseCommand extends Command
 
     protected function invalidAction(string $action): int
     {
-        $this->error("Unknown action '{$action}'. Supported: status, generate, install, verify, reset.");
+        $this->error("Unknown action '{$action}'. Supported: status, activate, sync, generate, install, verify, reset.");
 
         return self::FAILURE;
     }

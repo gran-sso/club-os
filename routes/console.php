@@ -25,3 +25,7 @@ Schedule::command('audit:prune')
     ->daily()
     ->withoutOverlapping();
 
+Schedule::command('club:license sync')
+    ->everySixHours()
+    ->withoutOverlapping();
+

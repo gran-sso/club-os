@@ -12,18 +12,32 @@ use App\Filament\Resources\RoomReservations\RoomReservationResource;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ProductLicensingTest extends TestCase
 {
     use RefreshDatabase;
 
+    private string $testPrivateKeyHex = '';
+    private string $testPublicKeyHex = '';
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed();
         LicenseManager::removeInstalledLicenseKey();
+
+        $keypair = sodium_crypto_sign_keypair();
+        $this->testPrivateKeyHex = bin2hex(sodium_crypto_sign_secretkey($keypair));
+        $this->testPublicKeyHex = bin2hex(sodium_crypto_sign_publickey($keypair));
+
+        config([
+            'club.licensing.public_key' => $this->testPublicKeyHex,
+            'club.licensing.secret' => null,
+            'club.licensing.hub_url' => 'https://license.skysysonline.com',
+        ]);
     }
 
     protected function tearDown(): void
@@ -32,7 +46,36 @@ class ProductLicensingTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_license_manager_generates_and_verifies_valid_key(): void
+    private function signTestLicense(array $payload = []): string
+    {
+        return LicenseManager::generateLicenseKey($payload, $this->testPrivateKeyHex);
+    }
+
+    public function test_ed25519_verification_uses_embedded_public_key_by_default_and_never_uses_app_key(): void
+    {
+        // Reset public_key override so embedded LicenseManager::SKYSYS_PUBLIC_KEY_HEX is used
+        config(['club.licensing.public_key' => null, 'club.licensing.secret' => null]);
+
+        $payloadJson = json_encode([
+            'club_name' => 'Malabar Club',
+            'system_id' => '*',
+            'modules' => ['membership', 'pos_counter'],
+        ], JSON_UNESCAPED_SLASHES);
+
+        // An HMAC signed with APP_KEY must be rejected when no legacy secret is configured
+        $forgedWithAppKey = 'SKYSYS-LIC-' . base64_encode($payloadJson) . '.' . hash_hmac('sha256', $payloadJson, (string) config('app.key'));
+        $hmacAttempt = LicenseManager::verifyLicenseKey($forgedWithAppKey);
+        $this->assertFalse($hmacAttempt['valid']);
+        $this->assertEquals('signature_mismatch', $hmacAttempt['status']);
+
+        // An Ed25519 key signed by a different private key must be rejected against SKYSYS_PUBLIC_KEY_HEX
+        $wrongEdKey = $this->signTestLicense(['modules' => ['membership', 'pos_counter']]);
+        $wrongResult = LicenseManager::verifyLicenseKey($wrongEdKey);
+        $this->assertFalse($wrongResult['valid']);
+        $this->assertEquals('signature_mismatch', $wrongResult['status']);
+    }
+
+    public function test_license_manager_generates_and_verifies_valid_ed25519_key(): void
     {
         $payload = [
             'club_name' => 'Calicut Cosmopolitan Club',
@@ -42,8 +85,12 @@ class ProductLicensingTest extends TestCase
             'expires_at' => Carbon::now()->addMonths(6)->toDateString(),
         ];
 
-        $key = LicenseManager::generateLicenseKey($payload);
+        $key = $this->signTestLicense($payload);
         $this->assertStringStartsWith('SKYSYS-LIC-', $key);
+
+        // Verify signature part is 128 hex chars (64-byte Ed25519 signature)
+        [$b64, $sig] = explode('.', substr($key, strlen('SKYSYS-LIC-')));
+        $this->assertEquals(128, strlen($sig));
 
         $verification = LicenseManager::verifyLicenseKey($key);
         $this->assertTrue($verification['valid']);
@@ -54,31 +101,102 @@ class ProductLicensingTest extends TestCase
         $this->assertFalse($verification['is_expired']);
     }
 
-    public function test_license_manager_rejects_tampered_key(): void
+    public function test_legacy_hmac_fallback_only_works_when_explicit_secret_is_configured(): void
     {
-        $payload = [
+        $explicitSecret = 'skysys-legacy-explicit-secret';
+        config(['club.licensing.secret' => $explicitSecret]);
+
+        $key = LicenseManager::generateLicenseKey([
+            'edition' => 'Legacy HMAC Edition',
+            'modules' => ['membership', 'pos_counter'],
+        ], $explicitSecret);
+
+        $this->assertTrue(LicenseManager::verifyLicenseKey($key)['valid']);
+
+        config(['club.licensing.secret' => null]);
+        $rejected = LicenseManager::verifyLicenseKey($key);
+        $this->assertFalse($rejected['valid']);
+        $this->assertEquals('signature_mismatch', $rejected['status']);
+    }
+
+    public function test_license_manager_rejects_tampered_ed25519_key_and_wrong_public_key(): void
+    {
+        $validKey = $this->signTestLicense([
             'club_name' => 'Malabar Club',
             'modules' => ['membership', 'pos_counter'],
             'expires_at' => Carbon::now()->addYear()->toDateString(),
-        ];
+        ]);
 
-        $validKey = LicenseManager::generateLicenseKey($payload);
-        $tamperedKey = $validKey . '00';
-
-        $verification = LicenseManager::verifyLicenseKey($tamperedKey);
+        // Tamper signature hex
+        $tamperedSigKey = substr($validKey, 0, -2) . (str_ends_with($validKey, '00') ? '11' : '00');
+        $verification = LicenseManager::verifyLicenseKey($tamperedSigKey);
         $this->assertFalse($verification['valid']);
         $this->assertEquals('signature_mismatch', $verification['status']);
+
+        // Tamper payload JSON (even preserving format)
+        [, $sig] = explode('.', $validKey);
+        $tamperedPayload = base64_encode(json_encode([
+            'club_name' => 'Malabar Club',
+            'modules' => ['membership', 'pos_counter', 'lodging'],
+        ], JSON_UNESCAPED_SLASHES));
+        $tamperedPayloadKey = "SKYSYS-LIC-{$tamperedPayload}.{$sig}";
+        $this->assertEquals('signature_mismatch', LicenseManager::verifyLicenseKey($tamperedPayloadKey)['status']);
+
+        // Wrong public key rejects genuine signature
+        $otherPair = sodium_crypto_sign_keypair();
+        $wrongPubHex = bin2hex(sodium_crypto_sign_publickey($otherPair));
+        $wrongPubResult = LicenseManager::verifyLicenseKey($validKey, null, $wrongPubHex);
+        $this->assertFalse($wrongPubResult['valid']);
+        $this->assertEquals('signature_mismatch', $wrongPubResult['status']);
+    }
+
+    public function test_system_id_binding_enforced_in_production_and_allows_wildcard(): void
+    {
+        $originalEnv = $this->app['env'];
+
+        try {
+            $this->app['env'] = 'production';
+
+            // 1. Mismatched system_id rejected in production
+            $otherMachineKey = $this->signTestLicense([
+                'system_id' => 'DEADBEEF12345678',
+                'modules' => ['membership', 'pos_counter'],
+            ]);
+            $mismatch = LicenseManager::verifyLicenseKey($otherMachineKey);
+            $this->assertFalse($mismatch['valid']);
+            $this->assertEquals('system_id_mismatch', $mismatch['status']);
+            $this->assertEquals(['membership'], $mismatch['modules']);
+
+            // 2. Matching system_id passes in production
+            $matchedKey = $this->signTestLicense([
+                'system_id' => LicenseManager::getSystemId(),
+                'modules' => ['membership', 'pos_counter'],
+            ]);
+            $matched = LicenseManager::verifyLicenseKey($matchedKey);
+            $this->assertTrue($matched['valid']);
+            $this->assertContains('pos_counter', $matched['modules']);
+
+            // 3. Wildcard '*' always passes in production
+            $wildcardKey = $this->signTestLicense([
+                'system_id' => '*',
+                'modules' => ['membership', 'lodging'],
+            ]);
+            $wildcard = LicenseManager::verifyLicenseKey($wildcardKey);
+            $this->assertTrue($wildcard['valid']);
+            $this->assertContains('lodging', $wildcard['modules']);
+        } finally {
+            $this->app['env'] = $originalEnv;
+        }
     }
 
     public function test_license_manager_detects_expired_key(): void
     {
-        $payload = [
+        $key = $this->signTestLicense([
             'club_name' => 'Expired Club',
             'modules' => ['membership', 'pos_counter', 'lodging'],
             'expires_at' => Carbon::now()->subDays(5)->toDateString(),
-        ];
+        ]);
 
-        $key = LicenseManager::generateLicenseKey($payload);
         $verification = LicenseManager::verifyLicenseKey($key);
 
         $this->assertFalse($verification['valid']);
@@ -91,13 +209,11 @@ class ProductLicensingTest extends TestCase
     {
         $this->assertTrue(LicenseManager::isActive('membership'));
 
-        // Even with an installed license having minimal modules
-        $payload = [
+        $key = $this->signTestLicense([
             'club_name' => 'Minimal Club',
             'modules' => [],
             'expires_at' => Carbon::now()->addYear()->toDateString(),
-        ];
-        $key = LicenseManager::generateLicenseKey($payload);
+        ]);
         LicenseManager::installLicenseKey($key);
 
         $this->assertTrue(LicenseManager::isActive('membership'));
@@ -105,24 +221,163 @@ class ProductLicensingTest extends TestCase
         $this->assertFalse(LicenseManager::isActive('lodging'));
     }
 
-    public function test_artisan_command_generates_and_installs_license(): void
+    public function test_activate_with_code_succeeds_and_stores_encrypted_sync_token(): void
+    {
+        $issuedKey = $this->signTestLicense([
+            'edition' => 'Hospitality & Bar Edition',
+            'system_id' => LicenseManager::getSystemId(),
+            'modules' => ['membership', 'pos_counter', 'inventory'],
+        ]);
+
+        Http::fake([
+            'https://license.skysysonline.com/api/v1/licenses/activate' => Http::response([
+                'status' => 'activated',
+                'license_key' => $issuedKey,
+                'sync_token' => 'skysys_sync_secret_token_9876',
+                'edition' => 'Hospitality & Bar Edition',
+                'license_type' => 'perpetual',
+                'expires_at' => null,
+                'amc_valid_until' => Carbon::now()->addYear()->toDateString(),
+                'system_id' => LicenseManager::getSystemId(),
+                'modules' => ['membership', 'pos_counter', 'inventory'],
+            ], 200),
+        ]);
+
+        $result = LicenseManager::activateWithCode('MC-PROD-8F3K-29XA');
+
+        $this->assertTrue($result['success']);
+        $this->assertTrue(LicenseManager::isActive('pos_counter'));
+        $this->assertTrue(LicenseManager::isActive('inventory'));
+        $this->assertFalse(LicenseManager::isActive('lodging'));
+        $this->assertTrue(LicenseManager::hasSyncToken());
+        $this->assertEquals('skysys_sync_secret_token_9876', LicenseManager::getSyncToken());
+        $this->assertNotNull(LicenseManager::getLastSyncedAt());
+
+        // Ensure raw DB setting is encrypted, never plaintext
+        $rawStoredToken = SystemSetting::where('key', 'club_license_sync_token')->value('value');
+        $this->assertNotEquals('skysys_sync_secret_token_9876', $rawStoredToken);
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://license.skysysonline.com/api/v1/licenses/activate'
+                && $request['activation_code'] === 'MC-PROD-8F3K-29XA'
+                && $request['system_id'] === LicenseManager::getSystemId();
+        });
+    }
+
+    public function test_activate_with_code_handles_403_duplicate_machine_rejection(): void
+    {
+        Http::fake([
+            'https://license.skysysonline.com/api/v1/licenses/activate' => Http::response([
+                'message' => 'Activation code is already bound to another System ID. Request a machine rebind from Skysys.',
+            ], 403),
+        ]);
+
+        $result = LicenseManager::activateWithCode('MC-PROD-USED-0001');
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals(403, $result['status_code']);
+        $this->assertStringContainsString('already bound to another System ID', $result['message']);
+        $this->assertFalse(LicenseManager::hasSyncToken());
+    }
+
+    public function test_sync_with_hub_handles_unchanged_update_and_revoke(): void
+    {
+        // 0. Skips cleanly without sync token
+        $skipped = LicenseManager::syncWithHub();
+        $this->assertTrue($skipped['success']);
+        $this->assertEquals('skipped', $skipped['action']);
+
+        // Install initial key and sync token
+        $initialKey = $this->signTestLicense([
+            'edition' => 'Bar Edition',
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+        LicenseManager::installLicenseKey($initialKey);
+        LicenseManager::setSyncToken('skysys_sync_live_123');
+
+        $upgradedKey = $this->signTestLicense([
+            'edition' => 'Full Clubhouse Suite',
+            'modules' => ['membership', 'pos_counter', 'lodging', 'sports'],
+            'amc_valid_until' => Carbon::now()->addYears(2)->toDateString(),
+        ]);
+
+        Http::fake([
+            'https://license.skysysonline.com/api/v1/licenses/sync' => Http::sequence()
+                ->push(['action' => 'unchanged'], 200)
+                ->push(['action' => 'update', 'license_key' => $upgradedKey], 200)
+                ->push(['action' => 'revoke', 'reason' => 'License superseded due to non-payment.'], 200),
+        ]);
+
+        // 1. Unchanged
+        $unchanged = LicenseManager::syncWithHub();
+        $this->assertTrue($unchanged['success']);
+        $this->assertEquals('unchanged', $unchanged['action']);
+        $this->assertTrue(LicenseManager::isActive('pos_counter'));
+
+        Http::assertSent(function ($request) use ($initialKey) {
+            return $request->hasHeader('Authorization', 'Bearer skysys_sync_live_123')
+                && $request['system_id'] === LicenseManager::getSystemId()
+                && $request['current_key_hash'] === hash('sha256', trim($initialKey))
+                && isset($request['metrics']['total_active_members']);
+        });
+
+        // 2. Update installs new modules zero-downtime
+        $updated = LicenseManager::syncWithHub();
+        $this->assertTrue($updated['success']);
+        $this->assertEquals('update', $updated['action']);
+        $this->assertTrue(LicenseManager::isActive('lodging'));
+        $this->assertTrue(LicenseManager::isActive('sports'));
+
+        // 3. Revoke drops Club OS to Core membership
+        $revoked = LicenseManager::syncWithHub();
+        $this->assertTrue($revoked['success']);
+        $this->assertEquals('revoke', $revoked['action']);
+        $this->assertEquals('revoked', LicenseManager::getLicenseInfo()['status']);
+        $this->assertTrue(LicenseManager::isActive('membership'));
+        $this->assertFalse(LicenseManager::isActive('pos_counter'));
+        $this->assertFalse(LicenseManager::isActive('lodging'));
+    }
+
+    public function test_sync_with_hub_preserves_license_during_network_outage(): void
+    {
+        $initialKey = $this->signTestLicense([
+            'edition' => 'Bar Edition',
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+        LicenseManager::installLicenseKey($initialKey);
+        LicenseManager::setSyncToken('skysys_sync_live_123');
+
+        Http::fake([
+            'https://license.skysysonline.com/api/v1/licenses/sync' => function () {
+                throw new ConnectionException('Connection timed out');
+            },
+        ]);
+
+        $offline = LicenseManager::syncWithHub();
+        $this->assertFalse($offline['success']);
+        $this->assertEquals('offline', $offline['action']);
+        $this->assertTrue(LicenseManager::isActive('pos_counter'));
+    }
+
+    public function test_artisan_command_activates_syncs_generates_and_installs_license(): void
     {
         $this->artisan('club:license', ['action' => 'status'])
             ->assertExitCode(0)
             ->expectsOutputToContain('SKYSYS CLUB OS - PRODUCT LICENSING STATUS');
 
-        // Generate key via artisan
+        // Generate key via artisan using Ed25519 private key
         $this->artisan('club:license', [
             'action' => 'generate',
             '--modules' => 'membership,pos_counter',
             '--edition' => 'POS Only Edition',
             '--club' => 'Test Club',
+            '--secret' => $this->testPrivateKeyHex,
         ])
             ->assertExitCode(0)
             ->expectsOutputToContain('Official Skysys Club OS License Key Generated Successfully');
 
-        // Generate and install key
-        $key = LicenseManager::generateLicenseKey([
+        // Install key via artisan
+        $key = $this->signTestLicense([
             'edition' => 'Artisan Test Edition',
             'modules' => ['membership', 'sports'],
             'expires_at' => Carbon::now()->addYear()->toDateString(),
@@ -138,6 +393,36 @@ class ProductLicensingTest extends TestCase
         $this->assertTrue(LicenseManager::isActive('sports'));
         $this->assertFalse(LicenseManager::isActive('lodging'));
 
+        // Activate & Sync via artisan
+        $hubKey = $this->signTestLicense([
+            'edition' => 'Online Activated Suite',
+            'modules' => ['membership', 'pos_counter', 'lodging'],
+        ]);
+
+        Http::fake([
+            'https://license.skysysonline.com/api/v1/licenses/activate' => Http::response([
+                'status' => 'activated',
+                'license_key' => $hubKey,
+                'sync_token' => 'cli_sync_token',
+            ], 200),
+            'https://license.skysysonline.com/api/v1/licenses/sync' => Http::response([
+                'action' => 'unchanged',
+            ], 200),
+        ]);
+
+        $this->artisan('club:license', [
+            'action' => 'activate',
+            '--code' => 'MC-CLI-2026',
+        ])
+            ->assertExitCode(0)
+            ->expectsOutputToContain('Online Activated Suite');
+
+        $this->assertTrue(LicenseManager::isActive('lodging'));
+
+        $this->artisan('club:license', ['action' => 'sync'])
+            ->assertExitCode(0)
+            ->expectsOutputToContain('License is up to date.');
+
         // Reset
         $this->artisan('club:license', ['action' => 'reset'])
             ->assertExitCode(0)
@@ -149,7 +434,7 @@ class ProductLicensingTest extends TestCase
         $cashier = User::where('username', 'cashier1')->first() ?? User::factory()->create();
 
         // 1. Install license that locks POS counter
-        $limitedKey = LicenseManager::generateLicenseKey([
+        $limitedKey = $this->signTestLicense([
             'edition' => 'Secretariat Edition',
             'modules' => ['membership'],
             'expires_at' => Carbon::now()->addYear()->toDateString(),
@@ -167,7 +452,7 @@ class ProductLicensingTest extends TestCase
         $response->assertSee('https://www.skysysonline.com/');
 
         // 2. Install license that unlocks POS counter
-        $posKey = LicenseManager::generateLicenseKey([
+        $posKey = $this->signTestLicense([
             'edition' => 'F&B Edition',
             'modules' => ['membership', 'pos_counter'],
             'expires_at' => Carbon::now()->addYear()->toDateString(),
@@ -187,7 +472,7 @@ class ProductLicensingTest extends TestCase
         $this->actingAs($admin, 'web');
 
         // 1. Install key locking lodging and sports
-        $financeKey = LicenseManager::generateLicenseKey([
+        $financeKey = $this->signTestLicense([
             'edition' => 'Finance Only',
             'modules' => ['membership', 'accounting'],
             'expires_at' => Carbon::now()->addYear()->toDateString(),
@@ -201,7 +486,7 @@ class ProductLicensingTest extends TestCase
         $this->assertTrue(FinancialReportsPage::canAccess());
 
         // 2. Install key unlocking lodging and sports
-        $fullKey = LicenseManager::generateLicenseKey([
+        $fullKey = $this->signTestLicense([
             'edition' => 'Full Clubhouse Suite',
             'modules' => ['membership', 'lodging', 'sports', 'accounting'],
             'expires_at' => Carbon::now()->addYear()->toDateString(),
@@ -223,14 +508,22 @@ class ProductLicensingTest extends TestCase
         $response->assertSee('Master Product Licensing &amp; Module Control', false);
         $response->assertSee('System ID:', false);
         $response->assertSee('Commercial Module Catalog', false);
+        $response->assertSee('Activate with Code', false);
         $response->assertSee('Enter License Key', false);
         $response->assertSee('https://www.skysysonline.com/', false);
+
+        // When sync token is present, Sync License Now button renders without leaking the token
+        LicenseManager::setSyncToken('super_secret_sync_token_value');
+        $linkedResponse = $this->actingAs($admin, 'web')->get('/admin/product-licensing');
+        $linkedResponse->assertStatus(200);
+        $linkedResponse->assertSee('Sync License Now', false);
+        $linkedResponse->assertDontSee('super_secret_sync_token_value');
     }
 
     public function test_perpetual_license_with_yearly_amc_keeps_modules_active_even_when_amc_expires(): void
     {
         // 1. Perpetual license with active AMC
-        $perpetualKey = LicenseManager::generateLicenseKey([
+        $perpetualKey = $this->signTestLicense([
             'edition' => 'Perpetual Clubhouse Edition',
             'license_type' => 'perpetual',
             'expires_at' => null,
@@ -249,7 +542,7 @@ class ProductLicensingTest extends TestCase
         $this->assertTrue(LicenseManager::isActive('pos_counter'));
 
         // 2. Perpetual license where AMC has lapsed
-        $lapsedAmcKey = LicenseManager::generateLicenseKey([
+        $lapsedAmcKey = $this->signTestLicense([
             'edition' => 'Perpetual Clubhouse Edition',
             'license_type' => 'perpetual',
             'expires_at' => null,
