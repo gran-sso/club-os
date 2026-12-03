@@ -33,6 +33,10 @@ class MemberNoticeResource extends Resource
 
     public static function canViewAny(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('member_portal')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasClubPermission('notices.manage'));

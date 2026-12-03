@@ -12,8 +12,16 @@
         'resigned' => 'bg-slate-400',
         default => 'bg-amber-400',
     };
-    $upcomingBookingsCount = $upcomingCourtBookings->count() + $roomReservations->where('status', 'reserved')->count();
-    $isMoreTabActive = in_array($activeTab, ['plans', 'family', 'notices'], true);
+    $licSports = \App\Domain\Shared\Services\LicenseManager::isActive('sports');
+    $licLodging = \App\Domain\Shared\Services\LicenseManager::isActive('lodging');
+    $hasBookingsFeature = $licSports || $licLodging;
+    $upcomingBookingsCount = ($licSports ? $upcomingCourtBookings->count() : 0) + ($licLodging ? $roomReservations->where('status', 'reserved')->count() : 0);
+    $moreMenuKeys = array_values(array_filter([
+        $licSports ? 'plans' : null,
+        'family',
+        'notices',
+    ]));
+    $isMoreTabActive = in_array($activeTab, $moreMenuKeys, true);
     $firstName = strtok(trim((string) $member->name), ' ') ?: $member->name;
 @endphp
 
@@ -225,6 +233,7 @@
             </div>
         </button>
 
+        @if ($licSports)
         <!-- 2. Active Sports Plans -->
         <button type="button" wire:click="setTab('plans')" @click="scrollToTop()" class="text-left bg-slate-900/90 border border-slate-800/90 hover:border-amber-500/40 rounded-2xl p-4 transition-all cursor-pointer group shadow-lg">
             <div class="flex items-center justify-between mb-2">
@@ -239,21 +248,32 @@
                 <span class="text-amber-400 font-bold group-hover:translate-x-0.5 transition-transform" aria-hidden="true">&rarr;</span>
             </div>
         </button>
+        @endif
 
+        @if ($hasBookingsFeature)
         <!-- 3. Room & Court Bookings -->
         <button type="button" wire:click="setTab('bookings')" @click="scrollToTop()" class="text-left bg-slate-900/90 border border-slate-800/90 hover:border-amber-500/40 rounded-2xl p-4 transition-all cursor-pointer group shadow-lg">
             <div class="flex items-center justify-between mb-2">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bookings &amp; Stays</span>
-                <span class="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center text-sm" aria-hidden="true">🏨</span>
+                <span class="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center text-sm" aria-hidden="true">{{ $licLodging ? '🏨' : '🏸' }}</span>
             </div>
             <div class="text-xl font-extrabold text-white group-hover:text-amber-400 transition-colors">
                 {{ $upcomingBookingsCount }} Upcoming
             </div>
             <div class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
-                <span>Guest Rooms &amp; Badminton</span>
+                <span>
+                    @if ($licLodging && $licSports)
+                        Guest Rooms &amp; Badminton
+                    @elseif ($licLodging)
+                        Guest Room Stays
+                    @else
+                        Badminton Court Slots
+                    @endif
+                </span>
                 <span class="text-amber-400 font-bold group-hover:translate-x-0.5 transition-transform" aria-hidden="true">&rarr;</span>
             </div>
         </button>
+        @endif
     </div>
 
     <!-- Desktop Navigation Tab Bar (Accessible for Desktop Mouse Users Without Horizontal Scrolling) -->
@@ -266,10 +286,12 @@
             class="px-4 py-2.5 rounded-xl transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer border {{ $activeTab === 'wallet' ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm border-amber-400' : 'text-slate-400 hover:text-white hover:bg-slate-800 border-transparent' }}">
             <span aria-hidden="true">💰</span> Wallet &amp; Ledger
         </button>
+        @if ($hasBookingsFeature)
         <button wire:click="setTab('bookings')" @click="scrollToTop()" type="button" aria-current="{{ $activeTab === 'bookings' ? 'page' : 'false' }}"
             class="px-4 py-2.5 rounded-xl transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer border {{ $activeTab === 'bookings' ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm border-amber-400' : 'text-slate-400 hover:text-white hover:bg-slate-800 border-transparent' }}">
-            <span aria-hidden="true">🏨</span> My Bookings
+            <span aria-hidden="true">{{ $licLodging ? '🏨' : '🏸' }}</span> My Bookings
         </button>
+        @endif
         <button wire:click="setTab('bills')" @click="scrollToTop()" type="button" aria-current="{{ $activeTab === 'bills' ? 'page' : 'false' }}"
             class="px-4 py-2.5 rounded-xl transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer border {{ $activeTab === 'bills' ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm border-amber-400' : 'text-slate-400 hover:text-white hover:bg-slate-800 border-transparent' }}">
             <span aria-hidden="true">🧾</span> Itemized Bills
@@ -279,14 +301,14 @@
         <div class="relative shrink-0" x-data="{ open: false }">
             <button type="button" @click="open = !open"
                 class="px-4 py-2.5 rounded-xl transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer border {{ $isMoreTabActive ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm border-amber-400' : 'text-slate-400 hover:text-white hover:bg-slate-800 border-transparent' }}">
-                @if($activeTab === 'plans')
+                @if($activeTab === 'plans' && $licSports)
                     <span aria-hidden="true">🏸</span> More: Sports Plans
                 @elseif($activeTab === 'family')
                     <span aria-hidden="true">👨‍👩‍👦</span> More: Family
                 @elseif($activeTab === 'notices')
                     <span aria-hidden="true">🔔</span> More: Club Notices
                 @else
-                    <span aria-hidden="true">📑</span> More (3)
+                    <span aria-hidden="true">📑</span> More ({{ count($moreMenuKeys) }})
                 @endif
 
                 @if($unreadNoticesCount > 0 && $activeTab !== 'notices')
@@ -312,6 +334,7 @@
                     Additional Member Services
                 </div>
 
+                @if ($licSports)
                 <button wire:click="setTab('plans')" @click="open = false; scrollToTop()" type="button"
                     class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between gap-2.5 cursor-pointer {{ $activeTab === 'plans' ? 'bg-amber-500 text-slate-950 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                     <div class="flex items-center gap-2">
@@ -322,6 +345,7 @@
                         <span class="text-xs font-black">✓</span>
                     @endif
                 </button>
+                @endif
 
                 <button wire:click="setTab('family')" @click="open = false; scrollToTop()" type="button"
                     class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between gap-2.5 cursor-pointer {{ $activeTab === 'family' ? 'bg-amber-500 text-slate-950 font-bold shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
@@ -392,23 +416,35 @@
                     </span>
                 </div>
 
-                <!-- 3-Across Compact Quick-Jump Strip -->
-                <div class="grid grid-cols-3 gap-2">
+                <!-- Compact Quick-Jump Strip -->
+                @php
+                    $stripCols = 1 + ($licSports ? 1 : 0) + ($hasBookingsFeature ? 1 : 0);
+                    $stripGrid = match ($stripCols) {
+                        1 => 'grid-cols-1',
+                        2 => 'grid-cols-2',
+                        default => 'grid-cols-3',
+                    };
+                @endphp
+                <div class="grid {{ $stripGrid }} gap-2">
                     <button type="button" wire:click="setTab('wallet')" @click="scrollToTop()"
                         class="min-h-11 text-left bg-slate-900/95 border border-slate-800/90 active:scale-95 hover:border-amber-500/40 rounded-2xl px-2.5 py-2 transition-all cursor-pointer min-w-0">
                         <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block truncate">Wallet</span>
                         <span class="text-xs font-extrabold font-mono text-emerald-400 block truncate mt-0.5">₹{{ number_format($balanceRupees, 0) }}</span>
                     </button>
+                    @if ($licSports)
                     <button type="button" wire:click="setTab('plans')" @click="scrollToTop()"
                         class="min-h-11 text-left bg-slate-900/95 border border-slate-800/90 active:scale-95 hover:border-amber-500/40 rounded-2xl px-2.5 py-2 transition-all cursor-pointer min-w-0">
                         <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block truncate">Sports Plans</span>
                         <span class="text-xs font-extrabold text-white block truncate mt-0.5">{{ $activeSubscriptions->count() }} Active</span>
                     </button>
+                    @endif
+                    @if ($hasBookingsFeature)
                     <button type="button" wire:click="setTab('bookings')" @click="scrollToTop()"
                         class="min-h-11 text-left bg-slate-900/95 border border-slate-800/90 active:scale-95 hover:border-amber-500/40 rounded-2xl px-2.5 py-2 transition-all cursor-pointer min-w-0">
                         <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block truncate">Bookings</span>
                         <span class="text-xs font-extrabold text-white block truncate mt-0.5">{{ $upcomingBookingsCount }} Upcoming</span>
                     </button>
+                    @endif
                 </div>
             </div>
 
@@ -613,7 +649,7 @@
     <!-- ============================================================= -->
     <!-- TAB 3: SPORTS & FACILITY PLANS                                -->
     <!-- ============================================================= -->
-    @if ($activeTab === 'plans')
+    @if ($activeTab === 'plans' && $licSports)
         <div class="space-y-4 sm:space-y-6">
             <div class="bg-slate-900/90 border border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
                 <div class="flex items-center justify-between">
@@ -684,8 +720,9 @@
     <!-- ============================================================= -->
     <!-- TAB 4: MY ROOM & COURT BOOKINGS                               -->
     <!-- ============================================================= -->
-    @if ($activeTab === 'bookings')
+    @if ($activeTab === 'bookings' && $hasBookingsFeature)
         <div class="space-y-4 sm:space-y-6">
+            @if ($licSports)
             <!-- Badminton Court Sessions -->
             <div class="bg-slate-900/90 border border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
                 <div class="flex items-center justify-between">
@@ -721,7 +758,9 @@
                     </div>
                 @endif
             </div>
+            @endif
 
+            @if ($licLodging)
             <!-- Accommodation Room Reservations -->
             <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-4">
                 <div>
@@ -764,6 +803,7 @@
                     </div>
                 @endif
             </div>
+            @endif
         </div>
     @endif
 
@@ -1076,7 +1116,7 @@
     <nav aria-label="Member Mobile Navigation"
         class="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-slate-900/95 backdrop-blur-md border-t border-slate-800/90 text-slate-400 shadow-2xl select-none print:hidden no-print"
         style="padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px)); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);">
-        <div class="grid grid-cols-5 h-15 items-center px-1">
+        <div class="grid {{ $hasBookingsFeature ? 'grid-cols-5' : 'grid-cols-4' }} h-15 items-center px-1">
             <!-- 1. Card -->
             <button type="button" wire:click="setTab('card')" @click="scrollToTop()" aria-current="{{ $activeTab === 'card' ? 'page' : 'false' }}"
                 class="relative flex flex-col items-center justify-center py-1 transition-all active:scale-95 cursor-pointer {{ $activeTab === 'card' ? 'text-amber-400 font-bold' : 'text-slate-400 hover:text-slate-200' }}">
@@ -1105,6 +1145,7 @@
                 <span class="text-[10px] tracking-tight mt-0.5 leading-none">Wallet</span>
             </button>
 
+            @if ($hasBookingsFeature)
             <!-- 3. Bookings -->
             <button type="button" wire:click="setTab('bookings')" @click="scrollToTop()" aria-current="{{ $activeTab === 'bookings' ? 'page' : 'false' }}"
                 class="relative flex flex-col items-center justify-center py-1 transition-all active:scale-95 cursor-pointer {{ $activeTab === 'bookings' ? 'text-amber-400 font-bold' : 'text-slate-400 hover:text-slate-200' }}">
@@ -1123,6 +1164,7 @@
                 </span>
                 <span class="text-[10px] tracking-tight mt-0.5 leading-none">Bookings</span>
             </button>
+            @endif
 
             <!-- 4. Bills -->
             <button type="button" wire:click="setTab('bills')" @click="scrollToTop()" aria-current="{{ $activeTab === 'bills' ? 'page' : 'false' }}"
@@ -1201,6 +1243,7 @@
 
             <!-- Secondary Destinations -->
             <div class="space-y-2">
+                @if ($licSports)
                 <button type="button" wire:click="setTab('plans')" @click="closeMoreSheet(); scrollToTop()"
                     aria-current="{{ $activeTab === 'plans' ? 'page' : 'false' }}"
                     class="w-full min-h-12 px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-left transition active:scale-98 cursor-pointer {{ $activeTab === 'plans' ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' : 'bg-slate-950/70 border-slate-800 text-slate-200 hover:bg-slate-800/80' }}">
@@ -1215,6 +1258,7 @@
                         {{ $activeSubscriptions->count() }} Active
                     </span>
                 </button>
+                @endif
 
                 <button type="button" wire:click="setTab('family')" @click="closeMoreSheet(); scrollToTop()"
                     aria-current="{{ $activeTab === 'family' ? 'page' : 'false' }}"

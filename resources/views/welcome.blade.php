@@ -87,8 +87,9 @@
                 </p>
             </div>
 
-            <!-- Portal Gateway Cards (4 cards) -->
+            <!-- Portal Gateway Cards -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-left">
+                @if (\App\Domain\Shared\Services\LicenseManager::isActive('member_portal'))
                 <!-- 1. Member Portal & PWA -->
                 <a href="{{ auth('member')->check() ? route('member.dashboard') : route('member.login') }}" class="p-6 rounded-3xl bg-slate-900/90 border border-amber-500/40 hover:border-amber-400 hover:bg-slate-900/60 transition group flex flex-col justify-between shadow-xl relative overflow-hidden">
                     <div class="absolute -right-4 -top-4 w-20 h-20 bg-amber-500/10 rounded-full blur-xl pointer-events-none"></div>
@@ -109,7 +110,9 @@
                         <span class="ml-1">→</span>
                     </div>
                 </a>
+                @endif
 
+                @if (\App\Domain\Shared\Services\LicenseManager::isActive('pos_counter'))
                 <!-- 2. Counter POS -->
                 <a href="{{ route('pos') }}" class="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/60 hover:bg-slate-900/60 transition group flex flex-col justify-between shadow-xl">
                     <div class="space-y-3">
@@ -129,7 +132,9 @@
                         <span class="ml-1">→</span>
                     </div>
                 </a>
+                @endif
 
+                @if (\App\Domain\Shared\Services\LicenseManager::isActive('lodging'))
                 <!-- 3. Front Desk Room Rack -->
                 <a href="{{ url('/admin/room-rack') }}" class="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 hover:bg-slate-900/60 transition group flex flex-col justify-between shadow-xl">
                     <div class="space-y-3">
@@ -149,6 +154,7 @@
                         <span class="ml-1">→</span>
                     </div>
                 </a>
+                @endif
 
                 <!-- 4. Club Administration -->
                 <a href="{{ url('/admin') }}" class="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/60 hover:bg-slate-900/60 transition group flex flex-col justify-between shadow-xl">

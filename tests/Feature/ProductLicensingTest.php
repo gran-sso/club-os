@@ -561,4 +561,65 @@ class ProductLicensingTest extends TestCase
         // Crucial business rule: Purchased modules remain completely active and operational
         $this->assertTrue(LicenseManager::isActive('pos_counter'));
     }
+
+    public function test_unlicensed_features_and_dashboard_buttons_are_hidden_from_ui_and_search(): void
+    {
+        $admin = User::where('username', 'admin')->first() ?? User::factory()->create();
+        $reception = User::where('username', 'reception')->first();
+        $this->actingAs($admin, 'web');
+
+        // 1. License with ONLY membership + pos_counter (no lodging, sports, accounting, tally, hardware, member_portal)
+        $posOnlyKey = $this->signTestLicense([
+            'edition' => 'Bar POS Only Edition',
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+        LicenseManager::installLicenseKey($posOnlyKey);
+
+        // Dashboard should hide Room Rack, Book Court, Guest Rooms pulse, Court Schedule, Tally & Food Contractor widgets
+        $dashResponse = $this->actingAs($admin, 'web')->get('/admin');
+        $dashResponse->assertStatus(200);
+        $dashResponse->assertDontSee('Room Rack');
+        $dashResponse->assertDontSee('Book Court');
+        $dashResponse->assertDontSee('Guest Rooms (101–105)');
+        $dashResponse->assertDontSee('Indoor Badminton Court');
+        $dashResponse->assertDontSee('Accounts Health');
+        $dashResponse->assertDontSee('Food Contractor');
+        $dashResponse->assertDontSee('/admin/room-rack');
+        $dashResponse->assertDontSee('/admin/court-schedule');
+        $dashResponse->assertSee('Billing Counters');
+
+        // System Settings hides Facilities & Tally tabs when unlicensed
+        $settingsResponse = $this->actingAs($admin, 'web')->get('/admin/settings');
+        $settingsResponse->assertStatus(200);
+        $settingsResponse->assertDontSee('Facilities &amp; Timings', false);
+        $settingsResponse->assertDontSee('Tally Connection', false);
+
+        // Resources & Global search respect license gates
+        $this->assertFalse(\App\Filament\Resources\MemberNotices\MemberNoticeResource::canViewAny());
+        $this->assertTrue(\App\Filament\Resources\Promotions\PromotionResource::canViewAny());
+
+        $searchProvider = app(\App\Domain\Shared\Services\ClubGlobalSearchProvider::class);
+        $this->assertNull($searchProvider->getResults('room rack')->getCategories()['Operational Screens & Quick Links'] ?? null);
+        $this->assertNull($searchProvider->getResults('badminton')->getCategories()['Operational Screens & Quick Links'] ?? null);
+
+        // 2. License with sports ONLY (no lodging): sports shows up, Room Rack stays hidden
+        $sportsOnlyKey = $this->signTestLicense([
+            'edition' => 'Sports Club Edition',
+            'modules' => ['membership', 'sports'],
+        ]);
+        LicenseManager::installLicenseKey($sportsOnlyKey);
+
+        $sportsDash = $this->actingAs($admin, 'web')->get('/admin');
+        $sportsDash->assertStatus(200);
+        $sportsDash->assertSee('Book Court');
+        $sportsDash->assertSee('Indoor Badminton Court');
+        $sportsDash->assertDontSee('Room Rack');
+        $sportsDash->assertDontSee('/admin/room-rack');
+
+        // Reception user lands on court schedule (not room rack!) when lodging is unlicensed
+        if ($reception) {
+            $landingUrl = app(\App\Domain\Shared\Services\UserLandingService::class)->resolveHomeUrlForUser($reception);
+            $this->assertStringContainsString('/admin/court-schedule', $landingUrl);
+        }
+    }
 }

@@ -24,29 +24,29 @@ class UserLandingService
         }
 
         if ($user->hasAnyRole(['reception', 'Reception'])) {
-            if ($user->hasClubPermission('rooms.view_rack')) {
+            if (LicenseManager::isActive('lodging') && $user->hasClubPermission('rooms.view_rack')) {
                 return url('/admin/room-rack');
             }
 
-            if ($user->hasClubPermission('courts.view_schedule')) {
+            if (LicenseManager::isActive('sports') && $user->hasClubPermission('courts.view_schedule')) {
                 return url('/admin/court-schedule');
             }
 
-            if ($user->hasClubPermission('counter.operate')) {
+            if (LicenseManager::isActive('pos_counter') && $user->hasClubPermission('counter.operate')) {
                 return route('pos');
             }
         }
 
         if ($user->hasAnyRole(['cashier', 'Cashier']) || $user->hasClubPermission('counter.operate')) {
-            if ($user->hasClubPermission('counter.operate')) {
+            if (LicenseManager::isActive('pos_counter') && $user->hasClubPermission('counter.operate')) {
                 return route('pos');
             }
 
-            if ($user->hasClubPermission('rooms.view_rack')) {
+            if (LicenseManager::isActive('lodging') && $user->hasClubPermission('rooms.view_rack')) {
                 return url('/admin/room-rack');
             }
 
-            if ($user->hasClubPermission('courts.view_schedule')) {
+            if (LicenseManager::isActive('sports') && $user->hasClubPermission('courts.view_schedule')) {
                 return url('/admin/court-schedule');
             }
         }
@@ -54,11 +54,11 @@ class UserLandingService
         $adminPanel = Filament::getPanel('admin');
 
         if ($adminPanel && $user->canAccessPanel($adminPanel)) {
-            if ($user->hasClubPermission('rooms.view_rack')) {
+            if (LicenseManager::isActive('lodging') && $user->hasClubPermission('rooms.view_rack')) {
                 return url('/admin/room-rack');
             }
 
-            if ($user->hasClubPermission('courts.view_schedule')) {
+            if (LicenseManager::isActive('sports') && $user->hasClubPermission('courts.view_schedule')) {
                 return url('/admin/court-schedule');
             }
 

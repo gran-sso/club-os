@@ -83,7 +83,8 @@ class ClubGlobalSearchProvider implements GlobalSearchProvider
                 'url' => route('pos'),
                 'details' => ['Section' => 'Commercial & Billing', 'Action' => 'Open Counter POS'],
                 'keywords' => ['pos', 'counter', 'billing', 'sale', 'fast sale', 'quick sale', 'till', 'cashier', 'order', 'token'],
-                'visible' => fn (): bool => (bool) ($user = auth()->user())
+                'visible' => fn (): bool => LicenseManager::isActive('pos_counter')
+                    && ($user = auth()->user())
                     && ! $user->isSuperAdmin()
                     && $user->hasClubPermission('counter.operate'),
             ],
@@ -92,21 +93,24 @@ class ClubGlobalSearchProvider implements GlobalSearchProvider
                 'url' => url('/admin/room-rack'),
                 'details' => ['Section' => 'Operations & Front Desk', 'Action' => 'View Deluxe Rooms 101–105'],
                 'keywords' => ['guest rooms', 'accommodation deck', 'deck', 'room rack', 'room', 'rack', 'accommodation', 'hotel', 'deluxe', 'housekeeping', 'cleaning', 'rooms'],
-                'visible' => fn (): bool => (bool) auth()->user()?->hasClubPermission('rooms.view_rack'),
+                'visible' => fn (): bool => LicenseManager::isActive('lodging')
+                    && (bool) auth()->user()?->hasClubPermission('rooms.view_rack'),
             ],
             [
                 'title' => '🏸 Badminton Court Schedule (Hourly Slots & Matrix)',
                 'url' => url('/admin/court-schedule'),
                 'details' => ['Section' => 'Operations & Front Desk', 'Action' => 'View Court Schedule'],
                 'keywords' => ['court', 'badminton', 'schedule', 'court schedule', 'slots', 'arena', 'sports'],
-                'visible' => fn (): bool => (bool) auth()->user()?->hasClubPermission('courts.view_schedule'),
+                'visible' => fn (): bool => LicenseManager::isActive('sports')
+                    && (bool) auth()->user()?->hasClubPermission('courts.view_schedule'),
             ],
             [
                 'title' => '📊 Executive Reporting Hub (Department P&L, Sales & Audits)',
                 'url' => url('/admin/financial-reports'),
                 'details' => ['Section' => 'Finance & Audit Ledger', 'Action' => 'Open 8 Core Reports'],
                 'keywords' => ['report', 'reports', 'financial reports', 'p&l', 'profit', 'loss', 'statement', 'sales report', 'audit', 'income', 'expenditure', 'contractor settlement report', 'drawer reconciliation'],
-                'visible' => fn (): bool => (bool) auth()->user()?->hasClubPermission('reports.view'),
+                'visible' => fn (): bool => LicenseManager::isActive('accounting')
+                    && (bool) auth()->user()?->hasClubPermission('reports.view'),
             ],
             [
                 'title' => '⚙️ Club System Settings (Bylaws, GSTIN & Identity)',
@@ -120,14 +124,16 @@ class ClubGlobalSearchProvider implements GlobalSearchProvider
                 'url' => url('/admin/integration-status'),
                 'details' => ['Section' => 'Audit & System', 'Action' => 'Check Tally Sync & Devices'],
                 'keywords' => ['integration', 'status', 'hardware', 'tally', 'tally prime', 'turnstile', 'biometric', 'rfid', 'thermal printer', 'diagnostics'],
-                'visible' => fn (): bool => (bool) auth()->user()?->hasAnyClubPermission(['integrations.view', 'integrations.manage']),
+                'visible' => fn (): bool => (LicenseManager::isActive('tally_bridge') || LicenseManager::isActive('hardware_access'))
+                    && (bool) auth()->user()?->hasAnyClubPermission(['integrations.view', 'integrations.manage']),
             ],
             [
                 'title' => '⚖️ Chart of Accounts & Expense Heads (GL Ledgers & 5000-Series)',
                 'url' => url('/admin/accounts'),
                 'details' => ['Section' => 'Finance & Audit Ledger', 'Action' => 'Manage GL Ledgers & Expense Heads'],
                 'keywords' => ['account', 'accounts', 'chart of accounts', 'coa', 'gl', 'ledger', 'expense head', 'expense heads', '5000', '5100', 'kseb', 'electricity', 'diesel', 'generator', 'maintenance'],
-                'visible' => fn (): bool => (bool) auth()->user()?->hasAnyClubPermission(['accounts.view', 'accounts.manage']),
+                'visible' => fn (): bool => LicenseManager::isActive('accounting')
+                    && (bool) auth()->user()?->hasAnyClubPermission(['accounts.view', 'accounts.manage']),
             ],
             [
                 'title' => '🛡️ Staff & User Access Control (Staff Accounts & Overrides)',

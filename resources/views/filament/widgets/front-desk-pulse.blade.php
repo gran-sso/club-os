@@ -1,24 +1,47 @@
+@php
+    $hasLodging = \App\Domain\Shared\Services\LicenseManager::isActive('lodging')
+        && (bool) auth()->user()?->hasAnyClubPermission(['rooms.view_rack', 'rooms.manage_reservations']);
+    $hasSports = \App\Domain\Shared\Services\LicenseManager::isActive('sports')
+        && (bool) auth()->user()?->hasAnyClubPermission(['courts.view_schedule', 'courts.manage_bookings']);
+@endphp
+
 <x-filament-widgets::widget>
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-5">
         <!-- Header -->
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center font-bold text-lg">
-                    🏨
+                    {{ $hasLodging ? '🏨' : '🏸' }}
                 </div>
                 <div>
                     <h3 class="text-sm font-bold text-slate-900 dark:text-white tracking-tight">Front-Desk &amp; Facilities Pulse</h3>
-                    <p class="text-[11px] text-slate-500">Live accommodation &amp; court bookings</p>
+                    <p class="text-[11px] text-slate-500">
+                        @if($hasLodging && $hasSports)
+                            Live accommodation &amp; court bookings
+                        @elseif($hasLodging)
+                            Live guest room occupancy &amp; housekeeping
+                        @else
+                            Live court schedule &amp; bookings
+                        @endif
+                    </p>
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <a href="{{ url('/admin/room-rack') }}" class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1">
-                    <span>Guest Rooms (101–105)</span>
-                    <span>&rarr;</span>
-                </a>
+                @if ($hasLodging)
+                    <a href="{{ url('/admin/room-rack') }}" class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1">
+                        <span>Guest Rooms (101–105)</span>
+                        <span>&rarr;</span>
+                    </a>
+                @elseif ($hasSports)
+                    <a href="{{ url('/admin/court-schedule') }}" class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1">
+                        <span>Court Schedule</span>
+                        <span>&rarr;</span>
+                    </a>
+                @endif
             </div>
         </div>
 
+        @if ($hasLodging)
         <!-- Section 1: Accommodation Rooms 101-105 -->
         <div class="space-y-2.5">
             <div class="flex items-center justify-between text-xs">
@@ -78,9 +101,11 @@
                 @endforeach
             </div>
         </div>
+        @endif
 
+        @if ($hasSports)
         <!-- Section 2: Badminton Wooden Court -->
-        <div class="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+        <div class="{{ $hasLodging ? 'pt-3 border-t border-slate-100 dark:border-slate-800/80' : '' }} space-y-3">
             <div class="flex items-center justify-between text-xs">
                 <div class="flex items-center gap-1.5">
                     <span>🏸</span>
@@ -131,5 +156,6 @@
                 </a>
             </div>
         </div>
+        @endif
     </div>
 </x-filament-widgets::widget>

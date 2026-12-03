@@ -21,6 +21,11 @@ class RecentActivityTableWidget extends TableWidget
 
     public static function canView(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter')
+            && ! \App\Domain\Shared\Services\LicenseManager::isActive('accounting')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['reports.view', 'bills.view', 'bills.manage']));

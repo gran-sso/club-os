@@ -1,3 +1,8 @@
+@php
+    $hasTallyBridge = \App\Domain\Shared\Services\LicenseManager::isActive('tally_bridge');
+    $hasHardwareAccess = \App\Domain\Shared\Services\LicenseManager::isActive('hardware_access');
+@endphp
+
 <x-filament-panels::page>
     <div class="space-y-6">
         <!-- Top Banner: Environment & Safety Notice -->
@@ -12,7 +17,8 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="grid grid-cols-1 {{ ($hasTallyBridge && $hasHardwareAccess) ? 'lg:grid-cols-2' : '' }} gap-6">
+            @if ($hasTallyBridge)
             <!-- 1. Tally Prime Outbox & Sync Status -->
             <div class="p-6 bg-white border border-slate-200/90 rounded-2xl shadow-xs space-y-5">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
@@ -259,7 +265,9 @@
                     @endif
                 </div>
             </div>
+            @endif
 
+            @if ($hasHardwareAccess)
             <!-- 2. Access Control Hardware Simulator -->
             <div class="p-6 bg-white border border-slate-200/90 rounded-2xl shadow-xs space-y-5">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
@@ -354,6 +362,7 @@
                     </div>
                 @endif
             </div>
+            @endif
         </div>
     </div>
 </x-filament-panels::page>

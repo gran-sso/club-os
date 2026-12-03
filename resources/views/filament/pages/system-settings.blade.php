@@ -65,17 +65,24 @@
 
         <!-- Settings Navigation Tabs -->
         @php
-            $secondarySettings = [
-                'hardware' => [
+            $licLodging = \App\Domain\Shared\Services\LicenseManager::isActive('lodging');
+            $licSports = \App\Domain\Shared\Services\LicenseManager::isActive('sports');
+            $licTally = \App\Domain\Shared\Services\LicenseManager::isActive('tally_bridge');
+            $licHardware = \App\Domain\Shared\Services\LicenseManager::isActive('hardware_access');
+            $licPos = \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter');
+
+            $secondarySettings = [];
+            if ($licPos || $licHardware) {
+                $secondarySettings['hardware'] = [
                     'icon' => '🖨️',
                     'title' => 'Hardware & Gate Control',
                     'desc' => 'POS thermal printers, bar receipt formats & turnstile gate relays',
-                ],
-                'audit' => [
-                    'icon' => '🛡️',
-                    'title' => 'Audit Trail & Retention',
-                    'desc' => 'Staff activity logs, financial snapshots & tamper protection',
-                ],
+                ];
+            }
+            $secondarySettings['audit'] = [
+                'icon' => '🛡️',
+                'title' => 'Audit Trail & Retention',
+                'desc' => 'Staff activity logs, financial snapshots & tamper protection',
             ];
             $isMoreSettingActive = array_key_exists($activeTab, $secondarySettings);
             $activeMoreSetting = $isMoreSettingActive ? $secondarySettings[$activeTab] : null;
@@ -96,19 +103,23 @@
                 <span>Cashier &amp; Smartcard Limits</span>
             </button>
 
-            <button type="button"
-                wire:click="setTab('facilities')"
-                class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shrink-0 {{ $activeTab === 'facilities' ? 'bg-slate-900 text-amber-400 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
-                <span>🏸</span>
-                <span>Facilities &amp; Timings</span>
-            </button>
+            @if ($licLodging || $licSports)
+                <button type="button"
+                    wire:click="setTab('facilities')"
+                    class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shrink-0 {{ $activeTab === 'facilities' ? 'bg-slate-900 text-amber-400 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                    <span>🏸</span>
+                    <span>Facilities &amp; Timings</span>
+                </button>
+            @endif
 
-            <button type="button"
-                wire:click="setTab('tally')"
-                class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shrink-0 {{ $activeTab === 'tally' ? 'bg-slate-900 text-amber-400 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
-                <span>📊</span>
-                <span>Tally Connection</span>
-            </button>
+            @if ($licTally)
+                <button type="button"
+                    wire:click="setTab('tally')"
+                    class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shrink-0 {{ $activeTab === 'tally' ? 'bg-slate-900 text-amber-400 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                    <span>📊</span>
+                    <span>Tally Connection</span>
+                </button>
+            @endif
 
             <!-- More Settings Dropdown (Accessible to Desktop Mouse Users Without Horizontal Scrolling) -->
             <div class="relative shrink-0" x-data="{ open: false }">
@@ -119,7 +130,7 @@
                         <span>More: {{ $activeMoreSetting['title'] }}</span>
                     @else
                         <span>⚙️</span>
-                        <span>More Settings (2)</span>
+                        <span>More Settings ({{ count($secondarySettings) }})</span>
                     @endif
                     <svg class="w-3.5 h-3.5 transition-transform duration-150" :class="{ 'rotate-180': open }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
@@ -381,8 +392,9 @@
         <!-- ================================================================= -->
         <!-- TAB 3: FACILITIES & FRONT DESK TIMINGS                            -->
         <!-- ================================================================= -->
-        @if ($activeTab === 'facilities')
+        @if ($activeTab === 'facilities' && ($licLodging || $licSports))
             <div class="space-y-5 animate-fade-in">
+                @if ($licLodging)
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div>
                         <h3 class="text-sm font-extrabold text-slate-900">Accommodation Check-In &amp; Check-Out Standard Times</h3>
@@ -403,7 +415,9 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if ($licSports)
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div>
                         <h3 class="text-sm font-extrabold text-slate-900">Badminton Court Operating Hours &amp; Reservation Limits</h3>
@@ -467,13 +481,14 @@
                         </div>
                     </div>
                 </div>
+                @endif
             </div>
         @endif
 
         <!-- ================================================================= -->
         <!-- TAB 4: TALLY PRIME LAN CONFIGURATION                              -->
         <!-- ================================================================= -->
-        @if ($activeTab === 'tally')
+        @if ($activeTab === 'tally' && $licTally)
             <div class="space-y-5 animate-fade-in">
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div class="flex items-start justify-between">
@@ -569,8 +584,9 @@
         <!-- ================================================================= -->
         <!-- TAB 5: RECEIPT PRINTING & HARDWARE                                -->
         <!-- ================================================================= -->
-        @if ($activeTab === 'hardware')
+        @if ($activeTab === 'hardware' && ($licPos || $licHardware))
             <div class="space-y-5 animate-fade-in">
+                @if ($licPos)
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div>
                         <h3 class="text-sm font-extrabold text-slate-900">Thermal Receipt Formatting &amp; Hardware Preferences</h3>
@@ -615,7 +631,9 @@
                         </label>
                     </div>
                 </div>
+                @endif
 
+                @if ($licHardware)
                 <!-- Entrance & Turnstile Gate Access Control Card -->
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div class="flex items-center justify-between flex-wrap gap-2">
@@ -682,6 +700,7 @@
                         @endif
                     </div>
                 </div>
+                @endif
             </div>
         @endif
 

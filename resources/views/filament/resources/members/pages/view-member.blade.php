@@ -236,10 +236,18 @@
                                 </button>
                             </div>
 
+                            @php
+                                $licSportsMember = \App\Domain\Shared\Services\LicenseManager::isActive('sports');
+                                $licLodgingMember = \App\Domain\Shared\Services\LicenseManager::isActive('lodging');
+                            @endphp
+
                             <!-- Group 1: Front-Desk Facilities & Bookings -->
                             <div class="pt-2 space-y-0.5">
-                                <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block px-1.5 mb-1">Front-Desk &amp; Sports Bookings</span>
+                                <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block px-1.5 mb-1">
+                                    {{ ($licSportsMember || $licLodgingMember) ? 'Front-Desk & Sports Bookings' : 'Club Facilities & Certificates' }}
+                                </span>
                                 
+                                @if ($licSportsMember)
                                 <button type="button" @click="open = false; $wire.openBookCourtModal()"
                                     class="w-full p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-left transition-colors flex items-center gap-2.5 cursor-pointer group">
                                     <div class="w-7 h-7 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 group-hover:bg-slate-200 dark:group-hover:bg-slate-700 group-hover:text-slate-900 dark:group-hover:text-white flex items-center justify-center shrink-0">
@@ -252,7 +260,9 @@
                                         <span class="text-[10px] text-slate-500 block truncate">Reserve 60-min slot with plan entitlement check</span>
                                     </div>
                                 </button>
+                                @endif
 
+                                @if ($licLodgingMember)
                                 <button type="button" @click="open = false; $wire.openBookRoomModal()"
                                     class="w-full p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-left transition-colors flex items-center gap-2.5 cursor-pointer group">
                                     <div class="w-7 h-7 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 group-hover:bg-slate-200 dark:group-hover:bg-slate-700 group-hover:text-slate-900 dark:group-hover:text-white flex items-center justify-center shrink-0">
@@ -265,6 +275,7 @@
                                         <span class="text-[10px] text-slate-500 block truncate">Daily accommodation booking &amp; deposits</span>
                                     </div>
                                 </button>
+                                @endif
 
                                 <button type="button" @click="open = false; $wire.openAssignLockerModal()"
                                     class="w-full p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-left transition-colors flex items-center gap-2.5 cursor-pointer group">
@@ -1641,14 +1652,20 @@
         <!-- 6. TAB 4: SPORTS & FACILITIES             -->
         <!-- ========================================== -->
         @if ($activeTab === 'facilities')
+            @php
+                $licSportsTab = \App\Domain\Shared\Services\LicenseManager::isActive('sports');
+                $licLodgingTab = \App\Domain\Shared\Services\LicenseManager::isActive('lodging');
+            @endphp
             <div class="space-y-6">
+                @if ($licSportsTab || $licLodgingTab)
                 <!-- Front-Desk Quick Booking Toolbar -->
                 <div class="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h4 class="font-bold text-slate-900 dark:text-white text-sm">Direct Front-Desk Facility Booking</h4>
-                        <p class="text-xs text-slate-500">Quickly book badminton slots or guest rooms with this member pre-selected.</p>
+                        <p class="text-xs text-slate-500">Quickly book licensed club facilities with this member pre-selected.</p>
                     </div>
                     <div class="flex items-center gap-1.5">
+                        @if ($licSportsTab)
                         <button wire:click="openBookCourtModal" type="button"
                             class="h-8.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 active:bg-slate-950 dark:bg-white dark:hover:bg-slate-100 dark:text-slate-900 text-white font-semibold text-xs transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer">
                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1656,6 +1673,8 @@
                             </svg>
                             <span>Book Badminton Slot</span>
                         </button>
+                        @endif
+                        @if ($licLodgingTab)
                         <button wire:click="openBookRoomModal" type="button"
                             class="h-8.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 active:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs transition-colors border border-slate-300 dark:border-slate-700 shadow-2xs inline-flex items-center gap-1.5 cursor-pointer">
                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1663,9 +1682,12 @@
                             </svg>
                             <span>Reserve Guest Room</span>
                         </button>
+                        @endif
                     </div>
                 </div>
+                @endif
 
+                @if ($licSportsTab)
                 <!-- Section A: Subscriptions -->
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -1796,7 +1818,9 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
+                @if ($licLodgingTab)
                 <!-- Section C: Room Reservations -->
                 <div class="space-y-3">
                     <div class="flex items-center justify-between">
@@ -1853,6 +1877,7 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
                 <!-- Section D: Club Locker & Kitbag Allocation -->
                 <div class="space-y-3">

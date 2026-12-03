@@ -123,7 +123,24 @@
         class="fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800/90 text-slate-400 lg:hidden shadow-2xl transition-all select-none"
         style="padding-bottom: env(safe-area-inset-bottom, 0px);">
         
-        <div class="grid grid-cols-5 h-16 items-center px-1">
+        @php
+            $dockUser = auth()->user();
+            $showRoomsDock = \App\Domain\Shared\Services\LicenseManager::isActive('lodging')
+                && (bool) ($dockUser && $dockUser->hasAnyClubPermission(['rooms.view_rack', 'rooms.manage_reservations']));
+            $showSportsDock = \App\Domain\Shared\Services\LicenseManager::isActive('sports')
+                && (bool) ($dockUser && $dockUser->hasAnyClubPermission(['courts.view_schedule', 'courts.manage_bookings']));
+            $showPosDock = \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter')
+                && (bool) ($dockUser && ! $dockUser->isSuperAdmin() && $dockUser->hasClubPermission('counter.operate'));
+            $dockCols = 2 + ($showRoomsDock ? 1 : 0) + ($showSportsDock ? 1 : 0) + ($showPosDock ? 1 : 0);
+            $dockGridClass = match ($dockCols) {
+                2 => 'grid-cols-2',
+                3 => 'grid-cols-3',
+                4 => 'grid-cols-4',
+                default => 'grid-cols-5',
+            };
+        @endphp
+
+        <div class="grid {{ $dockGridClass }} h-16 items-center px-1">
             
             <!-- 1. Executive Dashboard -->
             <a href="/admin"
@@ -136,6 +153,7 @@
                 <span class="text-[10px] tracking-tight mt-0.5">Dashboard</span>
             </a>
 
+            @if ($showRoomsDock)
             <!-- 2. Visual Room Rack -->
             <a href="/admin/room-rack"
                 class="flex flex-col items-center justify-center py-1 transition-colors group {{ request()->is('admin/room-rack*') ? 'text-amber-400 font-bold' : 'text-slate-400 hover:text-slate-200' }}">
@@ -146,7 +164,9 @@
                 </div>
                 <span class="text-[10px] tracking-tight mt-0.5">Rooms</span>
             </a>
+            @endif
 
+            @if ($showSportsDock)
             <!-- 3. Badminton Court Schedule -->
             <a href="/admin/court-schedule"
                 class="flex flex-col items-center justify-center py-1 transition-colors group {{ request()->is('admin/court-schedule*') ? 'text-amber-400 font-bold' : 'text-slate-400 hover:text-slate-200' }}">
@@ -157,7 +177,9 @@
                 </div>
                 <span class="text-[10px] tracking-tight mt-0.5">Badminton</span>
             </a>
+            @endif
 
+            @if ($showPosDock)
             <!-- 4. Counter POS -->
             <a href="/pos"
                 class="flex flex-col items-center justify-center py-1 transition-colors group {{ request()->is('pos*') ? 'text-amber-400 font-bold' : 'text-slate-400 hover:text-slate-200' }}">
@@ -168,6 +190,7 @@
                 </div>
                 <span class="text-[10px] tracking-tight mt-0.5">POS</span>
             </a>
+            @endif
 
             <!-- 5. Filament Navigation Menu Drawer -->
             <button type="button"

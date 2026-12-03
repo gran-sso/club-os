@@ -1,3 +1,10 @@
+@php
+    $hasTallyBridge = \App\Domain\Shared\Services\LicenseManager::isActive('tally_bridge');
+    $hasAccounting = \App\Domain\Shared\Services\LicenseManager::isActive('accounting');
+    $hasPosCounter = \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter');
+    $hasIntegrations = $hasTallyBridge || \App\Domain\Shared\Services\LicenseManager::isActive('hardware_access');
+@endphp
+
 <x-filament-widgets::widget>
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-5">
         <!-- Header -->
@@ -7,18 +14,25 @@
                     🛡️
                 </div>
                 <div>
-                    <h3 class="text-sm font-bold text-slate-900 dark:text-white tracking-tight">Accounts Health &amp; Tally Sync</h3>
-                    <p class="text-[11px] text-slate-500">GL balancing, fiscal locks, and sync outbox</p>
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                        {{ $hasTallyBridge ? 'Accounts Health & Tally Sync' : 'Accounts & Ledger Health' }}
+                    </h3>
+                    <p class="text-[11px] text-slate-500">
+                        {{ $hasTallyBridge ? 'GL balancing, fiscal locks, and sync outbox' : 'GL balancing and fiscal period safeguards' }}
+                    </p>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
-                <a href="{{ url('/admin/integration-status') }}" class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1">
-                    <span>Integrations</span>
-                    <span>&rarr;</span>
-                </a>
-            </div>
+            @if ($hasIntegrations)
+                <div class="flex items-center gap-2">
+                    <a href="{{ url('/admin/integration-status') }}" class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1">
+                        <span>Integrations</span>
+                        <span>&rarr;</span>
+                    </a>
+                </div>
+            @endif
         </div>
 
+        @if ($hasTallyBridge)
         <!-- Section 1: Tally Accounting Sync Status -->
         <div class="p-3.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-100 dark:border-slate-800/80 space-y-2.5">
             <div class="flex items-center justify-between text-xs">
@@ -48,7 +62,9 @@
                 </a>
             </div>
         </div>
+        @endif
 
+        @if ($hasAccounting)
         <!-- Section 2: Audit Safeguards & Statutory Compliance -->
         <div class="space-y-2 text-xs">
             <div class="flex items-center justify-between text-xs">
@@ -81,6 +97,7 @@
                     </span>
                 </a>
 
+                @if ($hasPosCounter)
                 <!-- Unposted Payment Captures (Scenario F07) -->
                 <a href="{{ url('/admin/bills') }}" class="p-2.5 rounded-xl border {{ $unpostedCapturesCount === 0 ? 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-950/40 dark:hover:bg-slate-900 border-slate-200 hover:border-slate-300 dark:border-slate-800' : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-400 hover:border-rose-500/50' }} flex items-center justify-between transition no-underline">
                     <div>
@@ -91,6 +108,7 @@
                     </div>
                     <span class="text-base">{{ $unpostedCapturesCount === 0 ? '✅' : '⚠️' }}</span>
                 </a>
+                @endif
 
                 <!-- MTD GST Liability -->
                 <a href="{{ url('/admin/financial-reports') }}" class="p-2.5 rounded-xl border bg-slate-50 hover:bg-slate-100 dark:bg-slate-950/40 dark:hover:bg-slate-900 border-slate-200 hover:border-slate-300 dark:border-slate-800 flex items-center justify-between transition no-underline">
@@ -104,6 +122,7 @@
                 </a>
             </div>
         </div>
+        @endif
     </div>
 </x-filament-widgets::widget>
 

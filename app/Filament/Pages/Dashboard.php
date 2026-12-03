@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Shared\Services\LicenseManager;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Pages\Dashboard as BaseDashboard;
@@ -22,13 +23,18 @@ class Dashboard extends BaseDashboard
     {
         $user = auth()->user();
 
-        $canOperateCounter = (bool) ($user && ($user->isSuperAdmin() || $user->hasClubPermission('counter.operate')));
+        $canOperateCounter = LicenseManager::isActive('pos_counter')
+            && $user && ($user->isSuperAdmin() || $user->hasClubPermission('counter.operate'));
         $canRegisterGuest = (bool) ($user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['guests.register', 'guests.manage'])));
-        $canBookRoom = (bool) ($user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['rooms.view_rack', 'rooms.manage_reservations'])));
-        $canBookCourt = (bool) ($user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['courts.view_schedule', 'courts.manage_bookings'])));
+        $canBookRoom = LicenseManager::isActive('lodging')
+            && $user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['rooms.view_rack', 'rooms.manage_reservations']));
+        $canBookCourt = LicenseManager::isActive('sports')
+            && $user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['courts.view_schedule', 'courts.manage_bookings']));
         $canManageMembers = (bool) ($user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['members.view', 'members.manage', 'wallet.recharge'])));
-        $canManageShifts = (bool) ($user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['shifts.view', 'shifts.manage'])));
-        $canViewReports = (bool) ($user && ($user->isSuperAdmin() || $user->hasClubPermission('reports.view')));
+        $canManageShifts = LicenseManager::isActive('pos_counter')
+            && $user && ($user->isSuperAdmin() || $user->hasAnyClubPermission(['shifts.view', 'shifts.manage']));
+        $canViewReports = LicenseManager::isActive('accounting')
+            && $user && ($user->isSuperAdmin() || $user->hasClubPermission('reports.view'));
 
         $actions = [];
 

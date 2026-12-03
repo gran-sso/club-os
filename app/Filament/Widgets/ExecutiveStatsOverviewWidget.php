@@ -73,32 +73,36 @@ class ExecutiveStatsOverviewWidget extends StatsOverviewWidget
         $guestsAdmittedToday = GuestPass::whereDate('created_at', today())->count();
         $totalFootfall = $activeMembersCount + $guestsAdmittedToday;
 
-        return [
-            Stat::make("Today's Billed Sales", "₹{$todaySalesRupees}")
+        $stats = [];
+
+        if (\App\Domain\Shared\Services\LicenseManager::isActive('pos_counter')) {
+            $stats[] = Stat::make("Today's Billed Sales", "₹{$todaySalesRupees}")
                 ->description('Net revenue posted across departments')
                 ->descriptionIcon(Heroicon::OutlinedBanknotes)
                 ->color('success')
                 ->chart($salesHistory)
-                ->url(url('/admin/bills')),
+                ->url(url('/admin/bills'));
 
-            Stat::make('Collections Today', "₹{$todayCollectionsRupees}")
+            $stats[] = Stat::make('Collections Today', "₹{$todayCollectionsRupees}")
                 ->description('Fresh cash till & UPI/card receipts')
                 ->descriptionIcon(Heroicon::OutlinedArrowDownTray)
                 ->color('warning')
                 ->chart($collectionsHistory)
-                ->url(url('/admin/shifts')),
+                ->url(url('/admin/shifts'));
+        }
 
-            Stat::make('Prepaid Member Deposits', "₹{$totalPrepaidRupees}")
-                ->description("Liability A/C 2010 ({$activeWalletsCount} funded accounts)")
-                ->descriptionIcon(Heroicon::OutlinedCreditCard)
-                ->color('info')
-                ->url(url('/admin/members')),
+        $stats[] = Stat::make('Prepaid Member Deposits', "₹{$totalPrepaidRupees}")
+            ->description("Liability A/C 2010 ({$activeWalletsCount} funded accounts)")
+            ->descriptionIcon(Heroicon::OutlinedCreditCard)
+            ->color('info')
+            ->url(url('/admin/members'));
 
-            Stat::make("Today's Club Footfall", "{$totalFootfall} Persons")
-                ->description("{$activeMembersCount} active members • {$guestsAdmittedToday} paid guests")
-                ->descriptionIcon(Heroicon::OutlinedUserGroup)
-                ->color('primary')
-                ->url(url('/admin/guests')),
-        ];
+        $stats[] = Stat::make("Today's Club Footfall", "{$totalFootfall} Persons")
+            ->description("{$activeMembersCount} active members • {$guestsAdmittedToday} paid guests")
+            ->descriptionIcon(Heroicon::OutlinedUserGroup)
+            ->color('primary')
+            ->url(url('/admin/guests'));
+
+        return $stats;
     }
 }

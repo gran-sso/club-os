@@ -24,6 +24,11 @@ class SystemIntegrityWidget extends Widget
 
     public static function canView(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('accounting')
+            && ! \App\Domain\Shared\Services\LicenseManager::isActive('tally_bridge')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['reports.view', 'integrations.view', 'integrations.manage']));

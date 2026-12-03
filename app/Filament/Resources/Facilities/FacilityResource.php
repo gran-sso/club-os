@@ -55,6 +55,12 @@ class FacilityResource extends Resource
 
     public static function canViewAny(): bool
     {
+        if (! \App\Domain\Shared\Services\LicenseManager::isActive('lodging')
+            && ! \App\Domain\Shared\Services\LicenseManager::isActive('sports')
+            && ! \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasAnyClubPermission(['facilities.view', 'facilities.manage']));
