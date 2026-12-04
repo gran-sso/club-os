@@ -47,10 +47,10 @@ Route::middleware(['auth:web'])->group(function () {
 
 // Member Portal Routes
 Route::prefix('member')->name('member.')->group(function () {
-    Route::get('/login', [MemberAuthController::class, 'showLogin'])->name('login');
+    Route::get('/login', [MemberAuthController::class, 'showLogin'])->middleware('module:member_portal')->name('login');
     Route::post('/login', [MemberAuthController::class, 'login'])->middleware('throttle:15,1')->name('login.submit');
-    Route::get('/activate', [MemberAuthController::class, 'showActivate'])->name('activate');
-    Route::post('/activate', [MemberAuthController::class, 'activate'])->middleware('throttle:10,1')->name('activate.submit');
+    Route::get('/activate', [MemberAuthController::class, 'showActivate'])->middleware('module:member_portal')->name('activate');
+    Route::post('/activate', [MemberAuthController::class, 'activate'])->middleware(['module:member_portal', 'throttle:10,1'])->name('activate.submit');
     Route::post('/logout', [MemberAuthController::class, 'logout'])->name('logout');
 
     Route::middleware(['auth:member', 'module:member_portal'])->group(function () {

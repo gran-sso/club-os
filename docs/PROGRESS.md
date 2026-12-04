@@ -3328,6 +3328,19 @@ For environments where full browser automation is unavailable, operators should 
   - `php artisan test tests/Feature/ProductLicensingTest.php tests/Feature/AdminDashboardWidgetsTest.php tests/Feature/SystemSettingsTest.php tests/Feature/GlobalSearchScalingTest.php tests/Feature/MemberPortalTest.php`: **72 passed, 551 assertions, 0 failures**.
   - `npm run build` (Vite 8.3.4): built cleanly in 430ms; `php -l` passed on all modified PHP files.
 
+### 2026-12-04: Hide Member Portal Login Tab & Auth Screens When Unlicensed
+
+- **Objective:** Hide the **Member Portal** tab and member sign-in form on the unified login screen and gate standalone member login/activation views when `member_portal` is not included in the active license.
+- **Implementation:**
+  - Updated [`resources/views/auth/login.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/auth/login.blade.php) to check `LicenseManager::isActive('member_portal')`: when unlicensed, omits the segmented tab switcher (`#tab-member`) and `#panel-member`, forces the active panel/JS fallback to `staff`, shows a clean `Staff Terminal Sign In` header, and updates helper text to `Exclusively for Authorised Staff`.
+  - Updated [`app/Http/Controllers/AuthController.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Http/Controllers/AuthController.php) (`showLogin()`) so `?tab=member` or stale member sessions do not select or redirect into the Member Portal when `member_portal` is unlicensed.
+  - Applied `module:member_portal` middleware to `GET /member/login`, `GET /member/activate`, and `POST /member/activate` in [`routes/web.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/routes/web.php).
+  - Added regression test `test_member_login_tab_and_member_auth_screens_are_hidden_when_member_portal_unlicensed` in [`tests/Feature/ProductLicensingTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/ProductLicensingTest.php).
+- **Verification:**
+  - `php -l app/Http/Controllers/AuthController.php && php -l routes/web.php`: No syntax errors.
+  - `php artisan test tests/Feature/ProductLicensingTest.php tests/Feature/UnifiedLoginTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/MemberPortalTest.php`: **47 passed, 392 assertions, 0 failures**.
+  - `npm run build` (Vite 8.3.4): built cleanly in 432ms.
+
 
 
 

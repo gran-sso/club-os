@@ -1,12 +1,16 @@
 @php
-    $initialTab = in_array($initialTab ?? null, ['staff', 'member'], true) ? $initialTab : 'staff';
-    $forceInitialTab = (bool) ($forceInitialTab ?? false);
+    $hasMemberPortal = \App\Domain\Shared\Services\LicenseManager::isActive('member_portal');
+    $initialTab = ($hasMemberPortal && ($initialTab ?? null) === 'member') ? 'member' : 'staff';
+    $forceInitialTab = $hasMemberPortal ? (bool) ($forceInitialTab ?? false) : true;
     $errorPortal = old('_portal');
     if (! in_array($errorPortal, ['staff', 'member'], true)) {
         $errorPortal = ($errors->has('login') && ! $errors->has('email')) ? 'member' : 'staff';
     }
+    if (! $hasMemberPortal) {
+        $errorPortal = 'staff';
+    }
     $staffHasError = $errors->any() && $errorPortal === 'staff';
-    $memberHasError = $errors->any() && $errorPortal === 'member';
+    $memberHasError = $hasMemberPortal && $errors->any() && $errorPortal === 'member';
 @endphp
 <!DOCTYPE html>
 <html lang="en" class="h-full bg-slate-50 text-slate-800">
@@ -93,28 +97,35 @@
                 </div>
             @endif
 
-            <!-- Segmented Portal Switcher -->
-            <div role="tablist" aria-label="Sign in portal"
-                 class="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 border border-slate-200/80 mb-6">
-                <button type="button"
-                        role="tab"
-                        id="tab-staff"
-                        data-tab-target="staff"
-                        aria-selected="{{ $initialTab === 'staff' ? 'true' : 'false' }}"
-                        tabindex="{{ $initialTab === 'staff' ? '0' : '-1' }}"
-                        class="portal-tab min-h-12 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
-                    Staff Terminal
-                </button>
-                <button type="button"
-                        role="tab"
-                        id="tab-member"
-                        data-tab-target="member"
-                        aria-selected="{{ $initialTab === 'member' ? 'true' : 'false' }}"
-                        tabindex="{{ $initialTab === 'member' ? '0' : '-1' }}"
-                        class="portal-tab min-h-12 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
-                    Member Portal
-                </button>
-            </div>
+            @if($hasMemberPortal)
+                <!-- Segmented Portal Switcher -->
+                <div role="tablist" aria-label="Sign in portal"
+                     class="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 border border-slate-200/80 mb-6">
+                    <button type="button"
+                            role="tab"
+                            id="tab-staff"
+                            data-tab-target="staff"
+                            aria-selected="{{ $initialTab === 'staff' ? 'true' : 'false' }}"
+                            tabindex="{{ $initialTab === 'staff' ? '0' : '-1' }}"
+                            class="portal-tab min-h-12 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
+                        Staff Terminal
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            id="tab-member"
+                            data-tab-target="member"
+                            aria-selected="{{ $initialTab === 'member' ? 'true' : 'false' }}"
+                            tabindex="{{ $initialTab === 'member' ? '0' : '-1' }}"
+                            class="portal-tab min-h-12 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
+                        Member Portal
+                    </button>
+                </div>
+            @else
+                <div class="mb-6 pb-3 border-b border-slate-100 flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Staff Terminal Sign In</span>
+                    <span class="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 rounded-full">Staff Access</span>
+                </div>
+            @endif
 
             <!-- Panels container uses block layout (no flex gap) so hidden="until-found" collapses completely -->
             <div>
@@ -204,7 +215,11 @@
                             </button>
 
                             <p class="text-xs text-slate-500 text-center font-medium">
-                                Exclusively for Members &amp; Authorised Staff
+                                @if($hasMemberPortal)
+                                    Exclusively for Members &amp; Authorised Staff
+                                @else
+                                    Exclusively for Authorised Staff
+                                @endif
                             </p>
                         </form>
 
@@ -239,11 +254,12 @@
                     </div>
                 </div>
 
-                <!-- Member Panel -->
-                <div id="panel-member"
-                     role="tabpanel"
-                     aria-labelledby="tab-member"
-                     @if($initialTab !== 'member') hidden="until-found" @endif>
+                @if($hasMemberPortal)
+                    <!-- Member Panel -->
+                    <div id="panel-member"
+                         role="tabpanel"
+                         aria-labelledby="tab-member"
+                         @if($initialTab !== 'member') hidden="until-found" @endif>
                     <div class="space-y-4">
                         @if ($memberHasError)
                             <div id="member-form-error" role="alert" aria-live="polite"
@@ -363,6 +379,7 @@
                         @endif
                     </div>
                 </div>
+                @endif
             </div>
         </div>
 
@@ -399,7 +416,7 @@
             }
 
             function selectTab(tabName, { focusTab = false, persist = true } = {}) {
-                if (tabName !== 'staff' && tabName !== 'member') {
+                if ((tabName !== 'staff' && tabName !== 'member') || !panels[tabName]) {
                     tabName = 'staff';
                 }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Shared\Services\AuditLogService;
+use App\Domain\Shared\Services\LicenseManager;
 use App\Domain\Shared\Services\UserLandingService;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -18,12 +19,19 @@ class AuthController extends Controller
 {
     public function showLogin(Request $request, UserLandingService $landingService): View|RedirectResponse
     {
+        $hasMemberPortal = LicenseManager::isActive('member_portal');
         $requestedTab = $request->query('tab');
+        if (! $hasMemberPortal && $requestedTab === 'member') {
+            $requestedTab = 'staff';
+        }
         $oldPortal = $request->old('_portal');
+        if (! $hasMemberPortal && $oldPortal === 'member') {
+            $oldPortal = 'staff';
+        }
 
         /** @var User|null $staffUser */
         $staffUser = Auth::guard('web')->user();
-        $memberUser = Auth::guard('member')->user();
+        $memberUser = $hasMemberPortal ? Auth::guard('member')->user() : null;
 
         if ($requestedTab === 'member' && $memberUser) {
             return redirect($landingService->resolveHomeUrlForMember($memberUser));
@@ -47,7 +55,8 @@ class AuthController extends Controller
             ? $requestedTab
             : (in_array($oldPortal, ['staff', 'member'], true) ? $oldPortal : 'staff');
 
-        $forceInitialTab = in_array($requestedTab, ['staff', 'member'], true)
+        $forceInitialTab = ! $hasMemberPortal
+            || in_array($requestedTab, ['staff', 'member'], true)
             || in_array($oldPortal, ['staff', 'member'], true);
 
         return view('auth.login', [

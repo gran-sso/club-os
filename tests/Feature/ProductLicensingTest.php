@@ -622,4 +622,52 @@ class ProductLicensingTest extends TestCase
             $this->assertStringContainsString('/admin/court-schedule', $landingUrl);
         }
     }
+
+    public function test_member_login_tab_and_member_auth_screens_are_hidden_when_member_portal_unlicensed(): void
+    {
+        // 1. License WITHOUT member_portal
+        $posOnlyKey = $this->signTestLicense([
+            'edition' => 'Bar POS Only Edition',
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+        LicenseManager::installLicenseKey($posOnlyKey);
+        $this->assertFalse(LicenseManager::isActive('member_portal'));
+
+        // Unified login page must hide the Member Portal tab and Member panel
+        $loginResponse = $this->get('/login');
+        $loginResponse->assertStatus(200);
+        $loginResponse->assertSee('Staff Terminal');
+        $loginResponse->assertSee('Exclusively for Authorised Staff');
+        $loginResponse->assertDontSee('id="tab-member"', false);
+        $loginResponse->assertDontSee('id="panel-member"', false);
+        $loginResponse->assertDontSee('Member Portal');
+
+        // Attempting to force ?tab=member still keeps Staff Terminal only
+        $forcedTabResponse = $this->get('/login?tab=member');
+        $forcedTabResponse->assertStatus(200);
+        $forcedTabResponse->assertDontSee('id="tab-member"', false);
+        $forcedTabResponse->assertDontSee('id="panel-member"', false);
+
+        // Direct GET /member/login and /member/activate are blocked by license gate
+        $this->get('/member/login')->assertStatus(403);
+        $this->get('/member/activate')->assertStatus(403);
+
+        // 2. License WITH member_portal restores the tab and standalone screens
+        $memberKey = $this->signTestLicense([
+            'edition' => 'Full Clubhouse Edition',
+            'modules' => ['membership', 'member_portal'],
+        ]);
+        LicenseManager::installLicenseKey($memberKey);
+        $this->assertTrue(LicenseManager::isActive('member_portal'));
+
+        $unlockedLogin = $this->get('/login');
+        $unlockedLogin->assertStatus(200);
+        $unlockedLogin->assertSee('id="tab-member"', false);
+        $unlockedLogin->assertSee('id="panel-member"', false);
+        $unlockedLogin->assertSee('Member Portal');
+        $unlockedLogin->assertSee('Exclusively for Members &amp; Authorised Staff', false);
+
+        $this->get('/member/login')->assertStatus(200);
+        $this->get('/member/activate')->assertStatus(200);
+    }
 }
