@@ -13,10 +13,14 @@ class RolesTable
 {
     public static function configure(Table $table): Table
     {
-        $totalPermissions = count(ClubPermissionRegistry::permissionNames());
+        $licensedPermissionNames = ClubPermissionRegistry::licensedPermissionNames();
+        $totalPermissions = count($licensedPermissionNames);
 
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->where('guard_name', 'web')->withCount(['permissions', 'users']))
+            ->modifyQueryUsing(fn ($query) => $query
+                ->where('guard_name', 'web')
+                ->with(['permissions:id,name'])
+                ->withCount(['permissions', 'users']))
             ->columns([
                 TextColumn::make('name')
                     ->label('Club Role')
@@ -39,9 +43,18 @@ class RolesTable
 
                 TextColumn::make('permissions_count')
                     ->label('Enabled Forms & Actions')
-                    ->state(fn (Role $record): string => ClubPermissionRegistry::normalizeRoleName($record->name) === 'admin'
-                        ? "All ({$totalPermissions} / {$totalPermissions})"
-                        : "{$record->permissions_count} / {$totalPermissions}")
+                    ->state(function (Role $record) use ($licensedPermissionNames, $totalPermissions): string {
+                        if (ClubPermissionRegistry::normalizeRoleName($record->name) === 'admin') {
+                            return "All ({$totalPermissions} / {$totalPermissions})";
+                        }
+
+                        $activeCount = $record->permissions
+                            ->pluck('name')
+                            ->intersect($licensedPermissionNames)
+                            ->count();
+
+                        return "{$activeCount} / {$totalPermissions}";
+                    })
                     ->badge()
                     ->color('info')
                     ->sortable(),

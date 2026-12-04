@@ -17,7 +17,7 @@ class RoleForm
     {
         $groupSections = [];
 
-        foreach (ClubPermissionRegistry::groups() as $groupKey => $groupMeta) {
+        foreach (ClubPermissionRegistry::licensedGroups() as $groupKey => $groupMeta) {
             $groupSections[] = Section::make($groupMeta['title'])
                 ->description($groupMeta['description'])
                 ->icon($groupMeta['icon'])
@@ -27,8 +27,8 @@ class RoleForm
                 ->schema([
                     CheckboxList::make("permission_groups.{$groupKey}")
                         ->hiddenLabel()
-                        ->options(ClubPermissionRegistry::groupPermissionOptions($groupKey))
-                        ->descriptions(ClubPermissionRegistry::groupPermissionDescriptions($groupKey))
+                        ->options(fn (): array => ClubPermissionRegistry::groupPermissionOptions($groupKey, onlyLicensed: true))
+                        ->descriptions(fn (): array => ClubPermissionRegistry::groupPermissionDescriptions($groupKey, onlyLicensed: true))
                         ->bulkToggleable()
                         ->columns(2)
                         ->disabled(fn (?Role $record): bool => $record !== null && ClubPermissionRegistry::normalizeRoleName($record->name) === 'admin')

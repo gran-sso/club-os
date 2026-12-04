@@ -42,16 +42,21 @@ class CreateRole extends CreateRecord
     {
         ClubPermissionRegistry::ensurePermissionsExist();
 
+        $licensedSelected = array_values(array_filter(
+            $this->selectedPermissions,
+            fn (string $name): bool => ClubPermissionRegistry::isPermissionLicensed($name)
+        ));
+
         $permissions = Permission::query()
             ->where('guard_name', 'web')
-            ->whereIn('name', $this->selectedPermissions)
+            ->whereIn('name', $licensedSelected)
             ->get();
 
         $this->record->syncPermissions($permissions);
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        app(\App\Domain\Shared\Services\AuditLogService::class)->logRoleChange($this->record, 'created', $this->selectedPermissions);
+        app(\App\Domain\Shared\Services\AuditLogService::class)->logRoleChange($this->record, 'created', $licensedSelected);
     }
 
     protected function getRedirectUrl(): string

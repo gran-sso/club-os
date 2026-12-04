@@ -3341,6 +3341,19 @@ For environments where full browser automation is unavailable, operators should 
   - `php artisan test tests/Feature/ProductLicensingTest.php tests/Feature/UnifiedLoginTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/MemberPortalTest.php`: **47 passed, 392 assertions, 0 failures**.
   - `npm run build` (Vite 8.3.4): built cleanly in 432ms.
 
+### 2026-12-04: Scope Roles & Form Access and Direct User Permissions to Licensed Modules
+
+- **Objective:** Filter **Roles & Form Access** and **Staff Users → Additive Direct Permission Overrides** to display only permissions belonging to modules active in the club's license, while safely preserving any pre-existing hidden permissions for unlicensed modules across saves so future plan upgrades remain non-destructive.
+- **Implementation:**
+  - Added `PERMISSION_MODULES` mapping and license-aware helpers (`isPermissionLicensed()`, `licensedDefinitions()`, `licensedPermissionNames()`, `licensedGroups()`, and `$onlyLicensed` support in `groupPermissionOptions()`/`groupPermissionDescriptions()`) in [`ClubPermissionRegistry.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Shared/Security/ClubPermissionRegistry.php).
+  - Updated [`RoleForm.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Resources/Roles/Schemas/RoleForm.php) to render only licensed groups and licensed permission checkboxes, and [`RolesTable.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Resources/Roles/Tables/RolesTable.php) to count `Enabled Forms & Actions` against `licensedPermissionNames()`.
+  - Updated [`EditRole.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Resources/Roles/Pages/EditRole.php) and [`CreateRole.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Resources/Roles/Pages/CreateRole.php) so editing a role preserves existing unlicensed permissions in the database while restricting create/edit selections to licensed permissions.
+  - Updated [`UserForm.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Resources/Users/Schemas/UserForm.php) to filter Direct Individual Permissions using `licensedPermissionNames()` and [`EditUser.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Resources/Users/Pages/EditUser.php) to snapshot and re-attach any hidden unlicensed direct permissions on save.
+  - Added regression test `test_roles_and_form_access_and_user_overrides_show_only_licensed_features_and_preserve_hidden_permissions` in [`ProductLicensingTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/ProductLicensingTest.php).
+- **Verification:**
+  - `php -l` passed on all 7 modified PHP files.
+  - `php artisan test tests/Feature/ProductLicensingTest.php tests/Feature/RoleAndFormAccessControlTest.php`: **27 passed, 296 assertions, 0 failures**.
+
 
 
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Shared\Security;
 
+use App\Domain\Shared\Services\LicenseManager;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -490,6 +491,129 @@ final class ClubPermissionRegistry
     }
 
     /**
+     * License modules that unlock each permission (ANY listed module active => permission is available).
+     * Core permissions map to 'membership', which is always active.
+     *
+     * @var array<string, list<string>>
+     */
+    public const PERMISSION_MODULES = [
+        'counter.operate' => ['pos_counter'],
+        'sales.checkout' => ['pos_counter'],
+        'wallet.recharge' => ['membership'],
+        'shifts.view' => ['pos_counter'],
+        'shifts.manage' => ['pos_counter'],
+        'counters.view' => ['pos_counter'],
+        'counters.manage' => ['pos_counter'],
+        'bills.view' => ['pos_counter'],
+        'bills.manage' => ['pos_counter'],
+        'refunds.approve' => ['membership'],
+
+        'rooms.view_rack' => ['lodging'],
+        'rooms.manage_reservations' => ['lodging'],
+        'courts.view_schedule' => ['sports'],
+        'courts.manage_bookings' => ['sports'],
+
+        'members.view' => ['membership'],
+        'members.manage' => ['membership'],
+        'members.kyc_view' => ['membership'],
+        'categories.view' => ['membership'],
+        'categories.manage' => ['membership'],
+        'guests.view' => ['membership'],
+        'guests.register' => ['membership'],
+        'subscriptions.view' => ['sports'],
+        'subscriptions.manage' => ['sports'],
+        'notices.manage' => ['member_portal'],
+
+        'tariffs.view' => ['membership'],
+        'tariffs.manage' => ['membership'],
+        'promotions.view' => ['pos_counter'],
+        'promotions.manage' => ['pos_counter'],
+        'stock.view' => ['inventory'],
+        'stock.manage' => ['inventory'],
+
+        'purchases.view' => ['inventory'],
+        'purchases.manage' => ['inventory'],
+        'suppliers.view' => ['inventory'],
+        'suppliers.manage' => ['inventory'],
+        'contractors.view' => ['food_contractor'],
+        'contractors.manage' => ['food_contractor'],
+        'contractor.view' => ['food_contractor'],
+        'contractor.settle' => ['food_contractor'],
+
+        'reports.view' => ['accounting', 'pos_counter'],
+        'expenses.view' => ['accounting'],
+        'expenses.manage' => ['accounting'],
+        'bank_accounts.view' => ['accounting'],
+        'bank_accounts.manage' => ['accounting'],
+        'accounts.view' => ['accounting'],
+        'accounts.manage' => ['accounting'],
+        'journals.view' => ['accounting'],
+        'journals.manage' => ['accounting'],
+        'periods.view' => ['accounting'],
+        'periods.manage' => ['accounting'],
+
+        'facilities.view' => ['lodging', 'sports', 'pos_counter'],
+        'facilities.manage' => ['lodging', 'sports', 'pos_counter'],
+        'integrations.view' => ['tally_bridge', 'hardware_access'],
+        'integrations.manage' => ['tally_bridge', 'hardware_access'],
+        'settings.manage' => ['membership'],
+        'users.manage' => ['membership'],
+        'audit_logs.view' => ['membership'],
+    ];
+
+    /**
+     * Determine whether a permission belongs to at least one currently licensed module.
+     */
+    public static function isPermissionLicensed(string $permissionName): bool
+    {
+        $modules = self::PERMISSION_MODULES[$permissionName] ?? ['membership'];
+
+        foreach ($modules as $module) {
+            if (LicenseManager::isActive($module)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<string, array{group: string, label: string, description: string, default_roles: list<string>, sensitive?: bool}>
+     */
+    public static function licensedDefinitions(): array
+    {
+        return array_filter(
+            self::definitions(),
+            fn (array $meta, string $name): bool => self::isPermissionLicensed($name),
+            ARRAY_FILTER_USE_BOTH
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function licensedPermissionNames(): array
+    {
+        return array_keys(self::licensedDefinitions());
+    }
+
+    /**
+     * Ordered permission sections containing at least one licensed permission.
+     *
+     * @return array<string, array{title: string, description: string, icon: string}>
+     */
+    public static function licensedGroups(): array
+    {
+        $activeGroupKeys = array_unique(array_column(self::licensedDefinitions(), 'group'));
+
+        return array_filter(
+            self::groups(),
+            fn (array $meta, string $groupKey): bool => in_array($groupKey, $activeGroupKeys, true),
+            ARRAY_FILTER_USE_BOTH
+        );
+    }
+
+    /**
      * @return list<string>
      */
     public static function permissionNames(): array
@@ -514,11 +638,11 @@ final class ClubPermissionRegistry
     /**
      * @return array<string, string>
      */
-    public static function groupPermissionOptions(string $groupKey): array
+    public static function groupPermissionOptions(string $groupKey, bool $onlyLicensed = false): array
     {
         $options = [];
         foreach (self::definitions() as $name => $meta) {
-            if ($meta['group'] === $groupKey) {
+            if ($meta['group'] === $groupKey && (! $onlyLicensed || self::isPermissionLicensed($name))) {
                 $prefix = ($meta['sensitive'] ?? false) ? '[Sensitive] ' : '';
                 $options[$name] = "{$prefix}{$meta['label']}";
             }
@@ -530,11 +654,11 @@ final class ClubPermissionRegistry
     /**
      * @return array<string, string>
      */
-    public static function groupPermissionDescriptions(string $groupKey): array
+    public static function groupPermissionDescriptions(string $groupKey, bool $onlyLicensed = false): array
     {
         $descriptions = [];
         foreach (self::definitions() as $name => $meta) {
-            if ($meta['group'] === $groupKey) {
+            if ($meta['group'] === $groupKey && (! $onlyLicensed || self::isPermissionLicensed($name))) {
                 $descriptions[$name] = "{$meta['description']} [key: {$name}]";
             }
         }

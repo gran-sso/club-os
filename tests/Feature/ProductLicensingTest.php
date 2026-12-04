@@ -3,17 +3,23 @@
 namespace Tests\Feature;
 
 use App\Domain\Shared\Models\SystemSetting;
+use App\Domain\Shared\Security\ClubPermissionRegistry;
 use App\Domain\Shared\Services\LicenseManager;
 use App\Filament\Pages\CourtSchedulePage;
 use App\Filament\Pages\FinancialReportsPage;
 use App\Filament\Pages\RoomRackPage;
 use App\Filament\Resources\CourtBookings\CourtBookingResource;
+use App\Filament\Resources\Roles\Pages\EditRole;
 use App\Filament\Resources\RoomReservations\RoomReservationResource;
+use App\Filament\Resources\Users\Pages\EditUser;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ProductLicensingTest extends TestCase
@@ -669,5 +675,85 @@ class ProductLicensingTest extends TestCase
 
         $this->get('/member/login')->assertStatus(200);
         $this->get('/member/activate')->assertStatus(200);
+    }
+
+    public function test_roles_and_form_access_and_user_overrides_show_only_licensed_features_and_preserve_hidden_permissions(): void
+    {
+        $admin = User::where('username', 'admin')->first() ?? User::factory()->create();
+        $receptionUser = User::where('username', 'reception')->firstOrFail();
+        $receptionRole = Role::where('name', 'reception')->firstOrFail();
+
+        // Give receptionUser a direct unlicensed permission too, to ensure EditUser preserves it across restricted saves
+        $receptionUser->givePermissionTo('rooms.manage_reservations');
+        $this->assertTrue($receptionRole->hasPermissionTo('rooms.view_rack'));
+
+        // 1. Install Bar POS-only license (no lodging, sports, inventory, food_contractor, accounting, member_portal, hardware/tally)
+        $posOnlyKey = $this->signTestLicense([
+            'edition' => 'Bar POS Only Edition',
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+        LicenseManager::installLicenseKey($posOnlyKey);
+
+        // Verify registry filtering
+        $licensedGroups = ClubPermissionRegistry::licensedGroups();
+        $this->assertArrayHasKey('pos', $licensedGroups);
+        $this->assertArrayHasKey('membership', $licensedGroups);
+        $this->assertArrayHasKey('inventory', $licensedGroups);
+        $this->assertArrayHasKey('finance', $licensedGroups);
+        $this->assertArrayHasKey('system', $licensedGroups);
+        $this->assertArrayNotHasKey('frontdesk', $licensedGroups);
+        $this->assertArrayNotHasKey('procurement', $licensedGroups);
+
+        $this->actingAs($admin, 'web');
+
+        // Roles index table reflects licensed permission total instead of full catalog
+        $licensedTotal = count(ClubPermissionRegistry::licensedPermissionNames());
+        $this->assertLessThan(count(ClubPermissionRegistry::permissionNames()), $licensedTotal);
+        $rolesIndex = $this->get('/admin/roles');
+        $rolesIndex->assertStatus(200);
+        $rolesIndex->assertSee("All ({$licensedTotal} / {$licensedTotal})");
+
+        // EditRole page hides unlicensed sections & permissions, shows licensed ones
+        $editRoleHtml = $this->get("/admin/roles/{$receptionRole->id}/edit");
+        $editRoleHtml->assertStatus(200);
+        $editRoleHtml->assertSee('Access Counter POS Terminal (/pos)');
+        $editRoleHtml->assertSee('View Member Profiles &amp; Directory (Read-Only)', false);
+        $editRoleHtml->assertDontSee('Front Desk, Rooms &amp; Courts', false);
+        $editRoleHtml->assertDontSee('View Guest Rooms (101–105) &amp; Bookings');
+        $editRoleHtml->assertDontSee('Manage Member Portal Notices');
+        $editRoleHtml->assertDontSee('Manage Inventory &amp; Stock Adjustments', false);
+        $editRoleHtml->assertDontSee('Approve &amp; Pay Contractor Settlements', false);
+        $editRoleHtml->assertDontSee('Post Manual Journal Entries');
+        $editRoleHtml->assertDontSee('Manage Tally Sync &amp; Gate Devices', false);
+
+        // Saving reception role under Bar POS-only plan must preserve pre-existing unlicensed DB permissions (e.g. rooms.view_rack, courts.view_schedule)
+        Livewire::test(EditRole::class, ['record' => $receptionRole->getRouteKey()])
+            ->set('data.permission_groups.pos', ['counter.operate', 'sales.checkout'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $receptionRole->refresh();
+        $this->assertTrue($receptionRole->hasPermissionTo('counter.operate'));
+        $this->assertFalse($receptionRole->hasPermissionTo('bills.view'));
+        $this->assertTrue($receptionRole->hasPermissionTo('rooms.view_rack'));
+        $this->assertTrue($receptionRole->hasPermissionTo('courts.view_schedule'));
+
+        // EditUser Direct Permission Overrides hides unlicensed permissions AND preserves existing hidden direct permissions on save
+        $editUserResponse = $this->get("/admin/users/{$receptionUser->id}/edit");
+        $editUserResponse->assertStatus(200);
+        $editUserResponse->assertSee('Access Counter POS Terminal (/pos)');
+        $editUserResponse->assertDontSee('View Guest Rooms (101–105) &amp; Bookings');
+        $editUserResponse->assertDontSee('Post Manual Journal Entries');
+
+        Livewire::test(EditUser::class, ['record' => $receptionUser->getRouteKey()])
+            ->fillForm([
+                'permissions' => [Permission::findByName('counter.operate', 'web')->id],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $receptionUser->refresh();
+        $this->assertTrue($receptionUser->hasDirectPermission('counter.operate'));
+        $this->assertTrue($receptionUser->hasDirectPermission('rooms.manage_reservations'));
     }
 }

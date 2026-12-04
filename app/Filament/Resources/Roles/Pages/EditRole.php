@@ -70,13 +70,17 @@ class EditRole extends EditRecord
         $grouped = [];
         $definitions = ClubPermissionRegistry::definitions();
 
-        foreach (array_keys(ClubPermissionRegistry::groups()) as $groupKey) {
+        foreach (array_keys(ClubPermissionRegistry::licensedGroups()) as $groupKey) {
             $grouped[$groupKey] = [];
         }
 
         foreach ($currentPermissions as $permissionName) {
+            if (! ClubPermissionRegistry::isPermissionLicensed($permissionName)) {
+                continue;
+            }
+
             $groupKey = $definitions[$permissionName]['group'] ?? null;
-            if ($groupKey !== null) {
+            if ($groupKey !== null && array_key_exists($groupKey, $grouped)) {
                 $grouped[$groupKey][] = $permissionName;
             }
         }
@@ -120,9 +124,22 @@ class EditRole extends EditRecord
         if (ClubPermissionRegistry::normalizeRoleName($this->record->name) === 'admin') {
             $this->record->syncPermissions(Permission::where('guard_name', 'web')->get());
         } else {
+            // Preserve existing permissions belonging to currently unlicensed modules so plan upgrades remain non-destructive.
+            $preservedUnlicensed = $this->record->permissions()
+                ->pluck('name')
+                ->filter(fn (string $name): bool => ! ClubPermissionRegistry::isPermissionLicensed($name))
+                ->all();
+
+            $selectedLicensed = array_values(array_filter(
+                $this->selectedPermissions,
+                fn (string $name): bool => ClubPermissionRegistry::isPermissionLicensed($name)
+            ));
+
+            $finalPermissions = array_values(array_unique(array_merge($selectedLicensed, $preservedUnlicensed)));
+
             $permissions = Permission::query()
                 ->where('guard_name', 'web')
-                ->whereIn('name', $this->selectedPermissions)
+                ->whereIn('name', $finalPermissions)
                 ->get();
 
             $this->record->syncPermissions($permissions);

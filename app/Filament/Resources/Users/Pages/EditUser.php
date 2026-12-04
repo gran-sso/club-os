@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Domain\Shared\Security\ClubPermissionRegistry;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
@@ -13,6 +14,9 @@ use Spatie\Permission\PermissionRegistrar;
 class EditUser extends EditRecord
 {
     protected static string $resource = UserResource::class;
+
+    /** @var list<string> */
+    protected array $preservedUnlicensedPermissions = [];
 
     protected function getHeaderActions(): array
     {
@@ -72,11 +76,21 @@ class EditUser extends EditRecord
             }
         }
 
+        $this->preservedUnlicensedPermissions = $record->permissions()
+            ->pluck('name')
+            ->filter(fn (string $name): bool => ! ClubPermissionRegistry::isPermissionLicensed($name))
+            ->values()
+            ->all();
+
         return $data;
     }
 
     protected function afterSave(): void
     {
+        if ($this->preservedUnlicensedPermissions !== []) {
+            $this->getRecord()->givePermissionTo($this->preservedUnlicensedPermissions);
+        }
+
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 

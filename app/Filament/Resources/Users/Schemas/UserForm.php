@@ -10,6 +10,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Permission\Models\Role;
@@ -192,7 +193,11 @@ class UserForm
                     ->schema([
                         CheckboxList::make('permissions')
                             ->label('Direct Individual Permissions (Additive)')
-                            ->relationship('permissions', 'name')
+                            ->relationship(
+                                name: 'permissions',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: fn (Builder $query): Builder => $query->whereIn('name', ClubPermissionRegistry::licensedPermissionNames()),
+                            )
                             ->getOptionLabelFromRecordUsing(function ($record): string {
                                 $def = ClubPermissionRegistry::definitions()[$record->name] ?? null;
                                 if (! $def) {
