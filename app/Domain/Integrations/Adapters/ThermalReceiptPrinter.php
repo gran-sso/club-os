@@ -246,11 +246,23 @@ TXT;
         $openingFloat = $drawer['opening_float_rupees'] ?? '0.00';
         $floatIn = $drawer['float_in_rupees'] ?? '0.00';
         $cashDrops = $drawer['cash_drops_rupees'] ?? '0.00';
+        $pettyCashOut = $drawer['petty_cash_out_rupees'] ?? '0.00';
         $expectedCash = $drawer['expected_cash_rupees'] ?? '0.00';
         $countedCash = $drawer['counted_cash_rupees'] ?? '—';
         $discrepancy = $drawer['discrepancy_rupees'] ?? '0.00';
         $varianceStatus = strtoupper($drawer['discrepancy_status'] ?? 'BALANCED');
         $notesLine = !empty($drawer['notes']) ? "\nRemarks:  {$drawer['notes']}\n" : "";
+
+        $pettyCashBlock = '';
+        $expensesList = $details['expenses'] ?? collect();
+        if (count($expensesList) > 0) {
+            $pettyCashBlock .= "\nPETTY-CASH EXPENSES PAID FROM TILL:\n";
+            foreach ($expensesList as $exp) {
+                $expAmt = number_format(($exp->amount_paise ?? 0) / 100, 2);
+                $payeeShort = mb_strimwidth((string) $exp->payee, 0, 24, '..');
+                $pettyCashBlock .= sprintf("  - %-16s ₹%s (%s)\n", $exp->expense_number, $expAmt, $payeeShort);
+            }
+        }
 
         return <<<TXT
 ================================================
@@ -287,11 +299,12 @@ Starting Cash Float:                   ₹{$openingFloat}
 (+) Cash Wallet Top-Ups:              +₹{$cashTopups}
 (+) Additional Float In:              +₹{$floatIn}
 (-) Mid-Shift Cash Drops:             -₹{$cashDrops}
+(-) Counter Petty-Cash Expenses:      -₹{$pettyCashOut}
 ------------------------------------------------
 EXPECTED CASH IN TILL:                 ₹{$expectedCash}
 ACTUAL COUNTED CASH:                   ₹{$countedCash}
 DRAWER VARIANCE:                       ₹{$discrepancy}
-Result: {$varianceStatus}{$notesLine}------------------------------------------------
+Result: {$varianceStatus}{$notesLine}{$pettyCashBlock}------------------------------------------------
 HANDOVER & VERIFICATION SIGNATURES
 
 Outgoing Cashier:      _________________________

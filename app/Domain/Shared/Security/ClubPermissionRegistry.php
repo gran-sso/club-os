@@ -148,6 +148,13 @@ final class ClubPermissionRegistry
                 'description' => 'Collect prepaid wallet top-ups at Counter POS or from a Member Profile.',
                 'default_roles' => ['manager', 'reception', 'cashier'],
             ],
+            'pos.petty_cash' => [
+                'group' => 'pos',
+                'label' => 'Record Counter Petty-Cash Expenses (/pos)',
+                'description' => 'Pay small operating cash expenses directly from an active counter till during an open shift.',
+                'default_roles' => ['manager', 'reception', 'cashier'],
+                'sensitive' => true,
+            ],
             'shifts.view' => [
                 'group' => 'pos',
                 'label' => 'View Counter Shifts (Read-Only)',
@@ -500,6 +507,7 @@ final class ClubPermissionRegistry
         'counter.operate' => ['pos_counter'],
         'sales.checkout' => ['pos_counter'],
         'wallet.recharge' => ['membership'],
+        'pos.petty_cash' => ['pos_counter'],
         'shifts.view' => ['pos_counter'],
         'shifts.manage' => ['pos_counter'],
         'counters.view' => ['pos_counter'],
@@ -675,7 +683,7 @@ final class ClubPermissionRegistry
     {
         return array_values(array_diff(
             self::permissionNames(),
-            ['counter.operate', 'sales.checkout', 'wallet.recharge', 'refunds.approve']
+            ['counter.operate', 'sales.checkout', 'wallet.recharge', 'refunds.approve', 'pos.petty_cash']
         ));
     }
 

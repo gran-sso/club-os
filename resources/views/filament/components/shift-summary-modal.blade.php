@@ -126,7 +126,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                 <span class="text-[10px] uppercase font-bold text-slate-400 block">1. Starting Float</span>
                 <span class="font-mono font-bold text-sm text-slate-900 block mt-1">₹{{ $details['drawer_reconciliation']['opening_float_rupees'] }}</span>
@@ -145,6 +145,11 @@
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                 <span class="text-[10px] uppercase font-bold text-slate-400 block">(-) Cash Drops</span>
                 <span class="font-mono font-bold text-sm text-rose-700 block mt-1">-₹{{ $details['drawer_reconciliation']['cash_drops_rupees'] }}</span>
+            </div>
+
+            <div class="p-3 bg-rose-50/50 rounded-xl border border-rose-200/80">
+                <span class="text-[10px] uppercase font-bold text-rose-800 block">(-) Petty Cash</span>
+                <span class="font-mono font-bold text-sm text-rose-700 block mt-1">-₹{{ $details['drawer_reconciliation']['petty_cash_out_rupees'] ?? '0.00' }}</span>
             </div>
 
             <div class="p-3 bg-amber-50/60 rounded-xl border border-amber-200">
@@ -238,6 +243,13 @@
                 :class="currentTab === 'movements' ? 'bg-slate-900 text-amber-400 shadow-xs' : 'text-slate-600 hover:bg-slate-100'">
                 <span>🏧</span>
                 <span>Drawer Cash Drops &amp; Floats ({{ $details['movements']->count() }})</span>
+            </button>
+
+            <button type="button" @click="currentTab = 'expenses'"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2"
+                :class="currentTab === 'expenses' ? 'bg-slate-900 text-amber-400 shadow-xs' : 'text-slate-600 hover:bg-slate-100'">
+                <span>💸</span>
+                <span>Petty-Cash Expenses ({{ ($details['expenses'] ?? collect())->count() }})</span>
             </button>
         </div>
 
@@ -371,6 +383,8 @@
                                         <span class="text-emerald-700">Additional Float In (+)</span>
                                     @elseif ($mv->type === 'cash_drop')
                                         <span class="text-rose-700">Mid-Shift Cash Drop (-)</span>
+                                    @elseif ($mv->type === 'petty_cash_out')
+                                        <span class="text-rose-700">Petty-Cash Expense (-)</span>
                                     @else
                                         <span class="text-slate-700">{{ str_replace('_', ' ', $mv->type) }}</span>
                                     @endif
@@ -388,6 +402,50 @@
                         @empty
                             <tr>
                                 <td colspan="5" class="p-4 text-center text-slate-400 italic">No cash drops or float adjustments recorded on this shift.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 4: Petty-Cash Expenses Paid from Shift Till -->
+        <div x-show="currentTab === 'expenses'" x-cloak class="border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+            <div class="overflow-x-auto max-h-80">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-200 text-[11px] sticky top-0">
+                        <tr>
+                            <th class="p-3">Voucher #</th>
+                            <th class="p-3">Time</th>
+                            <th class="p-3">Payee / Vendor</th>
+                            <th class="p-3">Expense Head</th>
+                            <th class="p-3 text-right">Amount Paid (₹)</th>
+                            <th class="p-3">Recorded By</th>
+                            <th class="p-3">Narration / Bill Ref</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        @forelse ($details['expenses'] ?? collect() as $exp)
+                            <tr class="hover:bg-slate-50/70 transition-colors">
+                                <td class="p-3 font-mono font-bold text-slate-900">{{ $exp->expense_number }}</td>
+                                <td class="p-3 font-mono text-[11px] text-slate-500">{{ $exp->created_at?->timezone(config('club.timezone', 'Asia/Kolkata'))->format('h:i A') }}</td>
+                                <td class="p-3 font-semibold text-slate-800">{{ $exp->payee }}</td>
+                                <td class="p-3">
+                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[11px]">
+                                        {{ $exp->account?->name ?? 'Operating Expenses' }}
+                                    </span>
+                                </td>
+                                <td class="p-3 text-right font-mono font-bold text-rose-700">
+                                    -₹{{ number_format($exp->amount_paise / 100, 2) }}
+                                </td>
+                                <td class="p-3 text-slate-700">{{ $exp->creator?->name ?? 'Counter Staff' }}</td>
+                                <td class="p-3 text-slate-500 italic">
+                                    {{ collect([$exp->document_reference ? "Ref: {$exp->document_reference}" : null, $exp->notes])->filter()->implode(' • ') ?: '—' }}
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="p-4 text-center text-slate-400 italic">No counter petty-cash expenses recorded on this shift.</td>
                             </tr>
                         @endforelse
                     </tbody>

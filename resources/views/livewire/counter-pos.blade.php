@@ -217,6 +217,16 @@
                 return;
             }
 
+            // PETTY-CASH EXPENSE MODAL (Esc to close)
+            if (this.getProp('showPettyCashModal')) {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    wire.closePettyCashModal();
+                    return;
+                }
+                return;
+            }
+
             // SHIFT ACTIVITY & SUMMARY MODAL (Esc to close, P to print handover slip)
             if (this.getProp('showShiftSummaryModal')) {
                 if (e.key === 'Escape') {
@@ -2096,7 +2106,7 @@
                     <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
                         <div>
                             <span class="text-[10px] uppercase font-bold text-slate-500 block">Expected Closing Cash</span>
-                            <span class="text-xs text-slate-400">Opening Float + Cash Sales</span>
+                            <span class="text-xs text-slate-400">Float + Cash Sales + Top-Ups − Drops &amp; Petty Cash</span>
                         </div>
                         <div class="text-right">
                             <span class="text-xl font-bold font-mono text-slate-900 block">
@@ -2877,7 +2887,7 @@
                                 {{ ucfirst($currentShiftDetails['drawer']['discrepancy_status']) }}
                             </span>
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1 border-t border-slate-200/80">
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs pt-1 border-t border-slate-200/80">
                             <div>
                                 <span class="text-[10px] text-slate-500 block">Opening Float:</span>
                                 <span class="font-mono font-bold text-slate-800">₹{{ number_format($currentShiftDetails['drawer']['opening_float_paise'] / 100, 2) }}</span>
@@ -2893,6 +2903,10 @@
                             <div>
                                 <span class="text-[10px] text-slate-500 block">- Cash Drops / Safe:</span>
                                 <span class="font-mono font-bold text-rose-700">-₹{{ number_format($currentShiftDetails['drawer']['cash_drops_paise'] / 100, 2) }}</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-500 block">- Petty-Cash Expenses:</span>
+                                <span class="font-mono font-bold text-rose-700">-₹{{ number_format(($currentShiftDetails['drawer']['petty_cash_out_paise'] ?? 0) / 100, 2) }}</span>
                             </div>
                         </div>
                         @if ($currentShiftDetails['drawer']['closing_cash_counted_paise'] !== null)
@@ -2978,6 +2992,38 @@
                             </div>
                         @endif
                     </div>
+                    <!-- Itemized Petty-Cash Expenses in Shift (if any) -->
+                    @if (($currentShiftDetails['expenses'] ?? collect())->isNotEmpty())
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-rose-800">Shift Petty-Cash Expenses ({{ $currentShiftDetails['expenses']->count() }})</span>
+                                <span class="text-[10px] text-slate-400">Deducted from expected till cash</span>
+                            </div>
+                            <div class="border border-rose-200 rounded-xl overflow-hidden max-h-40 overflow-y-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-rose-50/80 text-rose-900 font-bold border-b border-rose-200 text-[10px] uppercase">
+                                        <tr>
+                                            <th class="p-2">Voucher #</th>
+                                            <th class="p-2">Payee</th>
+                                            <th class="p-2">Category</th>
+                                            <th class="p-2 text-right">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-rose-100 font-sans">
+                                        @foreach ($currentShiftDetails['expenses'] as $exp)
+                                            <tr class="hover:bg-rose-50/40">
+                                                <td class="p-2 font-mono font-bold text-slate-800">{{ $exp->expense_number }}</td>
+                                                <td class="p-2 text-slate-700 truncate max-w-[140px]">{{ $exp->payee }}</td>
+                                                <td class="p-2 text-slate-600 text-[11px] truncate max-w-[140px]">{{ $exp->account?->name ?? 'Operating Expense' }}</td>
+                                                <td class="p-2 font-mono font-bold text-right text-rose-700">-₹{{ number_format($exp->amount_paise / 100, 2) }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endif
+
                 </div>
 
                 <!-- Footer Action Buttons -->
@@ -2994,6 +3040,126 @@
                         <span>Print Handover Slip [P]</span>
                     </button>
                 </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- ========================================== -->
+    <!-- MODAL 6: Counter Petty-Cash Expense Payout -->
+    <!-- ========================================== -->
+    @if ($showPettyCashModal && $activeShift)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fade-in"
+            role="dialog" aria-modal="true" aria-labelledby="petty-cash-dialog-title"
+            @click.self="$wire.closePettyCashModal()"
+            @keydown.escape.window="$wire.closePettyCashModal()">
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl relative text-slate-900">
+                <div class="flex items-start justify-between border-b border-slate-200 pb-3 mb-4">
+                    <div>
+                        <span class="text-[11px] uppercase font-bold tracking-wider text-rose-700">Shift Drawer Payout &bull; GL 1010</span>
+                        <h3 id="petty-cash-dialog-title" class="text-lg font-bold text-slate-900 mt-0.5">Record Petty-Cash Expense</h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            {{ $activeShift->counter->name }} &bull; Shift <span class="font-mono font-semibold">{{ $activeShift->shift_number }}</span>
+                        </p>
+                    </div>
+                    <button wire:click="closePettyCashModal" type="button"
+                        class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 py-1 focus:outline-none cursor-pointer"
+                        aria-label="Close dialog">×</button>
+                </div>
+
+                <div class="mb-4 p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                    <div>
+                        <span class="text-[10px] uppercase font-bold text-slate-500 block">Available Cash in Till Drawer</span>
+                        <span class="text-[11px] text-slate-500">Maximum cash available for this payout</span>
+                    </div>
+                    <span class="text-base font-extrabold font-mono text-emerald-700">
+                        ₹{{ number_format($activeShift->calculateExpectedCashPaise() / 100, 2) }}
+                    </span>
+                </div>
+
+                @if ($errorMessage)
+                    <div role="alert" class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
+                        {{ $errorMessage }}
+                    </div>
+                @endif
+
+                <form wire:submit.prevent="recordPettyCashExpense" class="space-y-4">
+                    <div>
+                        <label for="petty-cash-payee" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                            Payee / Vendor <span class="text-rose-600">*</span>
+                        </label>
+                        <input type="text" id="petty-cash-payee" wire:model="pettyCashPayee" required autofocus
+                            placeholder="e.g. Local Ice Vendor, Courier, Gas Agency"
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        @error('pettyCashPayee')
+                            <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span>
+                        @enderror
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="petty-cash-amount" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                                Cash Amount Paid (₹) <span class="text-rose-600">*</span>
+                            </label>
+                            <div class="relative">
+                                <span class="absolute left-3.5 top-2.5 text-slate-400 font-mono font-bold text-base pointer-events-none">₹</span>
+                                <input type="number" id="petty-cash-amount" step="any" min="1" wire:model="pettyCashAmount" required
+                                    placeholder="0.00"
+                                    class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-3 py-2.5 text-sm font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
+                            @error('pettyCashAmount')
+                                <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="petty-cash-ref" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                                Bill / Voucher Ref #
+                            </label>
+                            <input type="text" id="petty-cash-ref" wire:model="pettyCashRef"
+                                placeholder="e.g. Slip #104 or Cash Memo"
+                                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            @error('pettyCashRef')
+                                <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="petty-cash-account" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                            Expense Category (GL Head)
+                        </label>
+                        <select id="petty-cash-account" wire:model="pettyCashAccountId"
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            @foreach ($pettyCashAccounts as $acc)
+                                <option value="{{ $acc->id }}">{{ $acc->name }} (#{{ $acc->code }})</option>
+                            @endforeach
+                        </select>
+                        @error('pettyCashAccountId')
+                            <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label for="petty-cash-notes" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                            Purpose / Narration
+                        </label>
+                        <textarea id="petty-cash-notes" wire:model="pettyCashNotes" rows="2"
+                            placeholder="Reason for counter cash expense (automatically posted to shift handover & ledger)..."
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                        <button type="button" wire:click="closePettyCashModal"
+                            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">
+                            Cancel [Esc]
+                        </button>
+                        <button type="submit" wire:loading.attr="disabled" wire:target="recordPettyCashExpense"
+                            class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-bold text-xs shadow-md shadow-rose-600/20 cursor-pointer">
+                            <span wire:loading.remove wire:target="recordPettyCashExpense">Confirm Petty-Cash Payout</span>
+                            <span wire:loading wire:target="recordPettyCashExpense">Posting...</span>
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     @endif
@@ -3023,6 +3189,13 @@
                         <strong
                             class="font-mono text-slate-800 font-bold">₹{{ number_format($activeShift->calculateExpectedCashPaise() / 100, 2) }}</strong>
                     </span>
+                    @if ($this->canRecordPettyCash())
+                        <button type="button" wire:click="openPettyCashModal"
+                            class="ml-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-sans font-semibold transition-colors cursor-pointer"
+                            title="Record petty-cash expense paid from active shift till">
+                            <span>💸 Petty Cash</span>
+                        </button>
+                    @endif
                     <button type="button" wire:click="openShiftSummaryModal"
                         class="ml-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-sans font-semibold transition-colors cursor-pointer"
                         title="View Shift Activity & Summary">

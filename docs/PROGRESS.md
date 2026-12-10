@@ -3354,6 +3354,27 @@ For environments where full browser automation is unavailable, operators should 
   - `php -l` passed on all 7 modified PHP files.
   - `php artisan test tests/Feature/ProductLicensingTest.php tests/Feature/RoleAndFormAccessControlTest.php`: **27 passed, 296 assertions, 0 failures**.
 
+### 2026-12-10: Shift-Linked Counter Petty-Cash Expenses (Zero-Discrepancy POS Drawer & GL Posting)
+
+- **Objective:** Enable authorised counter staff to pay and record petty-cash expenses directly from an open shift in Counter POS (`/pos`), posting balanced double-entry accounting journals (`Debit 5xxx / Credit 1010`), linking 1:1 to a shift cash movement (`petty_cash_out`), and deducting from expected till cash without any chance of drawer discrepancy.
+- **Implementation:**
+  1. **Schema & Models:**
+     - Added migration [`2026_12_10_160000_add_shift_links_to_expenses_and_cash_movements.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/database/migrations/2026_12_10_160000_add_shift_links_to_expenses_and_cash_movements.php) adding `expenses.shift_id`, `expenses.idempotency_key` (unique), `shift_cash_movements.expense_id` (unique), and invoking `ClubPermissionRegistry::syncMigrationDefaults()`.
+     - Updated [`Expense.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Finance/Models/Expense.php), [`ShiftCashMovement.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Billing/Models/ShiftCashMovement.php), and [`Shift.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Billing/Models/Shift.php) (`expenses()` relationship + `calculateExpectedCashPaise()` deducting `petty_cash_out`).
+  2. **Permissions (`pos.petty_cash`):**
+     - Added `pos.petty_cash` under `Counter POS, Shifts & Billing` in [`ClubPermissionRegistry.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Shared/Security/ClubPermissionRegistry.php) (mapped to `pos_counter` license module, default roles `manager`, `reception`, `cashier`, and excluded from `adminPanelPermissions()` so Cashiers remain locked out of `/admin`).
+  3. **Atomic Domain Service (`ExpenseService::recordCounterPettyCashExpense`):**
+     - Implemented [`ExpenseService.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Finance/Services/ExpenseService.php) using `Shift::lockForUpdate()`, validating permission (`pos.petty_cash` or `expenses.manage`), shift open status & operator/manager ownership, idempotency key payload matching, closed accounting period checks (`R04`), active `Expense`-type GL account validation, and available drawer cash guard (`amount_paise <= calculateExpectedCashPaise()`), creating both the `Expense` (with GL journal) and `ShiftCashMovement` (`petty_cash_out`) plus audit log in one transaction.
+  4. **Counter POS UI, Shift Summary & 80mm Handover Slip:**
+     - Updated [`CounterPos.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Livewire/CounterPos.php) and [`counter-pos.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/livewire/counter-pos.blade.php) with the permission-gated **💸 Petty Cash** button, **Record Petty-Cash Expense** modal (with available drawer cash display and UUID idempotency key), updated Expected Closing Cash description, and itemized petty-cash expense breakdown in the POS Shift Summary modal.
+     - Updated [`ShiftService.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Billing/Services/ShiftService.php), [`shift-summary-modal.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/components/shift-summary-modal.blade.php), [`ThermalReceiptPrinter.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Integrations/Adapters/ThermalReceiptPrinter.php), [`ExpensesTable.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Resources/Expenses/Tables/ExpensesTable.php), and [`expense-voucher-modal.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/components/expense-voucher-modal.blade.php).
+  5. **Automated Tests:**
+     - Added [`CounterPettyCashExpenseTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/CounterPettyCashExpenseTest.php) verifying end-to-end POS modal payout, balanced GL journal, drawer cash deduction & zero-variance shift close, 80mm slip & Admin visibility, till overdraw rejection, idempotency retries/conflicts, closed-shift / closed-period / non-owner guards, and `pos.petty_cash` RBAC boundaries.
+- **Verification:**
+  - `php -l` passed on all 10 modified/new PHP files.
+  - `php artisan test tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/CounterPosTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/ProductLicensingTest.php tests/Feature/FinancialWorkflowTest.php`: **46 passed, 435 assertions, 0 failures**.
+  - `npm run build` (Vite 8.3.4): built cleanly in 610ms.
+
 
 
 

@@ -12,6 +12,8 @@ use App\Domain\Billing\Services\BillingService;
 use App\Domain\Billing\Services\PromotionService;
 use App\Domain\Billing\Services\ShiftService;
 use App\Domain\Facility\Models\RoomReservation;
+use App\Domain\Finance\Models\Account;
+use App\Domain\Finance\Services\ExpenseService;
 use App\Domain\Integrations\Contracts\ReceiptPrinterInterface;
 use App\Domain\Inventory\Models\InventoryItem;
 use App\Domain\Inventory\Models\ServingMapping;
@@ -137,6 +139,15 @@ class CounterPos extends Component
     // Shift Handover & Summary state
     public bool $showShiftSummaryModal = false;
     public ?array $currentShiftDetails = null;
+
+    // Counter Petty-Cash Expense state
+    public bool $showPettyCashModal = false;
+    public string $pettyCashPayee = '';
+    public ?float $pettyCashAmount = null;
+    public ?int $pettyCashAccountId = null;
+    public ?string $pettyCashRef = null;
+    public ?string $pettyCashNotes = null;
+    public ?string $pettyCashIdempotencyKey = null;
 
     // Notifications
     public ?string $successMessage = null;
@@ -302,6 +313,116 @@ class CounterPos extends Component
         $this->isShiftHandoverSlip = true;
         $this->showShiftSummaryModal = false;
         $this->showReceiptModal = true;
+    }
+
+    public function canRecordPettyCash(): bool
+    {
+        $user = auth('web')->user();
+
+        return (bool) ($user
+            && $user->hasClubPermission('counter.operate')
+            && $user->hasAnyClubPermission(['pos.petty_cash', 'expenses.manage']));
+    }
+
+    public function openPettyCashModal(): void
+    {
+        $this->clearMessages();
+
+        if (! $this->activeShift) {
+            $this->errorMessage = 'Open a counter shift before recording petty-cash expenses.';
+            return;
+        }
+
+        if (! $this->canRecordPettyCash()) {
+            $this->errorMessage = 'Access denied. Recording counter petty-cash expenses requires Counter Petty-Cash or Expense Management permission.';
+            return;
+        }
+
+        $defaultAccount = Account::where('code', '5030')->where('is_active', true)->first()
+            ?? Account::where('type', 'expense')->where('is_active', true)->whereNotIn('code', ['5010', '5020'])->orderBy('code')->first();
+
+        $this->pettyCashPayee = '';
+        $this->pettyCashAmount = null;
+        $this->pettyCashAccountId = $defaultAccount?->id;
+        $this->pettyCashRef = null;
+        $this->pettyCashNotes = null;
+        $this->pettyCashIdempotencyKey = (string) Str::uuid();
+        $this->resetValidation();
+        $this->showPettyCashModal = true;
+    }
+
+    public function closePettyCashModal(): void
+    {
+        $this->showPettyCashModal = false;
+        $this->resetValidation();
+    }
+
+    public function recordPettyCashExpense(ExpenseService $expenseService): void
+    {
+        $this->clearMessages();
+
+        if (! $this->activeShift) {
+            $this->errorMessage = 'No active shift is open for petty-cash payout.';
+            return;
+        }
+
+        if (! $this->canRecordPettyCash()) {
+            $this->errorMessage = 'Access denied. Recording counter petty-cash expenses requires Counter Petty-Cash or Expense Management permission.';
+            return;
+        }
+
+        $this->validate([
+            'pettyCashPayee' => ['required', 'string', 'max:150'],
+            'pettyCashAmount' => ['required', 'numeric', 'min:1'],
+            'pettyCashAccountId' => ['nullable', 'integer', 'exists:accounts,id'],
+            'pettyCashRef' => ['nullable', 'string', 'max:100'],
+            'pettyCashNotes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'pettyCashPayee.required' => 'Please enter the payee or vendor name.',
+            'pettyCashAmount.required' => 'Please enter the cash amount paid.',
+            'pettyCashAmount.min' => 'Expense amount must be at least ₹1.',
+        ]);
+
+        $amountPaise = (int) round(((float) $this->pettyCashAmount) * 100);
+        $user = auth('web')->user();
+
+        if (! $user) {
+            $this->errorMessage = 'Authenticated staff session required.';
+            return;
+        }
+
+        try {
+            $expense = $expenseService->recordCounterPettyCashExpense(
+                shift: $this->activeShift,
+                data: [
+                    'payee' => $this->pettyCashPayee,
+                    'amount_paise' => $amountPaise,
+                    'account_id' => $this->pettyCashAccountId,
+                    'document_reference' => $this->pettyCashRef,
+                    'notes' => $this->pettyCashNotes,
+                ],
+                user: $user,
+                idempotencyKey: $this->pettyCashIdempotencyKey ?: (string) Str::uuid(),
+            );
+
+            $this->refreshActiveShift();
+            $expectedRupees = $this->activeShift
+                ? number_format($this->activeShift->calculateExpectedCashPaise() / 100, 2)
+                : '0.00';
+
+            $this->showPettyCashModal = false;
+            $this->pettyCashPayee = '';
+            $this->pettyCashAmount = null;
+            $this->pettyCashRef = null;
+            $this->pettyCashNotes = null;
+            $this->pettyCashIdempotencyKey = null;
+
+            $this->successMessage = "Petty-cash expense {$expense->expense_number} (₹"
+                . number_format($expense->amount_paise / 100, 2)
+                . " to {$expense->payee}) recorded. Expected Till Cash is now ₹{$expectedRupees}.";
+        } catch (\Throwable $e) {
+            $this->errorMessage = $e->getMessage();
+        }
     }
 
     // ==========================================
@@ -2305,10 +2426,17 @@ class CounterPos extends Component
                 ->get()
             : collect();
 
+        $pettyCashAccounts = Account::where('type', 'expense')
+            ->where('is_active', true)
+            ->whereNotIn('code', ['5010', '5020'])
+            ->orderBy('code')
+            ->get();
+
         return view('livewire.counter-pos', [
             'counters' => $counters,
             'tariffs' => $tariffs,
             'heldTabs' => $heldTabs,
+            'pettyCashAccounts' => $pettyCashAccounts,
             'maxHeldTabs' => (int) \App\Domain\Shared\Models\SystemSetting::get('pos_max_held_tabs', config('club.pos.max_held_tabs', 50)),
         ]);
     }

@@ -400,15 +400,21 @@ class ShiftService
         }
         $totalTopupsPaise = $cashTopupsPaise + $digitalTopupsPaise;
 
-        // 3. Cash Drawer Movements (Drops, Float in, Transfers)
-        $movements = $shift->cashMovements()->with('createdByUser')->latest()->get();
+        // 3. Cash Drawer Movements (Drops, Float in, Transfers, Counter Petty Cash)
+        $movements = $shift->cashMovements()->with(['createdByUser', 'expense.account'])->latest()->get();
         $floatInPaise = (int) $movements->where('type', 'float_in')->sum('amount_paise');
         $cashDropsPaise = (int) $movements->whereIn('type', ['cash_drop', 'transfer_out'])->sum('amount_paise');
+        $pettyCashOutPaise = (int) $movements->where('type', 'petty_cash_out')->sum('amount_paise');
+
+        $shiftExpenses = $shift->expenses()
+            ->with(['account', 'department', 'creator'])
+            ->latest()
+            ->get();
 
         // 4. Physical Cash Drawer Balancing
         $openingFloatPaise = (int) $shift->opening_float_paise;
         $totalCashInflowPaise = $cashBilledPaise + $cashTopupsPaise;
-        $expectedCashPaise = $openingFloatPaise + $totalCashInflowPaise + $floatInPaise - $cashDropsPaise;
+        $expectedCashPaise = $openingFloatPaise + $totalCashInflowPaise + $floatInPaise - $cashDropsPaise - $pettyCashOutPaise;
         $countedCashPaise = $shift->closing_cash_counted_paise;
 
         if ($countedCashPaise !== null) {
@@ -522,6 +528,8 @@ class ShiftService
                 'float_in_rupees' => number_format($floatInPaise / 100, 2),
                 'cash_drops_paise' => $cashDropsPaise,
                 'cash_drops_rupees' => number_format($cashDropsPaise / 100, 2),
+                'petty_cash_out_paise' => $pettyCashOutPaise,
+                'petty_cash_out_rupees' => number_format($pettyCashOutPaise / 100, 2),
                 'expected_cash_paise' => $expectedCashPaise,
                 'expected_cash_rupees' => number_format($expectedCashPaise / 100, 2),
                 'counted_cash_paise' => $countedCashPaise,
@@ -545,6 +553,7 @@ class ShiftService
             'bills' => $bills,
             'topup_receipts' => $topupReceipts,
             'movements' => $movements,
+            'expenses' => $shiftExpenses,
 
             // Convenience Aliases for POS Components & Templates
             'totals' => [
@@ -571,6 +580,7 @@ class ShiftService
                 'cash_sales_paise' => $cashBilledPaise,
                 'cash_topups_paise' => $cashTopupsPaise,
                 'cash_drops_paise' => $cashDropsPaise,
+                'petty_cash_out_paise' => $pettyCashOutPaise,
                 'expected_cash_paise' => $expectedCashPaise,
                 'closing_cash_counted_paise' => $countedCashPaise,
                 'discrepancy_paise' => $discrepancyPaise,

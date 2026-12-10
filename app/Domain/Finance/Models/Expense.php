@@ -2,11 +2,14 @@
 
 namespace App\Domain\Finance\Models;
 
+use App\Domain\Billing\Models\Shift;
+use App\Domain\Billing\Models\ShiftCashMovement;
 use App\Domain\Tariff\Models\Department;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Expense extends Model
 {
@@ -15,10 +18,12 @@ class Expense extends Model
     protected $fillable = [
         'expense_number',
         'department_id',
+        'shift_id',
         'account_id',
         'bank_account_id',
         'payee',
         'document_reference',
+        'idempotency_key',
         'amount_paise',
         'payment_method',
         'status',
@@ -33,6 +38,16 @@ class Expense extends Model
         'amount_paise' => 'integer',
         'expense_date' => 'date',
     ];
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(Shift::class);
+    }
+
+    public function cashMovement(): HasOne
+    {
+        return $this->hasOne(ShiftCashMovement::class);
+    }
 
     public function department(): BelongsTo
     {

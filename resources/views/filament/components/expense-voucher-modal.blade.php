@@ -68,6 +68,9 @@
                         default => ucfirst($expense->payment_method)
                     } }}
                 </span>
+                @if($expense->shift)
+                    <span class="text-[10px] text-amber-800 font-mono font-semibold block mt-1">Counter Shift: #{{ $expense->shift->shift_number }}</span>
+                @endif
             </div>
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
                 <span class="text-slate-500 text-[10px] uppercase font-bold tracking-wider block">Bank UTR / Cheque Ref #</span>

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Billing\Models;
 
+use App\Domain\Finance\Models\Expense;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,7 @@ class ShiftCashMovement extends Model
 
     protected $fillable = [
         'shift_id',
+        'expense_id',
         'type',
         'amount_paise',
         'notes',
@@ -26,6 +28,11 @@ class ShiftCashMovement extends Model
     public function shift(): BelongsTo
     {
         return $this->belongsTo(Shift::class);
+    }
+
+    public function expense(): BelongsTo
+    {
+        return $this->belongsTo(Expense::class);
     }
 
     public function creator(): BelongsTo

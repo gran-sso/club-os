@@ -63,7 +63,9 @@ class ExpensesTable
                         'cash' => 'Counter Cash',
                         default => ucfirst($state),
                     })
-                    ->description(fn ($record) => $record->bankAccount ? ($record->bankAccount->bank_name . ' • ' . $record->bankAccount->account_number) : null),
+                    ->description(fn ($record) => $record->bankAccount
+                        ? ($record->bankAccount->bank_name . ' • ' . $record->bankAccount->account_number)
+                        : ($record->shift ? "Counter Shift #{$record->shift->shift_number}" : null)),
 
                 TextColumn::make('status')
                     ->label('Status')
