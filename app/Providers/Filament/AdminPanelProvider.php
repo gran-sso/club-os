@@ -55,8 +55,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn (): Htmlable => new \Illuminate\Support\HtmlString(
-                    view('filament.components.pwa-mobile-nav')->render() .
-                    view('filament.components.table-horizontal-scrollbar')->render()
+                    view('filament.components.pwa-mobile-nav')->render()
                 ),
             )
             ->renderHook(

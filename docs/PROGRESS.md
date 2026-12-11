@@ -3402,3 +3402,14 @@ For environments where full browser automation is unavailable, operators should 
 
 
 
+
+### 2026-12-11: Remove Custom Horizontal Scrollbar UI Bar on Admin Tables
+
+- **Objective:** Remove the custom always-visible horizontal scrollbar bar and bi-directional arrow buttons per user feedback, retaining only standard native `.fi-ta-content-ctn` scrollbar styling (`scrollbar-color` / `scrollbar-width` + WebKit fallback).
+- **Implementation:**
+  - Deleted `resources/views/filament/components/table-horizontal-scrollbar.blade.php` and removed its `BODY_END` hook from [`AdminPanelProvider.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Providers/Filament/AdminPanelProvider.php).
+  - Removed `.club-table-hscroll-*` rules from [`app.css`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/css/app.css) and updated [`ShiftTransactionDetailsTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/ShiftTransactionDetailsTest.php).
+- **Verification:**
+  - `php -l app/Providers/Filament/AdminPanelProvider.php`: No syntax errors.
+  - `npm run build` (Vite 8.3.4): built cleanly in 822ms.
+  - `php artisan test tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/AdminPanelTest.php`: **12 passed, 151 assertions, 0 failures**.

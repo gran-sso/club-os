@@ -289,7 +289,7 @@ class ShiftTransactionDetailsTest extends TestCase
         $this->actingAs($this->admin)
             ->get('/admin/shifts')
             ->assertOk()
-            ->assertSee('club-table-hscroll-bar', false)
+            ->assertDontSee('club-table-hscroll-bar', false)
             ->assertSee($shift->shift_number);
     }
 }
