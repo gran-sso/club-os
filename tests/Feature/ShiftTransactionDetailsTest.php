@@ -216,6 +216,14 @@ class ShiftTransactionDetailsTest extends TestCase
         $this->assertStringContainsString('PHYSICAL CASH DRAWER RECONCILIATION', $slip);
         $this->assertStringContainsString('Outgoing Cashier', $slip);
         $this->assertStringContainsString('Relieving Staff / Mgr', $slip);
+        $this->assertStringNotContainsString('PENDING CLOSING COUNT---', $slip);
+
+        // Every line containing a currency amount must align strictly to column 48 (in UTF-8 chars)
+        foreach (explode("\n", $slip) as $line) {
+            if (str_contains($line, '₹')) {
+                $this->assertSame(48, mb_strlen($line, 'UTF-8'), "Misaligned slip line: [{$line}]");
+            }
+        }
 
         // Strictly verify absence of un-friendly technical jargon
         $this->assertStringNotContainsString('Z-Report', $slip);

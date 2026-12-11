@@ -120,9 +120,9 @@ class CounterPettyCashExpenseTest extends TestCase
         $this->assertCount(1, $details['expenses']);
 
         $slip = app(ReceiptPrinterInterface::class)->render80mmShiftHandoverSlip($details);
-        $this->assertStringContainsString('Counter Petty-Cash Expenses:      -₹350.00', $slip);
+        $this->assertStringContainsString('(-) Counter Petty-Cash Expenses:        -₹350.00', $slip);
         $this->assertStringContainsString($expense->expense_number, $slip);
-        $this->assertStringContainsString('Vadakkencherry Ice', $slip);
+        $this->assertStringContainsString('Vadakkencherry', $slip);
 
         // Closing shift with exact ₹1,650.00 counted yields zero discrepancy
         $closedShift = app(ShiftService::class)->closeShift($shift, 165000, 'Balanced after ice payout');

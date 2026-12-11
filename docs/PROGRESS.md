@@ -3375,6 +3375,17 @@ For environments where full browser automation is unavailable, operators should 
   - `php artisan test tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/CounterPosTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/ProductLicensingTest.php tests/Feature/FinancialWorkflowTest.php`: **46 passed, 435 assertions, 0 failures**.
   - `npm run build` (Vite 8.3.4): built cleanly in 610ms.
 
+### 2026-12-11: Fix 48-Column Alignment on 80mm Shift Handover Slip & Thermal Receipts
+
+- **Objective:** Align all currency amounts, headers, and summary rows across the 48-character 80mm Shift Handover Slip, POS Receipt, and Table Check, and fix the missing newline after `Result:` when handover remarks are empty.
+- **Implementation:**
+  - Added UTF-8 safe (`mb_strlen` / `mb_strimwidth`) 48-column helpers (`centerLine()`, `formatRow()`, `formatCurrency()`) to [`ThermalReceiptPrinter.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Domain/Integrations/Adapters/ThermalReceiptPrinter.php).
+  - Updated `render80mmShiftHandoverSlip()`, `render80mmReceipt()`, and `render80mmTableCheck()` so every currency column aligns strictly at column 48 regardless of digit length, `₹` multi-byte width, or label counts, fixed the missing newline after `Result: {$varianceStatus}` when remarks are omitted, and prevented `₹—` on open-shift counted cash placeholders.
+  - Added strict 48-character UTF-8 line-width assertions on every currency row in [`ShiftTransactionDetailsTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/ShiftTransactionDetailsTest.php) and updated aligned expectations in [`CounterPettyCashExpenseTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/CounterPettyCashExpenseTest.php) and [`WaiterAttributionAndUnsettledBillsTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/WaiterAttributionAndUnsettledBillsTest.php).
+- **Verification:**
+  - `php -l app/Domain/Integrations/Adapters/ThermalReceiptPrinter.php`: No syntax errors.
+  - `php artisan test tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/CounterPosTest.php tests/Feature/IntegrationAndReleaseTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php`: **33 passed, 347 assertions, 0 failures**.
+
 
 
 

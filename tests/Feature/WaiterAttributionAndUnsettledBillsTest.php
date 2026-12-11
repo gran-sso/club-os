@@ -155,7 +155,7 @@ class WaiterAttributionAndUnsettledBillsTest extends TestCase
 
         $this->assertStringContainsString('Bearer:   Rajesh Kumar (B01)', $text);
         $this->assertStringContainsString('Table:    Table 4', $text);
-        $this->assertStringContainsString('Staff Tip (Gratuity):                 ₹50.00', $text);
+        $this->assertStringContainsString('Staff Tip (Gratuity):                     ₹50.00', $text);
     }
 
     public function test_unsettled_walkout_bill_deducts_cellar_stock_immediately(): void

@@ -8,27 +8,72 @@ use App\Domain\Integrations\Contracts\ReceiptPrinterInterface;
 
 class ThermalReceiptPrinter implements ReceiptPrinterInterface
 {
+    private const LINE_WIDTH = 48;
+
+    private function centerLine(string $text, int $width = self::LINE_WIDTH): string
+    {
+        $trimmed = trim($text);
+        $len = mb_strlen($trimmed, 'UTF-8');
+        if ($len >= $width) {
+            return $trimmed;
+        }
+
+        $leftPad = intdiv($width - $len, 2);
+
+        return str_repeat(' ', $leftPad) . $trimmed;
+    }
+
+    private function formatRow(string $left, string $right, int $width = self::LINE_WIDTH): string
+    {
+        $rightLen = mb_strlen($right, 'UTF-8');
+        $maxLeftLen = max(1, $width - $rightLen - 1);
+        $leftClean = mb_strlen($left, 'UTF-8') > $maxLeftLen
+            ? mb_strimwidth($left, 0, $maxLeftLen, '..', 'UTF-8')
+            : $left;
+
+        $padding = max(1, $width - mb_strlen($leftClean, 'UTF-8') - $rightLen);
+
+        return $leftClean . str_repeat(' ', $padding) . $right;
+    }
+
+    private function formatCurrency(?string $amount, string $prefix = ''): string
+    {
+        if ($amount === null || $amount === '' || $amount === '—') {
+            return '—';
+        }
+
+        if (str_starts_with($amount, '-')) {
+            return '-₹' . substr($amount, 1);
+        }
+
+        return "{$prefix}₹{$amount}";
+    }
+
     public function render80mmReceipt(?Bill $bill = null, ?PaymentReceipt $receipt = null): string
     {
         $clubName = config('club.name', config('app.name', 'Malabar Club'));
         $clubLocation = config('club.location', 'Vadakkencherry, Kerala');
+        $headerClub = $this->centerLine($clubName);
+        $headerLoc = $this->centerLine($clubLocation);
         $date = ($bill?->created_at ?? $receipt?->created_at ?? now())->timezone(config('club.timezone', 'Asia/Kolkata'));
         $dateStr = $date->format('d/m/Y h:i A');
 
         if (!$bill && $receipt) {
-            $amount = $receipt->amount_paise / 100.0;
+            $amount = number_format($receipt->amount_paise / 100.0, 2);
             $tender = $receipt->tender_type->label();
             $customerName = 'Member';
             if ($receipt->customer) {
-                $customerName = method_exists($receipt->customer, 'person') 
+                $customerName = method_exists($receipt->customer, 'person')
                     ? ($receipt->customer->person->full_name ?? ($receipt->customer->person->first_name . ' ' . $receipt->customer->person->last_name))
                     : ($receipt->customer->name ?? 'Member');
             }
+            $amountRow = $this->formatRow('Amount Added:', "₹{$amount}");
+            $footerThanks = $this->centerLine('Thank you for your visit!');
 
             return <<<TXT
 ================================================
-               {$clubName}
-         {$clubLocation}
+{$headerClub}
+{$headerLoc}
 ================================================
 PREPAID WALLET RECHARGE RECEIPT
 Receipt: {$receipt->receipt_number}
@@ -38,11 +83,11 @@ Counter:  {$receipt->shift?->counter?->name}
 ------------------------------------------------
 Description: Wallet Top-Up
 Tender Type: {$tender}
-Amount Added:                          ₹{$amount}
+{$amountRow}
 ------------------------------------------------
 Status: Confirmed Server Ledger Posting
 ================================================
-         Thank you for your visit!
+{$footerThanks}
 ================================================
 TXT;
         }
@@ -56,14 +101,16 @@ TXT;
                 $lineDiscountPaise = (int) ($line->discount_amount_paise ?? 0);
                 $lineGrossDisplay = $lineGrossPaise / 100.0;
 
-                $linesText .= sprintf("%-20.20s %2.0f x %6.2f = %7.2f\n", $line->item_name, $qty, $unit, $lineGrossDisplay);
+                $itemLabel = mb_strimwidth((string) $line->item_name, 0, 20, '..', 'UTF-8');
+                $rightPart = sprintf("%2.0f x %6.2f = %7.2f", $qty, $unit, $lineGrossDisplay);
+                $linesText .= $this->formatRow($itemLabel, $rightPart) . "\n";
 
                 if ($lineDiscountPaise > 0 || (float) ($line->free_quantity ?? 0) > 0) {
                     $freeQty = (float) ($line->free_quantity ?? 0);
                     $offerLabel = $line->promotion_name
-                        ? substr($line->promotion_name, 0, 26)
+                        ? mb_strimwidth((string) $line->promotion_name, 0, 26, '..', 'UTF-8')
                         : ($freeQty > 0 ? sprintf("%.0f Free Offer", $freeQty) : 'Promo Discount');
-                    $linesText .= sprintf("  Offer: %-27.27s -%6.2f\n", $offerLabel, $lineDiscountPaise / 100.0);
+                    $linesText .= $this->formatRow("  Offer: {$offerLabel}", sprintf("-%6.2f", $lineDiscountPaise / 100.0)) . "\n";
                 }
             }
         }
@@ -71,7 +118,7 @@ TXT;
         $gross = number_format(($bill?->gross_amount_paise ?? 0) / 100.0, 2);
         $discountPaise = (int) ($bill?->discount_amount_paise ?? 0);
         $discountLine = $discountPaise > 0
-            ? sprintf("Promo Discount:                       -₹%s\n", number_format($discountPaise / 100.0, 2))
+            ? $this->formatRow('Promo Discount:', '-₹' . number_format($discountPaise / 100.0, 2)) . "\n"
             : "";
         $tax = number_format(($bill?->tax_amount_paise ?? 0) / 100.0, 2);
         $net = number_format(($bill?->net_amount_paise ?? 0) / 100.0, 2);
@@ -79,7 +126,7 @@ TXT;
 
         $customerName = 'Guest';
         if ($bill && $bill->customer) {
-            $customerName = method_exists($bill->customer, 'person') 
+            $customerName = method_exists($bill->customer, 'person')
                 ? ($bill->customer->person->full_name ?? ($bill->customer->person->first_name . ' ' . $bill->customer->person->last_name))
                 : ($bill->customer->name ?? 'Member');
         }
@@ -91,15 +138,21 @@ TXT;
 
         $tipPaise = (int) ($bill?->tip_amount_paise ?? 0);
         $tipLine = $tipPaise > 0
-            ? sprintf("Staff Tip (Gratuity):                 ₹%s\n", number_format($tipPaise / 100.0, 2))
+            ? $this->formatRow('Staff Tip (Gratuity):', '₹' . number_format($tipPaise / 100.0, 2)) . "\n"
             : "";
         $totalPaidPaise = ($bill?->paid_amount_paise ?? 0) ?: (($bill?->net_amount_paise ?? 0) + $tipPaise);
         $totalPaidDisplay = number_format($totalPaidPaise / 100.0, 2);
 
+        $grossRow = $this->formatRow('Gross Total:', "₹{$gross}");
+        $taxRow = $this->formatRow('GST / Tax:', "₹{$tax}");
+        $netRow = $this->formatRow('Net Payable:', "₹{$net}");
+        $totalPaidRow = $this->formatRow('Total Tendered:', "₹{$totalPaidDisplay}");
+        $footerThanks = $this->centerLine('Thank you for visiting!');
+
         return <<<TXT
 ================================================
-               {$clubName}
-         {$clubLocation}
+{$headerClub}
+{$headerLoc}
 ================================================
 Receipt: {$bill?->bill_number}
 Date:    {$dateStr}
@@ -109,14 +162,14 @@ Counter:  {$bill?->shift?->counter?->name}
 Item                  Qty    Price    Total(INR)
 ------------------------------------------------
 {$linesText}------------------------------------------------
-Gross Total:                           ₹{$gross}
-{$discountLine}GST / Tax:                             ₹{$tax}
-Net Payable:                           ₹{$net}
-{$tipLine}Total Tendered:                        ₹{$totalPaidDisplay}
+{$grossRow}
+{$discountLine}{$taxRow}
+{$netRow}
+{$tipLine}{$totalPaidRow}
 Tender: {$tender}
 Status: Confirmed Paid
 ================================================
-        Thank you for visiting!
+{$footerThanks}
 ================================================
 TXT;
     }
@@ -142,6 +195,8 @@ TXT;
     ): string {
         $clubName = config('club.name', config('app.name', 'Malabar Club'));
         $clubLocation = config('club.location', 'Vadakkencherry, Kerala');
+        $headerClub = $this->centerLine($clubName);
+        $headerLoc = $this->centerLine($clubLocation);
         $date = now()->timezone(config('club.timezone', 'Asia/Kolkata'));
         $dateStr = $date->format('d/m/Y h:i A');
 
@@ -164,12 +219,16 @@ TXT;
             $unitDisplay = $unitPaise / 100.0;
             $lineGross = ($qty * $unitPaise) / 100.0;
 
-            $linesText .= sprintf("%-20.20s %2.0f x %6.2f = %7.2f\n", $name, $qty, $unitDisplay, $lineGross);
+            $itemLabel = mb_strimwidth($name, 0, 20, '..', 'UTF-8');
+            $rightPart = sprintf("%2.0f x %6.2f = %7.2f", $qty, $unitDisplay, $lineGross);
+            $linesText .= $this->formatRow($itemLabel, $rightPart) . "\n";
 
             $lineDiscountPaise = (int) ($item['discount_paise'] ?? 0);
             if ($lineDiscountPaise > 0) {
-                $promoLabel = !empty($item['promotion_name']) ? substr($item['promotion_name'], 0, 24) : 'Promo Discount';
-                $linesText .= sprintf("  Offer: %-25.25s -%6.2f\n", $promoLabel, $lineDiscountPaise / 100.0);
+                $promoLabel = !empty($item['promotion_name'])
+                    ? mb_strimwidth((string) $item['promotion_name'], 0, 24, '..', 'UTF-8')
+                    : 'Promo Discount';
+                $linesText .= $this->formatRow("  Offer: {$promoLabel}", sprintf("-%6.2f", $lineDiscountPaise / 100.0)) . "\n";
             }
         }
 
@@ -179,13 +238,17 @@ TXT;
 
         $discountLine = "";
         if ($discountPaise > 0) {
-            $discountLine = sprintf("Promo Discount:                       -₹%s\n", number_format($discountPaise / 100.0, 2));
+            $discountLine = $this->formatRow('Promo Discount:', '-₹' . number_format($discountPaise / 100.0, 2)) . "\n";
         }
+
+        $grossRow = $this->formatRow('Gross Total:', "₹{$gross}");
+        $taxRow = $this->formatRow('GST / Taxes:', "₹{$tax}");
+        $netRow = $this->formatRow('TOTAL PAYABLE:', "₹{$net}");
 
         return <<<TXT
 ================================================
-               {$clubName}
-         {$clubLocation}
+{$headerClub}
+{$headerLoc}
 ================================================
             TABLE CHECK / PRE-BILL
            (Interim Bill for Table)
@@ -195,10 +258,10 @@ Date:    {$dateStr}
 Item                  Qty    Price    Total(INR)
 ------------------------------------------------
 {$linesText}------------------------------------------------
-Gross Total:                           ₹{$gross}
-{$discountLine}GST / Taxes:                            ₹{$tax}
+{$grossRow}
+{$discountLine}{$taxRow}
 ------------------------------------------------
-TOTAL PAYABLE:                         ₹{$net}
+{$netRow}
 ================================================
 PAYMENT & GRATUITY INSTRUCTION:
 [ ] Prepaid Wallet / Smartcard
@@ -219,6 +282,10 @@ TXT;
     {
         $clubName = config('club.name', config('app.name', 'Malabar Club'));
         $clubLocation = config('club.location', 'Vadakkencherry, Kerala');
+        $headerClub = $this->centerLine($clubName);
+        $headerLoc = $this->centerLine($clubLocation);
+        $titleLine = $this->centerLine('SHIFT CLOSING & HANDOVER SUMMARY');
+
         $shiftNum = $details['shift_number'] ?? 'SFT-00000';
         $counterName = $details['counter_name'] ?? 'Counter Station';
         $cashierName = $details['cashier_name'] ?? 'Staff Cashier';
@@ -251,25 +318,55 @@ TXT;
         $countedCash = $drawer['counted_cash_rupees'] ?? '—';
         $discrepancy = $drawer['discrepancy_rupees'] ?? '0.00';
         $varianceStatus = strtoupper($drawer['discrepancy_status'] ?? 'BALANCED');
-        $notesLine = !empty($drawer['notes']) ? "\nRemarks:  {$drawer['notes']}\n" : "";
+        $notesLine = !empty($drawer['notes']) ? "Remarks:  {$drawer['notes']}\n" : "";
 
         $pettyCashBlock = '';
         $expensesList = $details['expenses'] ?? collect();
         if (count($expensesList) > 0) {
-            $pettyCashBlock .= "\nPETTY-CASH EXPENSES PAID FROM TILL:\n";
+            $pettyCashBlock .= "------------------------------------------------\n";
+            $pettyCashBlock .= "PETTY-CASH EXPENSES PAID FROM TILL:\n";
             foreach ($expensesList as $exp) {
                 $expAmt = number_format(($exp->amount_paise ?? 0) / 100, 2);
-                $payeeShort = mb_strimwidth((string) $exp->payee, 0, 24, '..');
-                $pettyCashBlock .= sprintf("  - %-16s ₹%s (%s)\n", $exp->expense_number, $expAmt, $payeeShort);
+                $payeeShort = mb_strimwidth((string) $exp->payee, 0, 14, '..', 'UTF-8');
+                $pettyCashBlock .= $this->formatRow("  {$exp->expense_number} ({$payeeShort})", "-₹{$expAmt}") . "\n";
             }
         }
 
+        // Perfectly right-aligned 48-column rows
+        $billedTurnoverRow = $this->formatRow("Billed Turnover ({$billsCount} Bills):", $this->formatCurrency($netSales));
+        $grossSalesRow = $this->formatRow('  Gross Sales:', $this->formatCurrency($grossSales));
+        $taxSalesRow = $this->formatRow('  Statutory GST:', $this->formatCurrency($taxSales));
+
+        $cashSalesRow = $this->formatRow('  - Physical Cash Sales:', $this->formatCurrency($cashSales));
+        $digitalSalesRow = $this->formatRow('  - Digital UPI / Card Sales:', $this->formatCurrency($digitalSales));
+        $prepaidSalesRow = $this->formatRow('  - Prepaid Wallet Redemptions:', $this->formatCurrency($prepaidSales));
+
+        $topupsTotalRow = $this->formatRow("Prepaid Wallet Top-Ups ({$topupsCount}):", $this->formatCurrency($topupsTotal));
+        $cashTopupsRow = $this->formatRow('  - Cash Top-Ups:', $this->formatCurrency($cashTopups));
+        $digitalTopupsRow = $this->formatRow('  - UPI / Digital Top-Ups:', $this->formatCurrency($digitalTopups));
+
+        $tipsRow = $this->formatRow('Duty Staff Tips Collected:', $this->formatCurrency($tipsTotal));
+
+        $openingFloatRow = $this->formatRow('Starting Cash Float:', $this->formatCurrency($openingFloat));
+        $drawerCashSalesRow = $this->formatRow('(+) Cash Sales Collected:', $this->formatCurrency($cashSales, '+'));
+        $drawerCashTopupsRow = $this->formatRow('(+) Cash Wallet Top-Ups:', $this->formatCurrency($cashTopups, '+'));
+        $drawerFloatInRow = $this->formatRow('(+) Additional Float In:', $this->formatCurrency($floatIn, '+'));
+        $drawerCashDropsRow = $this->formatRow('(-) Mid-Shift Cash Drops:', $this->formatCurrency($cashDrops, '-'));
+        $drawerPettyCashRow = $this->formatRow('(-) Counter Petty-Cash Expenses:', $this->formatCurrency($pettyCashOut, '-'));
+
+        $expectedCashRow = $this->formatRow('EXPECTED CASH IN TILL:', $this->formatCurrency($expectedCash));
+        $countedCashRow = $this->formatRow('ACTUAL COUNTED CASH:', $this->formatCurrency($countedCash));
+        $discrepancyRow = $this->formatRow('DRAWER VARIANCE:', $this->formatCurrency($discrepancy));
+
+        $footerLine1 = $this->centerLine('Attach this slip to the physical cash pouch');
+        $footerLine2 = $this->centerLine('for the club safe.');
+
         return <<<TXT
 ================================================
-               {$clubName}
-          {$clubLocation}
+{$headerClub}
+{$headerLoc}
 ================================================
-       SHIFT CLOSING & HANDOVER SUMMARY
+{$titleLine}
 Shift #:  {$shiftNum}
 Counter:  {$counterName}
 Cashier:  {$cashierName}
@@ -278,41 +375,42 @@ Timings:  {$timings}
 Status:   {$status}
 ------------------------------------------------
 COLLECTIONS & TURNOVER BREAKDOWN
-Billed Turnover ({$billsCount} Bills):           ₹{$netSales}
-  Gross Sales:                         ₹{$grossSales}
-  Statutory GST:                         ₹{$taxSales}
+{$billedTurnoverRow}
+{$grossSalesRow}
+{$taxSalesRow}
 
 Billed Tender Breakdown:
-  - Physical Cash Sales:               ₹{$cashSales}
-  - Digital UPI / Card Sales:          ₹{$digitalSales}
-  - Prepaid Wallet Redemptions:        ₹{$prepaidSales}
+{$cashSalesRow}
+{$digitalSalesRow}
+{$prepaidSalesRow}
 
-Prepaid Wallet Top-Ups ({$topupsCount}):             ₹{$topupsTotal}
-  - Cash Top-Ups:                        ₹{$cashTopups}
-  - UPI / Digital Top-Ups:               ₹{$digitalTopups}
+{$topupsTotalRow}
+{$cashTopupsRow}
+{$digitalTopupsRow}
 
-Duty Staff Tips Collected:               ₹{$tipsTotal}
+{$tipsRow}
 ------------------------------------------------
 PHYSICAL CASH DRAWER RECONCILIATION
-Starting Cash Float:                   ₹{$openingFloat}
-(+) Cash Sales Collected:             +₹{$cashSales}
-(+) Cash Wallet Top-Ups:              +₹{$cashTopups}
-(+) Additional Float In:              +₹{$floatIn}
-(-) Mid-Shift Cash Drops:             -₹{$cashDrops}
-(-) Counter Petty-Cash Expenses:      -₹{$pettyCashOut}
+{$openingFloatRow}
+{$drawerCashSalesRow}
+{$drawerCashTopupsRow}
+{$drawerFloatInRow}
+{$drawerCashDropsRow}
+{$drawerPettyCashRow}
 ------------------------------------------------
-EXPECTED CASH IN TILL:                 ₹{$expectedCash}
-ACTUAL COUNTED CASH:                   ₹{$countedCash}
-DRAWER VARIANCE:                       ₹{$discrepancy}
-Result: {$varianceStatus}{$notesLine}{$pettyCashBlock}------------------------------------------------
+{$expectedCashRow}
+{$countedCashRow}
+{$discrepancyRow}
+Result: {$varianceStatus}
+{$notesLine}{$pettyCashBlock}------------------------------------------------
 HANDOVER & VERIFICATION SIGNATURES
 
 Outgoing Cashier:      _________________________
 
 Relieving Staff / Mgr: _________________________
 ================================================
-  Attach this slip to the physical cash pouch
-              for the club safe.
+{$footerLine1}
+{$footerLine2}
 ================================================
 TXT;
     }
