@@ -285,5 +285,11 @@ class ShiftTransactionDetailsTest extends TestCase
             ->assertTableActionExists('printHandoverSlip')
             ->mountTableAction('viewSummary', $shift)
             ->assertSuccessful();
+
+        $this->actingAs($this->admin)
+            ->get('/admin/shifts')
+            ->assertOk()
+            ->assertSee('club-table-hscroll-bar', false)
+            ->assertSee($shift->shift_number);
     }
 }

@@ -3386,6 +3386,18 @@ For environments where full browser automation is unavailable, operators should 
   - `php -l app/Domain/Integrations/Adapters/ThermalReceiptPrinter.php`: No syntax errors.
   - `php artisan test tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/CounterPosTest.php tests/Feature/IntegrationAndReleaseTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php`: **33 passed, 347 assertions, 0 failures**.
 
+### 2026-12-11: Visible Horizontal Scrollbar & Mouse Scroll Controls for Wide Admin Tables
+
+- **Objective:** Ensure mouse users (including macOS systems where native overlay scrollbars hide unless a trackpad gesture occurs) can always see and horizontally scroll wide Filament data tables such as **Shifts** (`/admin/shifts`).
+- **Implementation:**
+  - Styled `.fi-ta-content-ctn` scrollbars in [`app.css`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/css/app.css) using high-contrast `scrollbar-color` / `scrollbar-width` with `@supports not (scrollbar-color: auto)` WebKit fallbacks and print hiding for custom scroll bars.
+  - Created [`table-horizontal-scrollbar.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/components/table-horizontal-scrollbar.blade.php) and registered it via `PanelsRenderHook::BODY_END` in [`AdminPanelProvider.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Providers/Filament/AdminPanelProvider.php): whenever any `.fi-ta-content-ctn` overflows horizontally, renders a synced always-visible horizontal scrollbar track with draggable thumb, track click-to-jump, `◀` / `▶` mouse buttons, `Shift + Wheel` horizontal scrolling, and keyboard `tabindex="0"` focus scrolling.
+  - Added `/admin/shifts` table scrollbar assertion in [`ShiftTransactionDetailsTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/ShiftTransactionDetailsTest.php).
+- **Verification:**
+  - `php -l app/Providers/Filament/AdminPanelProvider.php`: No syntax errors.
+  - `npm run build` (Vite 8.3.4): built cleanly in 586ms.
+  - `php artisan test tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/AdminPanelTest.php tests/Feature/CounterPettyCashExpenseTest.php`: **16 passed, 196 assertions, 0 failures**.
+
 
 
 
