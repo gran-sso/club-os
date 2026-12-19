@@ -3462,3 +3462,18 @@ For environments where full browser automation is unavailable, operators should 
   - `php -l tests/Feature/CounterPosTest.php`: No syntax errors.
   - `php artisan view:clear` and `npm run build` (Vite 8.3.4, built in 559ms) succeeded.
   - `php artisan test tests/Feature/SystemSettingsTest.php tests/Feature/CounterPosTest.php tests/Feature/CounterPosHeldTabsTest.php tests/Feature/CounterPosKeyboardTest.php tests/Feature/CounterPosRoomGuestSaleTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/PrintFunctionalityTest.php`: **97 passed, 823 assertions, 0 failures**.
+
+### 2026-12-19: Two-Action Order Footer (`Table Check [F7] | Settle Bill [F8]`) & Modal Tender Selector
+
+- **Objective:** Simplify the bottom of the Counter POS cart to **Table Check (`F7`) | Settle Bill (`F8`)**, moving the 3-way payment selector (**Prepaid Wallet / Cash / UPI**) inside the Settlement Confirmation dialog while retaining **`F9`** (Cash) and **`F10`** (Digital) direct shortcuts.
+- **Implementation:**
+  - Added `openSettleBillModal()` (smart-defaulting to `prepaid` when the selected member has sufficient wallet balance, or `cash` otherwise) and `selectPendingTender()` in [`CounterPos.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Livewire/CounterPos.php).
+  - Updated [`counter-pos.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/livewire/counter-pos.blade.php):
+    - Replaced the 4-card cart footer with 2 primary cards (`grid-cols-1 sm:grid-cols-2`): **`📄 Table Check [F7]`** (Indigo) and **`💳 Settle Bill [F8]`** (Emerald/Teal).
+    - Bound `F7` → `printCurrentCartTableCheck()`, `F8` → `openSettleBillModal()`, and **`1` / `2` / `3`** inside `MODAL 2` (`showPaymentConfirmModal`) to toggle between **Prepaid Wallet**, **Cash**, and **UPI / Card** live alongside the Tip calculator (`$totalPaise` now also includes `$tipAmount` during live modal sufficiency validation, and Hold Tab modal displays `$cartNet` cleanly).
+    - Kept `F9` (Cash) and `F10` (UPI/Digital) direct shortcuts active in `handleGlobalKeydown(e)`.
+  - Updated [`CounterPosKeyboardTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/CounterPosKeyboardTest.php) and [`CounterPosTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/CounterPosTest.php).
+- **Verification:**
+  - `php -l` passed on `app/Livewire/CounterPos.php`, `tests/Feature/CounterPosTest.php`, and `tests/Feature/CounterPosKeyboardTest.php`.
+  - `php artisan view:clear` and `npm run build` (Vite 8.3.4, built in 388ms) succeeded.
+  - `php artisan test tests/Feature/SystemSettingsTest.php tests/Feature/CounterPosTest.php tests/Feature/CounterPosHeldTabsTest.php tests/Feature/CounterPosKeyboardTest.php tests/Feature/CounterPosRoomGuestSaleTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/PrintFunctionalityTest.php`: **97 passed, 838 assertions, 0 failures**.

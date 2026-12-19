@@ -270,12 +270,34 @@ class CounterPosTest extends TestCase
             'Item search must sit cleanly below the Member row, not inside it.'
         );
 
-        // 3. Adding an item reveals Current Order & Checkout controls
+        // 3. Adding an item reveals Current Order & clean 2-button Table Check | Settle Bill controls
         $component
             ->call('addToCart', $this->tariff->id)
             ->assertSeeHtml('<span>Current Order</span>')
             ->assertSeeHtml('Hold Tab')
-            ->assertSeeHtml('Collect Payment');
+            ->assertSeeHtml('<span>Table Check</span>')
+            ->assertSeeHtml('>F7</kbd>')
+            ->assertSeeHtml('<span>Settle Bill</span>')
+            ->assertSeeHtml('>F8</kbd>')
+            ->call('openSettleBillModal')
+            ->assertSet('showPaymentConfirmModal', true)
+            // MC-001 has ₹0 balance initially, so smart default picks 'cash'
+            ->assertSet('pendingTenderType', 'cash')
+            ->call('selectPendingTender', 'digital')
+            ->assertSet('pendingTenderType', 'digital')
+            ->call('selectPendingTender', 'prepaid')
+            ->assertSet('pendingTenderType', 'prepaid')
+            ->call('closePaymentConfirmModal')
+            ->assertSet('showPaymentConfirmModal', false);
+
+        // With sufficient wallet balance, Settle Bill smart-defaults to 'prepaid'
+        $this->member->wallet->update(['balance_paise' => 500000]);
+        $component
+            ->set('searchQuery', 'MC-001')
+            ->call('searchMember')
+            ->call('openSettleBillModal')
+            ->assertSet('pendingTenderType', 'prepaid')
+            ->call('closePaymentConfirmModal');
 
         // 4. Holding a tab reveals narrow 2-column Running Tabs sidebar (2/10 split) and clears/hides empty Current Order
         $component

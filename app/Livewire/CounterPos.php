@@ -1697,6 +1697,53 @@ class CounterPos extends Component
     // Checkout & Payment Confirmation
     // ==========================================
 
+    public function openSettleBillModal(): void
+    {
+        $this->clearMessages();
+
+        if ($this->hasOutstandingUnsettledBills) {
+            $this->errorMessage = "Ordering locked! Member has outstanding walk-out dues that must be settled first.";
+            $this->showOutstandingDuesModal = true;
+            return;
+        }
+
+        if (!$this->activeShift) {
+            $this->errorMessage = "Cannot checkout without an open counter shift.";
+            return;
+        }
+
+        if (empty($this->cart)) {
+            $this->errorMessage = "Cart is empty. Add items to checkout.";
+            return;
+        }
+
+        if ($this->isGuestSale && !$this->selectedMember && empty($this->guestFirstName)) {
+            $this->errorMessage = "A sponsoring member or guest registration is required for guest entry.";
+            return;
+        }
+
+        $totalPaise = (int) round(($this->cartNet + $this->tipAmount) * 100);
+        $this->pendingTenderType = ($this->selectedMember && $this->memberWalletBalancePaise >= $totalPaise)
+            ? TenderType::PREPAID->value
+            : TenderType::CASH->value;
+
+        $this->showPaymentConfirmModal = true;
+    }
+
+    public function selectPendingTender(string $tenderTypeStr): void
+    {
+        $tenderType = TenderType::tryFrom($tenderTypeStr);
+        if (!$tenderType) {
+            return;
+        }
+
+        if ($tenderType === TenderType::PREPAID && !$this->selectedMember) {
+            return;
+        }
+
+        $this->pendingTenderType = $tenderType->value;
+    }
+
     public function initiateCheckout(string $tenderTypeStr): void
     {
         $this->clearMessages();

@@ -252,8 +252,26 @@
                 return;
             }
 
-            // 2. PAYMENT CONFIRMATION MODAL (Enter to Settle, Esc to Cancel)
+            // 2. PAYMENT CONFIRMATION MODAL (1/2/3 Tender Switch, Enter to Settle, Esc to Cancel)
             if (this.getProp('showPaymentConfirmModal')) {
+                const isTypingInInput = ['INPUT', 'TEXTAREA'].includes(e.target?.tagName);
+                if (!isTypingInInput) {
+                    if (e.key === '1') {
+                        e.preventDefault();
+                        wire.selectPendingTender('prepaid');
+                        return;
+                    }
+                    if (e.key === '2') {
+                        e.preventDefault();
+                        wire.selectPendingTender('cash');
+                        return;
+                    }
+                    if (e.key === '3') {
+                        e.preventDefault();
+                        wire.selectPendingTender('digital');
+                        return;
+                    }
+                }
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     if (!this.isSubmitting) {
@@ -527,9 +545,14 @@
                 wire.openHoldTabModal();
                 return;
             }
+            if (e.key === 'F7') {
+                e.preventDefault();
+                wire.printCurrentCartTableCheck();
+                return;
+            }
             if (e.key === 'F8') {
                 e.preventDefault();
-                wire.initiateCheckout('prepaid');
+                wire.openSettleBillModal();
                 return;
             }
             if (e.key === 'F9') {
@@ -1241,7 +1264,7 @@
 
                     <!-- Active Cart & Checkout Panel -->
                     <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3 animate-fade-in">
-                        <!-- Order Header Toolbar: Title, Count, Hold Tab, Table Check, Walk-Out, Clear -->
+                        <!-- Order Header Toolbar: Title, Count, Hold Tab, Walk-Out, Clear -->
                         <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                             <div class="flex items-center gap-2">
                                 <span class="text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5 whitespace-nowrap">
@@ -1263,11 +1286,6 @@
                                     </button>
                                 @endif
                                 @if (count($cart) > 0 && ($selectedMember || $selectedRoomReservation))
-                                    <button type="button" wire:click="printCurrentCartTableCheck"
-                                        class="text-[11px] px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
-                                        title="Print interim Table Check for bearer">
-                                        <span>📄 Table Check</span>
-                                    </button>
                                     <button wire:click="openUnsettledWalkoutModal" type="button"
                                         class="text-[11px] text-rose-700 hover:text-rose-900 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200/90 font-semibold transition-all focus:outline-none cursor-pointer inline-flex items-center gap-1"
                                         title="Record order as an unsettled walk-out if member left without paying">
@@ -1484,54 +1502,47 @@
                             <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2 flex items-center justify-between">
                                 <span class="flex items-center gap-1.5">
                                     <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-black text-[10px]">3</span>
-                                    <span>Collect Payment (No Credit)</span>
+                                    <span>Order Actions (No Credit)</span>
                                 </span>
-                                <span class="text-[11px] text-amber-700 font-bold">F8, F9, or F10</span>
+                                <span class="text-[11px] text-amber-700 font-bold">F7 Table Check • F8 Settle Bill</span>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                <!-- Option 1: Prepaid Wallet [F8] -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <!-- Primary Option 1: Table Check [F7] -->
                                 @php
-                                    $totalPaise = (int) round(($cartNet + $tipAmount) * 100);
-                                    $hasSufficientPrepaid = $selectedMember && ($memberWalletBalancePaise >= $totalPaise);
+                                    $hasSelectedCustomer = (bool) ($selectedMember || $selectedRoomReservation);
                                 @endphp
-                                <button type="button" wire:click="initiateCheckout('prepaid')" wire:loading.attr="disabled" @if (!$hasSufficientPrepaid) disabled @endif
-                                    class="p-3 rounded-xl border text-left flex flex-col justify-between transition-all focus:outline-none focus:ring-2 focus:ring-amber-400 {{ $hasSufficientPrepaid ? 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950 cursor-pointer active:scale-95 shadow-sm' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60' }}">
-                                    <div class="flex items-center justify-between">
-                                        <span class="font-bold text-xs">Prepaid Wallet</span>
+                                <button type="button" wire:click="printCurrentCartTableCheck" wire:loading.attr="disabled" @if (!$hasSelectedCustomer) disabled @endif
+                                    class="p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 {{ $hasSelectedCustomer ? 'bg-indigo-600 hover:bg-indigo-500 border-indigo-600 text-white cursor-pointer active:scale-95 shadow-sm' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60' }}"
+                                    title="Print interim Table Check for bearer to present at table (F7)">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-extrabold text-sm flex items-center gap-1.5">
+                                            <span>📄</span>
+                                            <span>Table Check</span>
+                                        </span>
                                         <kbd
-                                            class="px-1.5 py-0.2 rounded bg-amber-600/20 text-slate-950 font-bold text-[10px] border border-amber-600/30">F8</kbd>
+                                            class="px-1.5 py-0.5 rounded font-bold text-[10px] border {{ $hasSelectedCustomer ? 'bg-indigo-700 text-white border-indigo-500' : 'bg-slate-200 text-slate-500 border-slate-300' }}">F7</kbd>
                                     </div>
-                                    <div class="mt-1 flex items-center justify-between text-[11px]">
-                                        <span>Avail: ₹{{ number_format($memberWalletBalancePaise / 100, 0) }}</span>
-                                        <span class="font-bold font-mono">{{ $hasSufficientPrepaid ? 'Pay ₹' . number_format($cartNet, 2) : 'Low Bal' }}</span>
+                                    <div class="mt-1.5 flex items-center justify-between text-xs">
+                                        <span class="{{ $hasSelectedCustomer ? 'text-indigo-100' : 'text-slate-400' }}">Interim Pre-Bill Slip</span>
+                                        <span class="font-bold font-mono">{{ $hasSelectedCustomer ? '₹' . number_format($cartNet, 2) : 'Select Member' }}</span>
                                     </div>
                                 </button>
 
-                                <!-- Option 2: Cash Payment [F9] -->
-                                <button type="button" wire:click="initiateCheckout('cash')" wire:loading.attr="disabled"
-                                    class="p-3 rounded-xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 shadow-sm">
-                                    <div class="flex items-center justify-between">
-                                        <span class="font-bold text-xs">Cash Payment</span>
+                                <!-- Primary Option 2: Settle Bill [F8] (Opens payment options dialog) -->
+                                <button type="button" wire:click="openSettleBillModal" wire:loading.attr="disabled"
+                                    class="p-3.5 rounded-xl border border-emerald-600 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 shadow-sm"
+                                    title="Choose payment option (Prepaid / Cash / UPI) and settle bill (F8)">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-extrabold text-sm flex items-center gap-1.5">
+                                            <span>💳</span>
+                                            <span>Settle Bill</span>
+                                        </span>
                                         <kbd
-                                            class="px-1.5 py-0.2 rounded bg-emerald-700 text-white font-bold text-[10px] border border-emerald-500">F9</kbd>
+                                            class="px-1.5 py-0.5 rounded bg-emerald-800/80 text-white font-bold text-[10px] border border-emerald-400/60">F8</kbd>
                                     </div>
-                                    <div class="mt-1 flex items-center justify-between text-[11px]">
-                                        <span class="text-emerald-100">Till Drawer</span>
-                                        <span class="font-bold font-mono">Pay ₹{{ number_format($cartNet, 2) }}</span>
-                                    </div>
-                                </button>
-
-                                <!-- Option 3: UPI / Digital [F10] -->
-                                <button type="button" wire:click="initiateCheckout('digital')" wire:loading.attr="disabled"
-                                    class="p-3 rounded-xl border border-blue-600 bg-blue-600 hover:bg-blue-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-blue-400 shadow-sm">
-                                    <div class="flex items-center justify-between">
-                                        <span class="font-bold text-xs">UPI / Digital</span>
-                                        <kbd
-                                            class="px-1.5 py-0.2 rounded bg-blue-700 text-white font-bold text-[10px] border border-blue-500">F10</kbd>
-                                    </div>
-                                    <div class="mt-1 flex items-center justify-between text-[11px]">
-                                        <span class="text-blue-100">QR / Card</span>
-                                        <span class="font-bold font-mono">Pay ₹{{ number_format($cartNet, 2) }}</span>
+                                    <div class="mt-1.5 flex items-center justify-between text-xs">
+                                        <span class="text-emerald-100">Prepaid • Cash • UPI</span>
+                                        <span class="font-black font-mono text-sm">Pay ₹{{ number_format($cartNet, 2) }} →</span>
                                     </div>
                                 </button>
                             </div>
@@ -1631,8 +1642,9 @@
         @if ($showPaymentConfirmModal)
             @php
                 $isPrepaid = $pendingTenderType === 'prepaid';
-                $totalPaise = (int) round($cartNet * 100);
+                $totalPaise = (int) round(($cartNet + $tipAmount) * 100);
                 $hasSufficient = !$isPrepaid || ($selectedMember && $memberWalletBalancePaise >= $totalPaise);
+                $canUsePrepaid = (bool) $selectedMember;
                 $tenderLabel = match ($pendingTenderType) {
                     'prepaid' => 'Prepaid Wallet',
                     'cash' => 'Cash Payment',
@@ -1645,7 +1657,7 @@
                 @click.self="$wire.closePaymentConfirmModal()"
                 @keydown.escape.window="$wire.closePaymentConfirmModal()">
                 <div
-                    class="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full shadow-2xl relative text-slate-900">
+                    class="bg-white border border-slate-200 rounded-3xl p-6 max-w-lg w-full shadow-2xl relative text-slate-900">
 
                     <div class="flex items-start justify-between border-b border-slate-200 pb-3 mb-4">
                         <div>
@@ -1660,6 +1672,48 @@
                     </div>
 
                     <div class="space-y-4 mb-6 text-xs">
+                        <!-- 3-Way Payment Method Selector inside Settle Bill Dialog -->
+                        <div>
+                            <div class="text-[10px] uppercase font-bold tracking-wider text-slate-500 mb-2 flex items-center justify-between">
+                                <span>Select Payment Method</span>
+                                <span class="font-mono text-amber-700">Press 1, 2, or 3</span>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" wire:click="selectPendingTender('prepaid')" @if (!$canUsePrepaid) disabled @endif
+                                    class="p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between {{ $pendingTenderType === 'prepaid' ? 'bg-amber-500 border-amber-600 text-slate-950 shadow-sm ring-2 ring-amber-400/60' : ($canUsePrepaid ? 'bg-slate-50 hover:bg-amber-50 border-slate-200 text-slate-800 cursor-pointer' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60') }}">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="font-bold text-[11px]">Prepaid</span>
+                                        <kbd class="px-1 py-0.2 rounded text-[9px] font-mono font-bold border {{ $pendingTenderType === 'prepaid' ? 'bg-white/80 text-slate-950 border-amber-600/40' : 'bg-white text-slate-600 border-slate-300' }}">1</kbd>
+                                    </div>
+                                    <div class="mt-1 font-mono text-[10px] truncate {{ $pendingTenderType === 'prepaid' ? 'text-slate-900 font-bold' : 'text-slate-500' }}">
+                                        {{ $canUsePrepaid ? '₹' . number_format($memberWalletBalancePaise / 100, 0) : 'No Member' }}
+                                    </div>
+                                </button>
+
+                                <button type="button" wire:click="selectPendingTender('cash')"
+                                    class="p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer {{ $pendingTenderType === 'cash' ? 'bg-emerald-600 border-emerald-700 text-white shadow-sm ring-2 ring-emerald-400/60' : 'bg-slate-50 hover:bg-emerald-50 border-slate-200 text-slate-800' }}">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="font-bold text-[11px]">Cash</span>
+                                        <kbd class="px-1 py-0.2 rounded text-[9px] font-mono font-bold border {{ $pendingTenderType === 'cash' ? 'bg-emerald-700 text-white border-emerald-400' : 'bg-white text-slate-600 border-slate-300' }}">2</kbd>
+                                    </div>
+                                    <div class="mt-1 text-[10px] {{ $pendingTenderType === 'cash' ? 'text-emerald-100' : 'text-slate-500' }}">
+                                        Till Drawer
+                                    </div>
+                                </button>
+
+                                <button type="button" wire:click="selectPendingTender('digital')"
+                                    class="p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer {{ $pendingTenderType === 'digital' ? 'bg-blue-600 border-blue-700 text-white shadow-sm ring-2 ring-blue-400/60' : 'bg-slate-50 hover:bg-blue-50 border-slate-200 text-slate-800' }}">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="font-bold text-[11px]">UPI / Card</span>
+                                        <kbd class="px-1 py-0.2 rounded text-[9px] font-mono font-bold border {{ $pendingTenderType === 'digital' ? 'bg-blue-700 text-white border-blue-400' : 'bg-white text-slate-600 border-slate-300' }}">3</kbd>
+                                    </div>
+                                    <div class="mt-1 text-[10px] {{ $pendingTenderType === 'digital' ? 'text-blue-100' : 'text-slate-500' }}">
+                                        QR / Bank
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Customer Details -->
                         <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
                             <div class="text-[10px] uppercase font-bold text-slate-500">Customer</div>
@@ -2054,7 +2108,7 @@
                         <div class="text-right">
                             <span class="text-[10px] uppercase font-bold text-amber-800 block">Current Amount</span>
                             <span class="text-base font-extrabold font-mono text-amber-900">
-                                ₹{{ number_format($totalPaise / 100, 2) }}
+                                ₹{{ number_format($cartNet, 2) }}
                             </span>
                         </div>
                     </div>
