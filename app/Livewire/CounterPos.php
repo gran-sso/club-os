@@ -149,6 +149,9 @@ class CounterPos extends Component
     public ?string $pettyCashNotes = null;
     public ?string $pettyCashIdempotencyKey = null;
 
+    // On-Demand Wallet Recharge Modal state
+    public bool $showRechargeModal = false;
+
     // Notifications
     public ?string $successMessage = null;
     public ?string $errorMessage = null;
@@ -698,6 +701,7 @@ class CounterPos extends Component
         $this->outstandingBillsList = [];
         $this->outstandingTotalPaise = 0;
         $this->showOutstandingDuesModal = false;
+        $this->showRechargeModal = false;
         $this->settlingBillId = null;
         $this->settlingBillTipAmount = 0.00;
         $this->showExistingTabPromptModal = false;
@@ -2339,6 +2343,38 @@ class CounterPos extends Component
     // Wallet Top-Up
     // ==========================================
 
+    public function canRechargeWallet(): bool
+    {
+        return (bool) auth('web')->user()?->hasClubPermission('wallet.recharge');
+    }
+
+    public function openRechargeModal(): void
+    {
+        $this->clearMessages();
+
+        if (! $this->canRechargeWallet()) {
+            $this->errorMessage = 'Access denied. Prepaid wallet recharges require wallet.recharge permission.';
+            return;
+        }
+
+        if (! $this->activeShift) {
+            $this->errorMessage = 'Cannot recharge wallet without an open counter shift.';
+            return;
+        }
+
+        if (! $this->selectedMember) {
+            $this->errorMessage = 'Please select an active member first.';
+            return;
+        }
+
+        $this->showRechargeModal = true;
+    }
+
+    public function closeRechargeModal(): void
+    {
+        $this->showRechargeModal = false;
+    }
+
     public function rechargeWallet(WalletService $walletService, ReceiptPrinterInterface $printer): void
     {
         $this->clearMessages();
@@ -2385,6 +2421,7 @@ class CounterPos extends Component
             $receipt = $result['receipt'];
             $this->lastReceiptNumber = $receipt->receipt_number;
             $this->receiptContent = $printer->render80mmReceipt(null, $receipt);
+            $this->showRechargeModal = false;
             $this->showReceiptModal = true;
 
             $this->successMessage = "Recharge of ₹" . number_format($this->rechargeAmount, 2) . " confirmed! Updated Balance: ₹" . number_format($this->memberWalletBalancePaise / 100, 2);
@@ -2410,6 +2447,10 @@ class CounterPos extends Component
         $counters = Counter::where('is_active', true)->get();
         $tariffs = Tariff::where('is_active', true)->orderBy('department_code')->get();
 
+        $totalHeldTabsCount = $this->activeShift
+            ? PosHeldTab::forShift($this->activeShift->id)->open()->count()
+            : 0;
+
         $heldTabs = $this->activeShift
             ? PosHeldTab::forShift($this->activeShift->id)
                 ->open()
@@ -2432,10 +2473,22 @@ class CounterPos extends Component
             ->orderBy('code')
             ->get();
 
+        $showQuickPickItems = \App\Domain\Shared\Models\SystemSetting::getBool('pos_show_quick_items', false);
+
+        $quickPickTariffs = $showQuickPickItems
+            ? $tariffs
+                ->reject(fn (Tariff $t): bool => $t->department_code === 'accommodation')
+                ->take(8)
+                ->values()
+            : collect();
+
         return view('livewire.counter-pos', [
             'counters' => $counters,
             'tariffs' => $tariffs,
+            'quickPickTariffs' => $quickPickTariffs,
+            'showQuickPickItems' => $showQuickPickItems,
             'heldTabs' => $heldTabs,
+            'totalHeldTabsCount' => $totalHeldTabsCount,
             'pettyCashAccounts' => $pettyCashAccounts,
             'maxHeldTabs' => (int) \App\Domain\Shared\Models\SystemSetting::get('pos_max_held_tabs', config('club.pos.max_held_tabs', 50)),
         ]);

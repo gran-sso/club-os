@@ -329,4 +329,30 @@ class SystemSettingsTest extends TestCase
             ->assertHasErrors(['clubName'])
             ->assertSet('activeTab', 'identity');
     }
+
+    public function test_pos_show_quick_items_defaults_to_false_and_can_be_toggled(): void
+    {
+        $admin = User::where('email', 'admin@malabarclub.local')->firstOrFail();
+
+        $this->assertFalse(SystemSetting::getBool('pos_show_quick_items', false));
+
+        Livewire::actingAs($admin)
+            ->test(SystemSettingsPage::class)
+            ->assertSet('posShowQuickItems', false)
+            ->call('setTab', 'billing')
+            ->set('posShowQuickItems', true)
+            ->call('saveSettings')
+            ->assertHasNoErrors();
+
+        $this->assertEquals('1', SystemSetting::get('pos_show_quick_items'));
+        $this->assertTrue(SystemSetting::getBool('pos_show_quick_items', false));
+
+        Livewire::actingAs($admin)
+            ->test(SystemSettingsPage::class)
+            ->call('resetToDefaults')
+            ->assertHasNoErrors()
+            ->assertSet('posShowQuickItems', false);
+
+        $this->assertFalse(SystemSetting::getBool('pos_show_quick_items', false));
+    }
 }

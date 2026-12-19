@@ -365,8 +365,20 @@
 
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div>
-                        <h3 class="text-sm font-extrabold text-slate-900">POS Running Bar &amp; Lounge Tabs Capacity</h3>
-                        <p class="text-xs text-slate-500">Configure the maximum concurrent open parked bills allowed on a cashier shift during gatherings and rush hours.</p>
+                        <h3 class="text-sm font-extrabold text-slate-900">POS Screen Layout &amp; Running Tabs</h3>
+                        <p class="text-xs text-slate-500">Configure counter POS quick-pick shortcuts and the maximum concurrent open parked bills allowed during gatherings and rush hours.</p>
+                    </div>
+
+                    <div class="pt-2 pb-2 border-b border-slate-100">
+                        <label for="setting-pos-show-quick-items" class="flex items-start gap-3 cursor-pointer select-none">
+                            <input type="checkbox" id="setting-pos-show-quick-items" wire:model="posShowQuickItems" class="w-4 h-4 mt-0.5 rounded text-amber-600 focus:ring-amber-500">
+                            <div>
+                                <span class="text-xs font-bold text-slate-900">Show &ldquo;Quick&rdquo; Item Buttons Below POS Item Search</span>
+                                <p class="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                    Displays a compact row of 1-tap quick-add item buttons beneath the big item search box on the Counter POS screen. Keep unchecked (default) for a cleaner, less cluttered POS screen when staff rely on search/barcode scanning.
+                                </p>
+                            </div>
+                        </label>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">

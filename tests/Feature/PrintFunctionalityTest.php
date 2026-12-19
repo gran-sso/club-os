@@ -221,7 +221,7 @@ class PrintFunctionalityTest extends TestCase
             ->assertSet('showReceiptModal', true)
             ->assertSeeHtml('<pre id="printable-pos-receipt" data-print-document="modal"')
             ->assertSeeHtml('print:w-fit')
-            ->assertSeeHtml('grid grid-cols-1 lg:grid-cols-12 gap-5 items-start print:hidden');
+            ->assertSeeHtml('grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start print:hidden');
     }
 
     public function test_member_portal_wallet_statement_and_invoice_modal_render_print_light_theme(): void

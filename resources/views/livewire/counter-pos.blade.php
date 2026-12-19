@@ -217,6 +217,16 @@
                 return;
             }
 
+            // WALLET RECHARGE MODAL (Esc to close)
+            if (this.getProp('showRechargeModal')) {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    wire.closeRechargeModal();
+                    return;
+                }
+                return;
+            }
+
             // PETTY-CASH EXPENSE MODAL (Esc to close)
             if (this.getProp('showPettyCashModal')) {
                 if (e.key === 'Escape') {
@@ -559,20 +569,20 @@
     " x-on:keydown.window="handleGlobalKeydown($event)"
     x-on:focus-item-search.window="$nextTick(() => { $refs.itemSearchInput?.focus(); $refs.itemSearchInput?.select(); })"
     x-on:focus-customer-search.window="$nextTick(() => { $refs.customerSearchInput?.focus(); $refs.customerSearchInput?.select(); })"
-    class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-20 w-full space-y-5">
+    class="max-w-[1520px] mx-auto px-3 sm:px-5 lg:px-6 py-3 pb-14 w-full space-y-3">
 
     <!-- Notifications / Alerts -->
     @if ($successMessage)
-        <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 flex items-center justify-between shadow-xs animate-fade-in {{ $showReceiptModal ? 'print:hidden' : '' }}"
+        <div class="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 flex items-center justify-between shadow-xs animate-fade-in {{ $showReceiptModal ? 'print:hidden' : '' }}"
             role="alert">
-            <div class="flex items-center space-x-3">
+            <div class="flex items-center space-x-2.5">
                 <div
-                    class="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 font-bold">
+                    class="w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 font-bold text-xs">
                     ✓</div>
-                <div class="font-medium text-sm">{{ $successMessage }}</div>
+                <div class="font-medium text-xs sm:text-sm">{{ $successMessage }}</div>
             </div>
             <button wire:click="$set('successMessage', null)"
-                class="text-emerald-700 hover:text-emerald-900 text-lg font-bold">×</button>
+                class="text-emerald-700 hover:text-emerald-900 text-lg font-bold leading-none cursor-pointer">×</button>
         </div>
     @endif
 
@@ -689,481 +699,429 @@
         </div>
     @else
         <!-- ========================================== -->
-        <!-- RUNNING BAR TABS STRIP (MEMBER-FIRST TABS) -->
+        <!-- SLIM SHIFT STATUS & ACTION COMMAND BAR     -->
         <!-- ========================================== -->
         <div
-            class="bg-white border border-slate-200/90 rounded-3xl p-4 shadow-xs {{ $showReceiptModal ? 'print:hidden' : '' }}">
-            <div class="flex items-center justify-between gap-3 flex-wrap lg:flex-nowrap">
-                <!-- Left: Title & Indicator -->
-                <div class="flex items-center gap-2.5 shrink-0">
-                    <div
-                        class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-base font-bold shadow-2xs">
-                        🍸
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-xs font-black uppercase tracking-wider text-slate-800">Running Tabs</span>
-                            <span
-                                class="px-2 py-0.5 rounded-full text-[11px] font-extrabold {{ $heldTabs->count() > 0 ? 'bg-amber-500 text-slate-950 animate-pulse' : 'bg-slate-100 text-slate-500' }}">
-                                {{ $heldTabs->count() }} Open
-                            </span>
-                        </div>
-                        <div class="text-[10px] text-slate-400">Parked in-session bills for Bar / Lounge</div>
-                    </div>
+            class="bg-white border border-slate-200/90 rounded-2xl px-3.5 py-2 shadow-2xs {{ $showReceiptModal ? 'print:hidden' : '' }}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span
+                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>ONLINE</span>
+                    </span>
+                    <span class="font-bold text-slate-900">{{ $activeShift->counter->name }}</span>
+                    <span class="font-mono text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">{{ $activeShift->shift_number }}</span>
+                    <span class="inline-flex items-center gap-1 text-xs bg-amber-50/70 text-amber-950 border border-amber-200/80 px-2.5 py-0.5 rounded-lg">
+                        <span class="text-slate-600 font-medium">Expected Cash:</span>
+                        <strong class="font-mono font-extrabold text-amber-900">₹{{ number_format($activeShift->calculateExpectedCashPaise() / 100, 2) }}</strong>
+                    </span>
                 </div>
 
-                <!-- Center: Active Tabs Chips & Responsive More Tabs Dropdown (Accessible for Desktop Mouse Users) -->
-                @php
-                    $primaryTopTabs = $heldTabs->take(4);
-                    if ($activeHeldTabId && ! $primaryTopTabs->contains('id', $activeHeldTabId)) {
-                        $activeModel = $heldTabs->firstWhere('id', $activeHeldTabId);
-                        if ($activeModel) {
-                            $primaryTopTabs = $primaryTopTabs->prepend($activeModel)->unique('id')->take(4);
-                        }
-                    }
-                    $secondaryHeldTabs = $heldTabs->filter(fn($t) => ! $primaryTopTabs->contains('id', $t->id));
-                    $overflowHeldTabsCount = $secondaryHeldTabs->count();
-                @endphp
-                <div class="flex items-center gap-2 flex-wrap py-1 max-w-full flex-1">
-                    @forelse ($primaryTopTabs as $tab)
-                        <div class="inline-flex items-center gap-0.5 shrink-0">
-                            <button type="button" wire:click="loadHeldTab({{ $tab->id }})"
-                                class="px-3 py-1.5 rounded-l-xl text-xs transition-all flex items-center gap-2 border border-r-0 cursor-pointer {{ $activeHeldTabId === $tab->id ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-sm font-bold scale-[1.01]' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 hover:border-slate-300 font-semibold' }}">
-                                <span class="truncate max-w-[110px]">{{ $tab->customer_display_name }}</span>
-                                @if ($tab->table_identifier)
-                                    <span
-                                        class="px-1.5 py-0.2 rounded text-[10px] font-mono {{ $activeHeldTabId === $tab->id ? 'bg-amber-600 text-white font-bold' : 'bg-slate-200 text-slate-600' }}">
-                                        {{ $tab->table_identifier }}
-                                    </span>
-                                @endif
-                                <span
-                                    class="font-mono text-[11px] {{ $activeHeldTabId === $tab->id ? 'text-slate-950 font-extrabold' : 'text-amber-800 font-bold' }}">
-                                    ₹{{ number_format($tab->total_amount, 2) }}
-                                </span>
-                            </button>
-                            <button type="button" wire:click="printHeldTabTableCheck({{ $tab->id }})"
-                                class="px-2 py-1.5 rounded-r-xl text-xs border border-l transition-all cursor-pointer bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200 hover:border-indigo-300"
-                                title="Print Table Check for floor bearer to take to the table">
-                                <span>📄</span>
-                            </button>
-                        </div>
-                    @empty
-                        <span class="text-xs text-slate-400 italic">No open tabs parked. Add drinks for a member and press <kbd
-                                class="px-1 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono border border-slate-200">F6</kbd>
-                            to hold.</span>
-                    @endforelse
-
-                    @if ($overflowHeldTabsCount > 0)
-                        <!-- More Tabs Dropdown for Desktop Mouse Users -->
-                        <div class="relative shrink-0" x-data="{ open: false }">
-                            <button type="button" @click="open = !open"
-                                class="px-2.5 py-1.5 rounded-xl bg-slate-200/90 hover:bg-slate-300 text-slate-800 text-xs font-bold shrink-0 transition-colors cursor-pointer flex items-center gap-1 shadow-2xs border border-slate-300/80"
-                                title="View more open running tabs">
-                                <span>📂 More Tabs (+{{ $overflowHeldTabsCount }})</span>
-                                <svg class="w-3.5 h-3.5 transition-transform duration-150" :class="{ 'rotate-180': open }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
-                                </svg>
-                            </button>
-
-                            <div x-show="open" x-cloak
-                                @click.outside="open = false"
-                                @keydown.escape.window="open = false"
-                                x-transition:enter="transition ease-out duration-150"
-                                x-transition:enter-start="opacity-0 translate-y-1 scale-98"
-                                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                                x-transition:leave="transition ease-in duration-100"
-                                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                                x-transition:leave-end="opacity-0 translate-y-1 scale-98"
-                                class="absolute left-0 mt-2 z-50 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 space-y-1.5">
-                                <div class="flex items-center justify-between px-2.5 py-1 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                    <span>Other Open Tabs ({{ $overflowHeldTabsCount }})</span>
-                                    <span>Amount</span>
-                                </div>
-                                <div class="max-h-60 overflow-y-auto space-y-1 pr-1">
-                                    @foreach ($secondaryHeldTabs as $oTab)
-                                        <div class="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
-                                            <button type="button" @click="open = false; $wire.loadHeldTab({{ $oTab->id }})"
-                                                class="flex-1 text-left min-w-0 pr-2 cursor-pointer">
-                                                <div class="font-bold text-xs text-slate-800 truncate">{{ $oTab->customer_display_name }}</div>
-                                                <div class="text-[10px] text-slate-500 flex items-center gap-1.5">
-                                                    @if ($oTab->table_identifier)
-                                                        <span class="px-1 py-0.2 rounded bg-slate-100 text-slate-700 font-mono">{{ $oTab->table_identifier }}</span>
-                                                    @endif
-                                                    @if ($oTab->accompanying_guest_name)
-                                                        <span class="text-amber-700 truncate">👤 {{ $oTab->accompanying_guest_name }}</span>
-                                                    @endif
-                                                </div>
-                                            </button>
-                                            <div class="flex items-center gap-1.5 shrink-0">
-                                                <span class="font-mono text-xs font-bold text-amber-900">₹{{ number_format($oTab->total_amount, 2) }}</span>
-                                                <button type="button" wire:click="printHeldTabTableCheck({{ $oTab->id }})"
-                                                    class="p-1 rounded-lg text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 cursor-pointer"
-                                                    title="Print Table Check">
-                                                    📄
-                                                </button>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                                <div class="pt-1.5 border-t border-slate-100">
-                                    <button type="button" @click="open = false; $wire.openHeldTabsListModal()"
-                                        class="w-full py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
-                                        <span>🔍 Open Searchable Tabs Manager (All {{ $heldTabs->count() }})</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    @endif
-                </div>
-
-                <!-- Right: Controls -->
-                <div class="flex items-center gap-2 shrink-0">
-                    @if ($activeHeldTabId)
-                        <button type="button" wire:click="resetWorkspaceToNewBill"
-                            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300 transition-colors flex items-center gap-1.5 cursor-pointer">
-                            <span>＋ New Bill</span>
+                <div role="toolbar" aria-label="Counter shift actions" class="flex flex-wrap items-center gap-1.5">
+                    @if ($this->canRecordPettyCash())
+                        <button type="button" wire:click="openPettyCashModal"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                            title="Record petty-cash expense paid from active shift till">
+                            <span>💸 Petty Cash</span>
                         </button>
                     @endif
-
-                    <button type="button" wire:click="openHoldTabModal"
-                        class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-extrabold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
-                        <span>Hold Tab</span>
-                        <kbd
-                            class="px-1.5 py-0.2 rounded bg-white/70 text-slate-950 font-mono text-[10px] font-bold border border-amber-600/40">F6</kbd>
+                    <button type="button" wire:click="openShiftSummaryModal"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-colors cursor-pointer"
+                        title="View Shift Activity & Summary">
+                        <span>📊 Shift Summary</span>
                     </button>
-
-                    @if ($heldTabs->count() > 0)
-                        <button type="button" wire:click="openHeldTabsListModal"
-                            class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
-                            title="Manage all held tabs">
-                            <span>☰ All ({{ $heldTabs->count() }})</span>
-                        </button>
-                    @endif
+                    <button type="button" @click="showCloseShiftModal = true"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-300 hover:border-rose-300 text-xs font-bold transition-colors cursor-pointer"
+                        title="Reconcile and close counter shift">
+                        <span>Close Shift</span>
+                    </button>
                 </div>
             </div>
         </div>
 
         <!-- Outstanding Unsettled Walk-Out Dues Warning Alert Banner -->
         @if ($hasOutstandingUnsettledBills)
-            <div class="mb-5 p-4 rounded-3xl bg-rose-50 border-2 border-rose-500 text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg animate-fade-in">
-                <div class="flex items-start gap-3.5">
-                    <div class="w-10 h-10 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 font-bold text-lg shadow-sm">
+            <div class="p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-500 text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md animate-fade-in">
+                <div class="flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 font-bold text-base shadow-xs">
                         ⚠️
                     </div>
                     <div>
-                        <h4 class="font-black text-sm uppercase tracking-wide text-rose-900 flex items-center gap-2">
+                        <h4 class="font-black text-xs sm:text-sm uppercase tracking-wide text-rose-900 flex items-center gap-2">
                             <span>ORDERING LOCKED: Outstanding Walk-Out Dues</span>
                             <span class="px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 font-mono text-xs font-bold">
                                 ₹{{ number_format($outstandingTotalPaise / 100, 2) }}
                             </span>
                         </h4>
-                        <p class="text-xs text-rose-800 mt-1">
+                        <p class="text-xs text-rose-800 mt-0.5">
                             <strong>{{ $selectedMember?->person?->full_name ?? ($selectedGuest?->name ?? 'Customer') }}</strong> has {{ count($outstandingBillsList) }} unpaid walk-out bill(s) on record. Under Club By-Laws, this balance must be cleared before placing any new order.
                         </p>
                     </div>
                 </div>
                 <button type="button" wire:click="openOutstandingDuesModal"
-                    class="px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs shadow-md shadow-rose-600/30 cursor-pointer shrink-0 transition flex items-center gap-2 active:scale-95">
-                    <span>Review & Settle Dues Now</span>
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs shadow-sm cursor-pointer shrink-0 transition flex items-center gap-1.5 active:scale-95">
+                    <span>Review &amp; Settle Dues Now</span>
                     <span>→</span>
                 </button>
             </div>
         @endif
 
-        <!-- Outstanding Unsettled Walk-Out Dues Warning Alert Banner -->
-        @if ($hasOutstandingUnsettledBills)
-            <div class="mb-5 p-4 rounded-3xl bg-rose-50 border-2 border-rose-500 text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg animate-fade-in">
-                <div class="flex items-start gap-3.5">
-                    <div class="w-10 h-10 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 font-bold text-lg shadow-sm">
-                        ⚠️
-                    </div>
-                    <div>
-                        <h4 class="font-black text-sm uppercase tracking-wide text-rose-900 flex items-center gap-2">
-                            <span>ORDERING LOCKED: Outstanding Walk-Out Dues</span>
-                            <span class="px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 font-mono text-xs font-bold">
-                                ₹{{ number_format($outstandingTotalPaise / 100, 2) }}
+        <!-- MAIN POS WORKSPACE (Tabs Rail when active | 1. Who | 2. Items & 3. Pay) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start {{ $showReceiptModal ? 'print:hidden' : '' }}">
+
+            <!-- LEFT RAIL: Compact Running Tabs Sidebar (Only visible when at least 1 tab exists) -->
+            @if ($totalHeldTabsCount > 0)
+                <aside aria-label="Running Bar Tabs" class="lg:col-span-2 space-y-2.5">
+                    <div class="bg-white border border-slate-200 rounded-2xl p-2.5 shadow-2xs space-y-2">
+                        <!-- Header -->
+                        <div class="flex items-center justify-between gap-1.5">
+                            <div class="flex items-center gap-1 min-w-0">
+                                <span class="text-xs" aria-hidden="true">🍸</span>
+                                <h2 class="text-[11px] font-black uppercase tracking-wider text-slate-700 truncate">Tabs</h2>
+                            </div>
+                            <span
+                                class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 bg-amber-500 text-slate-950">
+                                {{ $totalHeldTabsCount }} Open
                             </span>
-                        </h4>
-                        <p class="text-xs text-rose-800 mt-1">
-                            <strong>{{ $selectedMember?->person?->full_name ?? ($selectedGuest?->name ?? 'Customer') }}</strong> has {{ count($outstandingBillsList) }} unpaid walk-out bill(s) on record. Under Club By-Laws, this balance must be cleared before placing any new order.
-                        </p>
+                        </div>
+
+                        <!-- Primary Tab Actions -->
+                        <div class="flex items-center gap-1">
+                            <button type="button" wire:click="openHoldTabModal"
+                                class="flex-1 px-2 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-extrabold text-[11px] shadow-2xs transition-all flex items-center justify-center gap-1 cursor-pointer">
+                                <span>Hold Tab</span>
+                                <kbd
+                                    class="px-1 py-0.2 rounded bg-white/75 text-slate-950 font-mono text-[9px] font-bold border border-amber-600/40">F6</kbd>
+                            </button>
+
+                            @if ($activeHeldTabId)
+                                <button type="button" wire:click="resetWorkspaceToNewBill"
+                                    class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] border border-slate-300 transition-colors cursor-pointer shrink-0"
+                                    title="Start a fresh new bill">
+                                    ＋ New
+                                </button>
+                            @endif
+                        </div>
+
+                        <!-- Quick Live Filter for Tabs -->
+                        <div class="relative">
+                            <input type="text" wire:model.live.debounce.150ms="heldTabSearch"
+                                placeholder="Filter tabs..."
+                                aria-label="Filter open running tabs"
+                                class="w-full bg-slate-50 border border-slate-200 rounded-lg pl-2.5 pr-6 py-1 text-[11px] text-slate-900 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none">
+                            @if ($heldTabSearch !== '')
+                                <button type="button" wire:click="$set('heldTabSearch', '')"
+                                    class="absolute right-1.5 top-0.5 text-slate-400 hover:text-slate-700 text-xs font-bold leading-none p-0.5 cursor-pointer"
+                                    title="Clear tab filter">×</button>
+                            @endif
+                        </div>
+
+                        <!-- Stacked Running Tab Cards -->
+                        <div class="space-y-1.5 max-h-[340px] lg:max-h-[calc(100vh-290px)] overflow-y-auto pr-0.5">
+                            @forelse ($heldTabs as $tab)
+                                <div
+                                    class="flex items-stretch rounded-xl border transition-all overflow-hidden {{ $activeHeldTabId === $tab->id ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-400 shadow-2xs' : 'bg-slate-50/70 hover:bg-slate-100/70 border-slate-200 hover:border-slate-300' }}">
+                                    <button type="button" wire:click="loadHeldTab({{ $tab->id }})"
+                                        class="flex-1 min-w-0 text-left px-2 py-1.5 cursor-pointer">
+                                        <div class="flex items-center justify-between gap-1">
+                                            <span class="font-bold text-[11px] text-slate-900 truncate">{{ $tab->customer_display_name }}</span>
+                                            <span
+                                                class="font-mono text-[11px] shrink-0 {{ $activeHeldTabId === $tab->id ? 'text-amber-950 font-black' : 'text-amber-800 font-bold' }}">
+                                                ₹{{ number_format($tab->total_amount, 0) }}
+                                            </span>
+                                        </div>
+                                        @if ($tab->table_identifier || $tab->accompanying_guest_name)
+                                            <div class="flex items-center gap-1 mt-0.5 text-[10px] text-slate-500 truncate">
+                                                @if ($tab->table_identifier)
+                                                    <span
+                                                        class="px-1 py-0.2 rounded font-mono shrink-0 {{ $activeHeldTabId === $tab->id ? 'bg-amber-600 text-white font-bold' : 'bg-slate-200 text-slate-700 font-semibold' }}">
+                                                        {{ $tab->table_identifier }}
+                                                    </span>
+                                                @endif
+                                                @if ($tab->accompanying_guest_name)
+                                                    <span class="truncate text-amber-800">👤 {{ $tab->accompanying_guest_name }}</span>
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </button>
+                                    <button type="button" wire:click="printHeldTabTableCheck({{ $tab->id }})"
+                                        class="px-1.5 flex items-center justify-center border-l text-[11px] transition-colors cursor-pointer shrink-0 {{ $activeHeldTabId === $tab->id ? 'border-amber-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-900' : 'border-slate-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-900' }}"
+                                        title="Print Table Check for floor bearer to take to the table">
+                                        <span>📄</span>
+                                    </button>
+                                </div>
+                            @empty
+                                <div class="py-4 px-2 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50">
+                                    <p class="text-[11px] text-slate-500">No tabs match &ldquo;{{ $heldTabSearch }}&rdquo;.</p>
+                                </div>
+                            @endforelse
+                        </div>
+
+                        <button type="button" wire:click="openHeldTabsListModal"
+                            class="w-full py-1 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 transition-colors cursor-pointer flex items-center justify-center gap-1"
+                            title="Manage all held tabs">
+                            <span>☰ All ({{ $totalHeldTabsCount }})</span>
+                        </button>
                     </div>
-                </div>
-                <button type="button" wire:click="openOutstandingDuesModal"
-                    class="px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs shadow-md shadow-rose-600/30 cursor-pointer shrink-0 transition flex items-center gap-2 active:scale-95">
-                    <span>Review & Settle Dues Now</span>
-                    <span>→</span>
-                </button>
-            </div>
-        @endif
+                </aside>
+            @endif
 
-        <!-- MAIN TWO-COLUMN POS WORKSPACE -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start {{ $showReceiptModal ? 'print:hidden' : '' }}">
+            <!-- MAIN BILLING WORKSPACE (10 cols when tabs rail visible, 12 cols otherwise) -->
+            <div class="{{ $totalHeldTabsCount > 0 ? 'lg:col-span-10' : 'lg:col-span-12' }} space-y-3">
 
-            <!-- LEFT COLUMN: Customer Selection & Wallet Top-Up (5 cols) -->
-            <div class="lg:col-span-5 space-y-5">
+                <!-- 1. Customer Search + Side-by-Side Member / Room Guest Details -->
+                @if ($selectedRoomReservation || $selectedMember)
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+                @endif
 
                 <!-- Customer Search / Identification Card -->
-                <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs relative">
-                    <div class="flex items-center justify-between mb-3">
-                        <label for="customer-search-input"
-                            class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                            <span>👤</span>
-                            <span>Member Identification</span>
-                            <kbd
-                                class="px-1.5 py-0.2 rounded bg-slate-100 text-amber-700 font-mono text-[10px] border border-slate-300 font-bold">F2</kbd>
-                        </label>
-                        @if ($selectedMember)
-                            <button wire:click="resetMember" type="button"
-                                class="text-xs text-rose-600 hover:text-rose-800 font-semibold focus:outline-none">
-                                Change [Del]
-                            </button>
-                        @endif
-                    </div>
-
-                    <!-- Live Search Input -->
-                    <div class="relative">
-                        <input type="text" id="customer-search-input" x-ref="customerSearchInput"
-                            wire:model.live.debounce.150ms="searchQuery"
-                            @keydown.arrow-down.prevent.stop="navigateCustomers('down')"
-                            @keydown.arrow-up.prevent.stop="navigateCustomers('up')"
-                            @keydown.enter.prevent.stop="selectCustomer()"
-                            placeholder="Scan card, type membership #, room # (e.g. 101), name, or phone..."
-                            aria-label="Search members or room guests by card number, membership ID, room number, name, or phone"
-                            class="w-full bg-slate-50 border border-slate-300 rounded-2xl pl-11 pr-20 py-3 text-slate-900 placeholder-slate-400 font-mono text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none">
-
-                        <div class="absolute left-3.5 top-3.5 text-slate-400 pointer-events-none">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
+                <div class="{{ ($selectedRoomReservation || $selectedMember) ? 'lg:col-span-5' : '' }} bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs relative flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <label for="customer-search-input"
+                                class="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                                <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-black text-[10px]">1</span>
+                                <span>Member / Room Guest</span>
+                                <kbd
+                                    class="px-1.5 py-0.2 rounded bg-slate-100 text-amber-700 font-mono text-[10px] border border-slate-300 font-bold">F2</kbd>
+                            </label>
+                            @if ($selectedMember || $selectedRoomReservation)
+                                <button wire:click="resetMember" type="button"
+                                    class="text-[11px] text-rose-600 hover:text-rose-800 font-semibold focus:outline-none cursor-pointer">
+                                    Change [Del]
+                                </button>
+                            @endif
                         </div>
 
-                        @if ($searchQuery)
-                            <button type="button" wire:click="resetMember"
-                                class="absolute right-3 top-2.5 px-2 py-1 text-xs text-slate-400 hover:text-slate-700 rounded-lg bg-slate-100">
-                                Clear
-                            </button>
+                        <!-- Live Search Input -->
+                        <div class="relative">
+                            <input type="text" id="customer-search-input" x-ref="customerSearchInput"
+                                wire:model.live.debounce.150ms="searchQuery"
+                                @keydown.arrow-down.prevent.stop="navigateCustomers('down')"
+                                @keydown.arrow-up.prevent.stop="navigateCustomers('up')"
+                                @keydown.enter.prevent.stop="selectCustomer()"
+                                placeholder="Scan card, member #, room # (101), name..."
+                                aria-label="Search members or room guests by card number, membership ID, room number, name, or phone"
+                                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2.5 text-slate-900 placeholder-slate-400 font-mono text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none">
+
+                            <div class="absolute left-3 top-2.5 text-slate-400 pointer-events-none">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </div>
+
+                            @if ($searchQuery)
+                                <button type="button" wire:click="resetMember"
+                                    class="absolute right-2 top-1.5 px-2 py-1 text-[11px] text-slate-500 hover:text-slate-800 rounded-lg bg-slate-100 cursor-pointer">
+                                    Clear
+                                </button>
+                            @endif
+                        </div>
+
+                        <!-- Floating Customer Autocomplete Results Dropdown (Floats cleanly over Item Search below) -->
+                        @if (!empty($customerSearchResults))
+                            <div
+                                class="absolute left-3.5 right-3.5 top-[78px] z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                                @foreach ($customerSearchResults as $idx => $cMatch)
+                                    @if (($cMatch['type'] ?? 'member') === 'room_guest')
+                                        <div id="cust-result-{{ $idx }}" wire:click="selectRoomGuest({{ $cMatch['id'] }})"
+                                            @mouseenter="highlightedCustIdx = {{ $idx }}"
+                                            class="p-2.5 cursor-pointer flex items-center justify-between text-xs transition-colors"
+                                            :class="highlightedCustIdx === {{ $idx }} ? 'bg-teal-50 text-teal-950 border-l-4 border-teal-500 font-medium' : 'text-slate-700 hover:bg-slate-50'">
+                                            <div>
+                                                <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                                                    <span class="text-teal-700 font-extrabold">🏨 {{ $cMatch['room_name'] }}</span>
+                                                    <span
+                                                        class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-teal-100 text-teal-900 border border-teal-200 font-bold">{{ $cMatch['guest_name'] }}</span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">
+                                                    Resident Guest • Sponsor: <strong
+                                                        class="text-slate-700">{{ $cMatch['sponsor_name'] }}</strong> • {{ $cMatch['phone'] }}
+                                                </div>
+                                            </div>
+                                            <div class="text-right shrink-0">
+                                                <span
+                                                    class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Checked-In</span>
+                                            </div>
+                                        </div>
+                                    @else
+                                        <div id="cust-result-{{ $idx }}" wire:click="selectCustomerById({{ $cMatch['id'] }})"
+                                            @mouseenter="highlightedCustIdx = {{ $idx }}"
+                                            class="p-2.5 cursor-pointer flex items-center justify-between text-xs transition-colors"
+                                            :class="highlightedCustIdx === {{ $idx }} ? 'bg-amber-50 text-amber-950 border-l-4 border-amber-500 font-medium' : 'text-slate-700 hover:bg-slate-50'">
+                                            <div class="min-w-0 pr-2">
+                                                <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                                                    <span class="truncate">{{ $cMatch['name'] }}</span>
+                                                    <span
+                                                        class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-amber-800 border border-slate-200 font-semibold shrink-0">{{ $cMatch['membership_number'] }}</span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5 truncate">
+                                                    Card: <span class="font-mono">{{ $cMatch['card_number'] }}</span> • {{ $cMatch['phone'] }}
+                                                </div>
+                                            </div>
+                                            <div class="text-right shrink-0">
+                                                <span
+                                                    class="font-mono font-bold text-amber-700">₹{{ number_format($cMatch['balance_paise'] / 100, 2) }}</span>
+                                                <span
+                                                    class="block text-[9px] uppercase font-semibold text-slate-400">{{ $cMatch['category'] }}</span>
+                                            </div>
+                                        </div>
+                                    @endif
+                                @endforeach
+                            </div>
                         @endif
                     </div>
 
-                    <!-- Floating Customer Autocomplete Results Dropdown -->
-                    @if (!empty($customerSearchResults))
-                        <div
-                            class="absolute left-5 right-5 top-[92px] z-40 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden divide-y divide-slate-100 max-h-80 overflow-y-auto">
-                            @foreach ($customerSearchResults as $idx => $cMatch)
-                                @if (($cMatch['type'] ?? 'member') === 'room_guest')
-                                    <div id="cust-result-{{ $idx }}" wire:click="selectRoomGuest({{ $cMatch['id'] }})"
-                                        @mouseenter="highlightedCustIdx = {{ $idx }}"
-                                        class="p-3 cursor-pointer flex items-center justify-between text-xs transition-colors"
-                                        :class="highlightedCustIdx === {{ $idx }} ? 'bg-teal-50 text-teal-950 border-l-4 border-teal-500 font-medium' : 'text-slate-700 hover:bg-slate-50'">
-                                        <div>
-                                            <div class="font-bold text-slate-900 flex items-center gap-1.5">
-                                                <span class="text-teal-700 font-extrabold">🏨 {{ $cMatch['room_name'] }}</span>
-                                                <span
-                                                    class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-teal-100 text-teal-900 border border-teal-200 font-bold">{{ $cMatch['guest_name'] }}</span>
-                                            </div>
-                                            <div class="text-[10px] text-slate-500 mt-0.5">
-                                                Resident Guest • Sponsor: <strong
-                                                    class="text-slate-700">{{ $cMatch['sponsor_name'] }}</strong> • Phone:
-                                                {{ $cMatch['phone'] }}
-                                            </div>
-                                        </div>
-                                        <div class="text-right">
-                                            <span
-                                                class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Checked-In</span>
-                                            <span class="block text-[9px] uppercase font-semibold text-slate-400">Room Occupant</span>
-                                        </div>
-                                    </div>
-                                @else
-                                    <div id="cust-result-{{ $idx }}" wire:click="selectCustomerById({{ $cMatch['id'] }})"
-                                        @mouseenter="highlightedCustIdx = {{ $idx }}"
-                                        class="p-3 cursor-pointer flex items-center justify-between text-xs transition-colors"
-                                        :class="highlightedCustIdx === {{ $idx }} ? 'bg-amber-50 text-amber-950 border-l-4 border-amber-500 font-medium' : 'text-slate-700 hover:bg-slate-50'">
-                                        <div>
-                                            <div class="font-bold text-slate-900 flex items-center gap-1.5">
-                                                <span>{{ $cMatch['name'] }}</span>
-                                                <span
-                                                    class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-amber-800 border border-slate-200 font-semibold">{{ $cMatch['membership_number'] }}</span>
-                                            </div>
-                                            <div class="text-[10px] text-slate-500 mt-0.5">
-                                                Card: <span class="font-mono">{{ $cMatch['card_number'] }}</span> • Phone:
-                                                {{ $cMatch['phone'] }}
-                                            </div>
-                                        </div>
-                                        <div class="text-right">
-                                            <span
-                                                class="font-mono font-bold text-amber-700">₹{{ number_format($cMatch['balance_paise'] / 100, 2) }}</span>
-                                            <span
-                                                class="block text-[9px] uppercase font-semibold text-slate-400">{{ $cMatch['category'] }}</span>
-                                        </div>
-                                    </div>
-                                @endif
-                            @endforeach
+                    @if (!app()->environment('production'))
+                        <!-- Quick Member Shortcut Badges (Development / Staging Only) -->
+                        <div class="mt-2 flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[10px] text-slate-400 font-semibold uppercase">Demo:</span>
+                            <button wire:click="$set('searchQuery', 'CARD-VENU-001'); searchMember" type="button"
+                                class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Venu
+                                (MC-001)</button>
+                            <button wire:click="$set('searchQuery', 'CARD-PRIYA-002'); searchMember" type="button"
+                                class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Priya
+                                (MC-002)</button>
+                            <button wire:click="$set('searchQuery', 'CARD-RAJESH-003'); searchMember" type="button"
+                                class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Rajesh
+                                (MC-003)</button>
                         </div>
                     @endif
-
-                    <!-- Quick Member Shortcut Badges for fast cashier demo testing -->
-                    <div class="mt-2.5 flex items-center gap-1.5 flex-wrap">
-                        <span class="text-[10px] text-slate-400 font-semibold uppercase">Demo:</span>
-                        <button wire:click="$set('searchQuery', 'CARD-VENU-001'); searchMember" type="button"
-                            class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Venu
-                            (MC-001)</button>
-                        <button wire:click="$set('searchQuery', 'CARD-PRIYA-002'); searchMember" type="button"
-                            class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Priya
-                            (MC-002)</button>
-                        <button wire:click="$set('searchQuery', 'CARD-RAJESH-003'); searchMember" type="button"
-                            class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Rajesh
-                            (MC-003)</button>
-                    </div>
                 </div>
 
-                <!-- Active Customer Details: Room Guest OR Member -->
+                <!-- Side-by-Side Active Customer Details Card (Only visible once a Member or Room Guest is selected) -->
                 @if ($selectedRoomReservation)
                     <div
-                        class="bg-white border border-teal-200 rounded-3xl p-5 shadow-xs animate-fade-in ring-1 ring-teal-500/20">
-                        <div class="flex items-start justify-between">
-                            <div class="flex items-center space-x-3">
+                        class="lg:col-span-7 bg-white border border-teal-200 rounded-2xl p-3.5 shadow-2xs animate-fade-in ring-1 ring-teal-500/15 flex flex-col justify-between gap-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center space-x-2.5 min-w-0">
                                 <div
-                                    class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-teal-600 to-emerald-400 flex items-center justify-center font-bold text-white text-2xl shadow-md shadow-teal-500/20">
+                                    class="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-600 to-emerald-400 flex items-center justify-center font-bold text-white text-lg shadow-xs shrink-0">
                                     🏨
                                 </div>
-                                <div>
-                                    <h3 class="font-bold text-lg text-slate-900 tracking-tight">
+                                <div class="min-w-0">
+                                    <h3 class="font-bold text-sm sm:text-base text-slate-900 tracking-tight truncate">
                                         {{ $selectedRoomReservation->guest?->name ?? $selectedRoomReservation->sponsorMember?->name ?? 'Resident Guest' }}
                                     </h3>
-                                    <div class="flex items-center gap-2 mt-1">
+                                    <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
                                         <span
-                                            class="text-xs font-mono font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">{{ $selectedRoomReservation->facility->name }}</span>
-                                        <span class="text-xs text-slate-500 font-medium">Room Occupant</span>
+                                            class="text-[11px] font-mono font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">{{ $selectedRoomReservation->facility->name }}</span>
+                                        <span class="text-[11px] font-mono text-slate-500">{{ $selectedRoomReservation->reservation_number }}</span>
                                     </div>
                                 </div>
                             </div>
 
                             <span
-                                class="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold capitalize flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold capitalize shrink-0 inline-flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                 Checked-In
                             </span>
                         </div>
 
-                        <!-- Room Stay & Sponsor Details Box -->
-                        <div class="mt-4 p-4 rounded-2xl bg-teal-50/70 border border-teal-200/80 text-xs space-y-2">
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">Reservation Reference:</span>
-                                <span
-                                    class="font-mono font-bold text-slate-800">{{ $selectedRoomReservation->reservation_number }}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-slate-500">Stay Period:</span>
-                                <span
-                                    class="font-mono font-semibold text-slate-700">{{ $selectedRoomReservation->check_in_date->format('d M') }}
-                                    &rarr; {{ $selectedRoomReservation->check_out_date->format('d M Y') }}</span>
-                            </div>
-                            <div class="flex justify-between border-t border-teal-200/60 pt-1.5">
-                                <span class="text-slate-500">Sponsoring Member:</span>
-                                <span
-                                    class="font-bold text-slate-900">{{ $selectedRoomReservation->sponsorMember ? ($selectedRoomReservation->sponsorMember->name . ' (' . $selectedRoomReservation->sponsorMember->membership_number . ')') : 'Direct Booking' }}</span>
+                        <div class="px-3 py-2 rounded-xl bg-teal-50/70 border border-teal-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span class="text-slate-600">Stay: <strong class="font-mono text-slate-800">{{ $selectedRoomReservation->check_in_date->format('d M') }} &rarr; {{ $selectedRoomReservation->check_out_date->format('d M Y') }}</strong></span>
+                                <span class="text-slate-600">Sponsor: <strong class="text-slate-900">{{ $selectedRoomReservation->sponsorMember ? ($selectedRoomReservation->sponsorMember->name . ' (' . $selectedRoomReservation->sponsorMember->membership_number . ')') : 'Direct Booking' }}</strong></span>
                             </div>
                             @if ($selectedRoomReservation->sponsorMember && $memberWalletBalancePaise > 0)
-                                <div
-                                    class="flex justify-between items-center bg-white/70 p-2 rounded-xl border border-teal-200/60 mt-1">
-                                    <span class="text-amber-900 font-semibold flex items-center gap-1">
-                                        <span>💳</span> Sponsor Wallet Available:
-                                    </span>
-                                    <span
-                                        class="font-mono font-extrabold text-amber-950 text-sm">₹{{ number_format($memberWalletBalancePaise / 100, 2) }}</span>
-                                </div>
+                                <span class="px-2 py-0.5 rounded-lg bg-white border border-teal-200/70 font-mono font-extrabold text-amber-950 text-xs">
+                                    💳 Sponsor: ₹{{ number_format($memberWalletBalancePaise / 100, 2) }}
+                                </span>
                             @endif
-                            <div class="pt-1.5 text-[10px] text-teal-900 font-medium leading-tight border-t border-teal-200/60">
-                                ⚠️ <strong>Zero-Credit Policy (Rule 1)</strong>: Room-folio post-payment is prohibited. Settle
-                                order immediately via Cash or Digital UPI (or Sponsor Wallet).
-                            </div>
                         </div>
                     </div>
                 @elseif ($selectedMember)
-                    <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs animate-fade-in">
-                        <div class="flex items-start justify-between">
-                            <div class="flex items-center space-x-3">
+                    <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs animate-fade-in flex flex-col justify-between gap-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center space-x-2.5 min-w-0">
                                 @php
                                     $posInitials = strtoupper(substr($selectedMember->person->first_name ?? 'M', 0, 1) . substr($selectedMember->person->last_name ?? '', 0, 1));
                                 @endphp
                                 @if ($selectedMember->photo_url)
                                     <a href="{{ $selectedMember->photo_url }}" target="_blank" title="View full member photo" class="shrink-0">
                                         <img src="{{ $selectedMember->photo_url }}" alt="{{ $selectedMember->name }}"
-                                            class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shadow-md"
+                                            class="w-10 h-10 rounded-xl object-cover border border-slate-200 shadow-xs"
                                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                                         <div style="display: none;"
-                                            class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 items-center justify-center font-bold text-slate-950 text-xl shadow-md shadow-amber-500/20">
+                                            class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 items-center justify-center font-bold text-slate-950 text-sm shadow-xs">
                                             {{ $posInitials }}
                                         </div>
                                     </a>
                                 @else
                                     <div
-                                        class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center font-bold text-slate-950 text-xl shadow-md shadow-amber-500/20 shrink-0">
+                                        class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center font-bold text-slate-950 text-sm shadow-xs shrink-0">
                                         {{ $posInitials }}
                                     </div>
                                 @endif
-                                <div>
-                                    <h3 class="font-bold text-lg text-slate-900 tracking-tight">
-                                        {{ $selectedMember->person->first_name }} {{ $selectedMember->person->last_name }}
-                                    </h3>
-                                    <div class="flex items-center gap-2 mt-1">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <h3 class="font-bold text-sm sm:text-base text-slate-900 tracking-tight truncate">
+                                            {{ $selectedMember->person->first_name }} {{ $selectedMember->person->last_name }}
+                                        </h3>
                                         <span
-                                            class="text-xs font-mono font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">{{ $selectedMember->membership_number }}</span>
-                                        <span class="text-xs text-slate-500">{{ $selectedMember->category->name }}</span>
+                                            class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold capitalize shrink-0">
+                                            {{ $selectedMember->status->value }}
+                                        </span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 mt-0.5 flex-wrap text-[11px]">
+                                        <span
+                                            class="font-mono font-semibold text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">{{ $selectedMember->membership_number }}</span>
+                                        <span class="text-slate-500 truncate">{{ $selectedMember->category->name }}</span>
+                                        <span class="text-slate-400">•</span>
+                                        <span class="font-mono text-slate-500">Card: <strong class="text-slate-700">{{ $activeCard ? $activeCard->card_number : 'None' }}</strong></span>
                                     </div>
                                 </div>
                             </div>
 
-                            <span
-                                class="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium capitalize">
-                                {{ $selectedMember->status->value }}
-                            </span>
-                        </div>
+                            <!-- Compact Prepaid Wallet Box + Top Up Trigger -->
+                            <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-gradient-to-br from-amber-50 via-amber-100/40 to-orange-50 border border-amber-300/80 shrink-0">
+                                <div>
+                                    <div class="text-[9px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                        <span>Prepaid Wallet</span>
+                                    </div>
+                                    <div class="text-lg sm:text-xl font-black font-mono text-amber-950 tracking-tight leading-tight">
+                                        ₹{{ number_format($memberWalletBalancePaise / 100, 2) }}
+                                    </div>
+                                </div>
 
-                        <!-- Authoritative Wallet Box -->
-                        <div
-                            class="mt-6 p-4 rounded-2xl bg-gradient-to-br from-amber-50 via-amber-100/40 to-orange-50 border border-amber-300/80 relative">
-                            <div class="flex items-center justify-between">
-                                <span
-                                    class="text-xs font-semibold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    Authoritative Prepaid Balance
-                                </span>
-                                <span class="text-[10px] text-slate-500 font-mono">Server Ledger Verified</span>
-                            </div>
-                            <div class="text-3xl font-extrabold font-mono text-amber-950 mt-1">
-                                ₹{{ number_format($memberWalletBalancePaise / 100, 2) }}
-                            </div>
-                            <div class="text-[11px] text-slate-600 mt-1 flex items-center justify-between">
-                                <span>Strict No-Credit Active</span>
-                                <span>Active Card: <strong
-                                        class="text-slate-800 font-mono">{{ $activeCard ? $activeCard->card_number : 'None' }}</strong></span>
+                                @if ($this->canRechargeWallet())
+                                    <button type="button" wire:click="openRechargeModal"
+                                        class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1 shrink-0"
+                                        title="Add prepaid funds to this member's wallet">
+                                        <span>⚡</span>
+                                        <span>Top Up Wallet</span>
+                                    </button>
+                                @endif
                             </div>
                         </div>
 
-                        <!-- Dependents (if any) -->
+                        <!-- Collapsible Dependents (on-demand disclosure) -->
                         @if ($selectedMember->dependents->isNotEmpty())
-                            <div class="mt-4 pt-3 border-t border-slate-200">
-                                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Registered
-                                    Dependents</span>
-                                <div class="mt-2 space-y-1.5">
+                            <details class="pt-1.5 border-t border-slate-100 group">
+                                <summary class="text-[11px] font-bold uppercase tracking-wider text-slate-600 cursor-pointer flex items-center justify-between select-none list-none hover:text-amber-700">
+                                    <span>Registered Dependents ({{ $selectedMember->dependents->count() }})</span>
+                                    <span class="text-[10px] font-semibold text-slate-400 group-open:hidden">Show ▾</span>
+                                    <span class="text-[10px] font-semibold text-amber-700 hidden group-open:inline">Hide ▴</span>
+                                </summary>
+                                <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                     @foreach ($selectedMember->dependents as $dep)
                                         <div
-                                            class="flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+                                            class="flex items-center justify-between gap-2 text-xs px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">
                                             <div class="flex items-center gap-2 min-w-0">
                                                 @if ($dep->photo_url)
                                                     <a href="{{ $dep->photo_url }}" target="_blank" title="View dependent photo" class="shrink-0">
                                                         <img src="{{ $dep->photo_url }}" alt="{{ $dep->person?->full_name ?? 'Dependent' }}"
-                                                            class="w-6 h-6 rounded-md object-cover border border-slate-200 shrink-0"
+                                                            class="w-5 h-5 rounded object-cover border border-slate-200 shrink-0"
                                                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                                        <span style="display: none;" class="w-6 h-6 rounded-md bg-amber-100 text-amber-800 font-bold text-[10px] items-center justify-center shrink-0">
+                                                        <span style="display: none;" class="w-5 h-5 rounded bg-amber-100 text-amber-800 font-bold text-[10px] items-center justify-center shrink-0">
                                                             {{ strtoupper(substr($dep->person->first_name ?? 'D', 0, 1)) }}
                                                         </span>
                                                     </a>
                                                 @else
-                                                    <span class="w-6 h-6 rounded-md bg-amber-100 text-amber-800 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                                    <span class="w-5 h-5 rounded bg-amber-100 text-amber-800 font-bold text-[10px] flex items-center justify-center shrink-0">
                                                         {{ strtoupper(substr($dep->person->first_name ?? 'D', 0, 1)) }}
                                                     </span>
                                                 @endif
@@ -1171,95 +1129,32 @@
                                                     ({{ $dep->relationship }})</span>
                                             </div>
                                             <span
-                                                class="text-[10px] px-2 py-0.5 rounded shrink-0 {{ $dep->can_spend_wallet ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500' }}">
-                                                {{ $dep->can_spend_wallet ? 'Can Spend Wallet' : 'No Wallet Rights' }}
+                                                class="text-[10px] px-1.5 py-0.5 rounded shrink-0 {{ $dep->can_spend_wallet ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500' }}">
+                                                {{ $dep->can_spend_wallet ? 'Wallet OK' : 'No Wallet' }}
                                             </span>
                                         </div>
                                     @endforeach
                                 </div>
-                            </div>
+                            </details>
                         @endif
                     </div>
+                @endif
 
-                    <!-- Wallet Top-Up Section -->
-                    <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs">
-                        <h4 class="text-sm font-bold uppercase tracking-wider text-slate-900 mb-3 flex items-center gap-2">
-                            <span class="text-amber-500">⚡</span> Wallet Recharge
-                        </h4>
-
-                        <!-- Quick amount buttons -->
-                        <div class="grid grid-cols-4 gap-2 mb-3">
-                            <button type="button" wire:click="$set('rechargeAmount', 500)"
-                                class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 500 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹500</button>
-                            <button type="button" wire:click="$set('rechargeAmount', 1000)"
-                                class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 1000 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹1,000</button>
-                            <button type="button" wire:click="$set('rechargeAmount', 2000)"
-                                class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 2000 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹2,000</button>
-                            <button type="button" wire:click="$set('rechargeAmount', 5000)"
-                                class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 5000 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹5,000</button>
-                        </div>
-
-                        <div class="space-y-3">
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Recharge Amount (₹)</label>
-                                <input type="number" step="50" wire:model="rechargeAmount"
-                                    class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-slate-900 font-mono font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-2">
-                                <label
-                                    class="flex items-center space-x-2 p-2.5 rounded-xl border {{ $rechargeTender === 'cash' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-600' }} cursor-pointer">
-                                    <input type="radio" value="cash" wire:model="rechargeTender" class="text-amber-500">
-                                    <span class="text-xs font-semibold">Cash Payment</span>
-                                </label>
-                                <label
-                                    class="flex items-center space-x-2 p-2.5 rounded-xl border {{ $rechargeTender === 'digital' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-600' }} cursor-pointer">
-                                    <input type="radio" value="digital" wire:model="rechargeTender" class="text-amber-500">
-                                    <span class="text-xs font-semibold">UPI / Card</span>
-                                </label>
-                            </div>
-
-                            @if ($rechargeTender === 'digital')
-                                <div>
-                                    <input type="text" wire:model="rechargeRef" placeholder="UPI Reference / UTR Number..."
-                                        class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 font-mono focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                                </div>
-                            @endif
-
-                            <button wire:click="rechargeWallet" wire:loading.attr="disabled" type="button"
-                                class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-sm shadow-md shadow-emerald-500/20 active:scale-98 transition-all flex items-center justify-center space-x-2 cursor-pointer">
-                                <span>Confirm Recharge & Issue Receipt</span>
-                            </button>
-                        </div>
-                    </div>
-                @else
-                    <div
-                        class="bg-slate-50/80 border border-dashed border-slate-300 rounded-3xl p-8 text-center text-slate-500">
-                        <div
-                            class="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center mx-auto mb-3 text-slate-500 shadow-2xs">
-                            💳
-                        </div>
-                        <div class="font-bold text-sm text-slate-700">No Customer Selected</div>
-                        <p class="text-xs mt-1 text-slate-500">Scan member card or search above to view prepaid balance or
-                            sponsor guest passes.</p>
+                @if ($selectedRoomReservation || $selectedMember)
                     </div>
                 @endif
-            </div>
 
-            <!-- RIGHT COLUMN: Prominent Item Search & Current Order / Bill (7 cols) -->
-            <div class="lg:col-span-7 space-y-5">
-
-                <!-- Prominent Keyboard-Driven Item Search Bar -->
-                <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs relative">
-                    <div class="flex items-center justify-between mb-2">
+                <!-- 2. Item Search + Optional Quick-Pick Bar (Directly below Member card) -->
+                <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs relative space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
                         <label for="item-search-input"
-                            class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                            <span>🔍</span>
-                            <span>Item Search & Quick Add</span>
+                            class="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-black text-[10px]">2</span>
+                            <span>Add Items (Name, Code, or Barcode)</span>
                             <kbd
                                 class="px-1.5 py-0.2 rounded bg-slate-100 text-amber-700 font-mono text-[10px] border border-slate-300 font-bold">F3</kbd>
                         </label>
-                        <span class="text-[11px] text-slate-500">Arrow Up/Down to navigate • Enter to add</span>
+                        <span class="text-[11px] text-slate-400 hidden sm:inline">↑↓ navigate • Enter adds</span>
                     </div>
 
                     <div class="relative">
@@ -1277,10 +1172,10 @@
                                         }
                                     }" placeholder="Type item name, code or barcode (e.g. Beer, Meals, 890123400001)..."
                             aria-label="Search saleable items by name, item code and barcode"
-                            class="w-full bg-slate-50 border border-slate-300 rounded-2xl pl-11 pr-24 py-3.5 text-slate-900 placeholder-slate-400 font-mono text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none">
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2.5 text-slate-900 placeholder-slate-400 font-mono text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none">
 
-                        <div class="absolute left-3.5 top-4 text-slate-400 pointer-events-none">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div class="absolute left-3 top-2.5 text-slate-400 pointer-events-none">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
@@ -1288,22 +1183,36 @@
 
                         @if ($itemSearch)
                             <button type="button" wire:click="$set('itemSearch', ''); $set('itemSearchResults', []);"
-                                class="absolute right-3 top-3 px-2.5 py-1 text-xs text-slate-500 hover:text-slate-800 rounded-lg bg-slate-100 cursor-pointer">
+                                class="absolute right-2 top-1.5 px-2 py-1 text-[11px] text-slate-500 hover:text-slate-800 rounded-lg bg-slate-100 cursor-pointer">
                                 Clear
                             </button>
                         @endif
                     </div>
 
+                    <!-- Optional 1-Tap Quick-Pick Strip (Hidden by default via System Settings) -->
+                    @if ($showQuickPickItems && $quickPickTariffs->isNotEmpty())
+                        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-0.5">Quick:</span>
+                            @foreach ($quickPickTariffs as $qTariff)
+                                <button type="button" wire:click="addToCart({{ $qTariff->id }})"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-amber-50 text-slate-700 hover:text-amber-950 border border-slate-200 hover:border-amber-300 text-[11px] font-semibold transition-colors cursor-pointer shrink-0">
+                                    <span class="truncate max-w-[115px]">{{ $qTariff->name }}</span>
+                                    <span class="font-mono text-[10px] font-bold text-amber-800">₹{{ number_format($qTariff->rate_paise / 100, 0) }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
+
                     <!-- Floating Item Search Autocomplete Results -->
                     @if (!empty($itemSearchResults))
                         <div
-                            class="absolute left-5 right-5 top-[95px] z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                            class="absolute left-3.5 right-3.5 top-[78px] z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden divide-y divide-slate-100 max-h-80 overflow-y-auto">
                             @foreach ($itemSearchResults as $idx => $itemMatch)
                                 <div id="item-result-{{ $idx }}"
                                     wire:click="{{ $itemMatch['has_multiple_servings'] ? 'openServingModalForItem(' . json_encode($itemMatch) . ')' : 'addToCart(' . $itemMatch['tariff_id'] . ')' }}"
                                     @click="const inp = document.getElementById('item-search-input'); if (inp) { inp.value = ''; inp.focus(); }"
                                     @mouseenter="highlightedItemIdx = {{ $idx }}"
-                                    class="p-3.5 cursor-pointer flex items-center justify-between text-xs transition-colors"
+                                    class="p-3 cursor-pointer flex items-center justify-between text-xs transition-colors"
                                     :class="highlightedItemIdx === {{ $idx }} ? 'bg-amber-50 text-amber-950 border-l-4 border-amber-500 font-medium' : 'text-slate-700 hover:bg-slate-50'">
                                     <div class="flex-1 min-w-0 pr-4">
                                         <div class="font-bold flex items-center gap-2 truncate">
@@ -1357,223 +1266,158 @@
                     @endif
                 </div>
 
-                <!-- Guest Registration Details (If Guest Pass In Cart) -->
-                @if ($isGuestSale)
-                    <div class="bg-amber-50/70 border border-amber-200 rounded-3xl p-5 shadow-xs animate-fade-in">
-                        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900 mb-3">
-                            <span>👤</span> Guest Entry Registration (Mandatory Sponsor)
-                        </div>
-                        <p class="text-xs text-slate-600 mb-3">
-                            Guest access requires an eligible sponsoring member. Sponsoring Member:
-                            <strong
-                                class="text-slate-900">{{ $selectedMember ? ($selectedMember->person->first_name . ' ' . $selectedMember->person->last_name . ' (' . $selectedMember->membership_number . ')') : 'None Selected — Please select a member!' }}</strong>
-                        </p>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                                <label class="block text-xs text-slate-700 font-semibold mb-1">Guest First Name *</label>
-                                <input type="text" wire:model="guestFirstName" placeholder="e.g. Rahul"
-                                    class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-xs text-slate-700 font-semibold mb-1">Guest Last Name</label>
-                                <input type="text" wire:model="guestLastName" placeholder="e.g. Varma"
-                                    class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-xs text-slate-700 font-semibold mb-1">Mobile Phone</label>
-                                <input type="text" wire:model="guestPhone" placeholder="98XXXXXXXX"
-                                    class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                            </div>
-                        </div>
-                    </div>
-                @endif
-
-                <!-- Active Cart & Financial Checkout Section (Prominent Order Board) -->
-                <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs">
-                    <!-- Header Strip: Title, Item Count & Quick Actions -->
-                    <div class="flex items-center justify-between mb-3.5 pb-3 border-b border-slate-100">
-                        <div class="flex items-center gap-2.5">
-                            <span class="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2 whitespace-nowrap">
-                                <span>🧾</span>
-                                <span>Current Order</span>
-                            </span>
-                            <span
-                                class="text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 font-mono font-bold whitespace-nowrap">
-                                {{ count($cart) }} {{ count($cart) === 1 ? 'item' : 'items' }}
-                            </span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            @if (count($cart) > 0 && ($selectedMember || $selectedRoomReservation))
-                                <button wire:click="openUnsettledWalkoutModal" type="button"
-                                    class="text-xs text-rose-700 hover:text-rose-900 hover:bg-rose-50 px-2.5 py-1 rounded-xl border border-rose-200/90 font-semibold transition-all focus:outline-none cursor-pointer inline-flex items-center gap-1 shadow-2xs"
-                                    title="Record order as an unsettled walk-out if member left without paying">
-                                    <span>🚶</span>
-                                    <span class="hidden sm:inline">Walk-Out Dues</span>
-                                </button>
-                            @endif
-                            @if (count($cart) > 0)
-                                <button wire:click="clearCart" type="button"
-                                    class="text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50/60 px-2.5 py-1 rounded-xl border border-transparent hover:border-rose-200 font-medium transition-all focus:outline-none cursor-pointer inline-flex items-center gap-1">
-                                    <span>Clear Bill</span>
-                                    <kbd class="px-1 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">Del</kbd>
-                                </button>
-                            @endif
-                        </div>
-                    </div>
-
-                    <!-- Floor Staff Bearer & Table Selector Strip -->
-                    <div class="mb-4 p-2.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                        <div class="flex items-center gap-2 flex-1 min-w-[200px]">
-                            <label for="pos-waiter-select" class="text-[11px] font-bold uppercase text-slate-500 whitespace-nowrap flex items-center gap-1">
-                                <span>🤵</span>
-                                <span>Serving Bearer:</span>
-                            </label>
-                            <select id="pos-waiter-select" wire:model.live="selectedWaiterId"
-                                class="flex-1 py-1 px-2.5 text-xs rounded-xl bg-white border border-slate-300 text-slate-900 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
-                                <option value="">-- Direct Counter / Unassigned --</option>
-                                @foreach ($this->waiters as $w)
-                                    <option value="{{ $w->id }}">{{ $w->code }} • {{ $w->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="flex items-center gap-2 min-w-[140px]">
-                            <label for="pos-table-input" class="text-[11px] font-bold uppercase text-slate-500 whitespace-nowrap">
-                                <span>Table / Spot:</span>
-                            </label>
-                            <input type="text" id="pos-table-input" wire:model.live.debounce.300ms="tableNumber" placeholder="e.g. Table 4 / Bar"
-                                class="w-28 py-1 px-2.5 text-xs rounded-xl bg-white border border-slate-300 text-slate-900 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
-                        </div>
-
-                        <div class="flex items-center gap-2 min-w-[170px] flex-1 sm:flex-initial">
-                            <label for="pos-guest-input" class="text-[11px] font-bold uppercase text-slate-500 whitespace-nowrap flex items-center gap-1">
-                                <span>👤</span>
-                                <span>Accompanying Guest:</span>
-                            </label>
-                            <input type="text" id="pos-guest-input" wire:model.live.debounce.300ms="accompanyingGuestName" placeholder="e.g. Suresh (Optional)"
-                                class="w-36 py-1 px-2.5 text-xs rounded-xl bg-white border border-slate-300 text-slate-900 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
-                        </div>
-                    </div>
-
-                    @if ($activeHeldTabId)
-                        <div
-                            class="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-300 text-slate-900 flex items-center justify-between shadow-2xs animate-fade-in">
-                            <div class="flex items-center gap-2.5">
-                                <span
-                                    class="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-500 text-slate-950 font-black text-sm">
-                                    🍸
+                <!-- 3. Guest Registration & Current Order Section (Hidden until an item is added or a tab is active) -->
+                @if (!empty($cart) || $activeHeldTabId)
+                    @if ($isGuestSale)
+                        <div class="bg-amber-50/80 border border-amber-300 rounded-2xl p-3.5 shadow-2xs animate-fade-in space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-900">
+                                <span>👤 Guest Pass Registration</span>
+                                <span class="text-[11px] font-normal normal-case text-slate-600">
+                                    Sponsor: <strong class="text-slate-900">{{ $selectedMember ? ($selectedMember->person->first_name . ' ' . $selectedMember->person->last_name . ' (' . $selectedMember->membership_number . ')') : 'Select a member above!' }}</strong>
                                 </span>
-                                <div>
-                                    <div
-                                        class="text-xs font-black uppercase tracking-wide text-amber-950 flex items-center gap-2">
-                                        <span>Active Bar Tab</span>
-                                        @if ($tabTableIdentifier)
-                                            <span
-                                                class="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-mono text-[10px] font-bold">
-                                                Table: {{ $tabTableIdentifier }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                    <div class="text-[11px] text-slate-600">
-                                        Editing parked bill • Adding items will update this tab. Settle when member leaves.
-                                    </div>
-                                </div>
                             </div>
-                            <div class="flex items-center gap-2">
-                                <button type="button" wire:click="resetWorkspaceToNewBill"
-                                    class="px-2.5 py-1 rounded-lg bg-white text-slate-700 hover:bg-slate-100 text-xs font-bold border border-slate-300 shadow-2xs cursor-pointer">
-                                    ＋ Park & New
-                                </button>
-                                <button type="button" wire:click="voidActiveHeldTab('Voided by cashier')"
-                                    wire:confirm="Are you sure you want to void this open tab?"
-                                    class="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer">
-                                    Void Tab
-                                </button>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[11px] text-slate-700 font-semibold mb-0.5">Guest First Name *</label>
+                                    <input type="text" wire:model="guestFirstName" placeholder="e.g. Rahul"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] text-slate-700 font-semibold mb-0.5">Guest Last Name</label>
+                                    <input type="text" wire:model="guestLastName" placeholder="e.g. Varma"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] text-slate-700 font-semibold mb-0.5">Mobile Phone</label>
+                                    <input type="text" wire:model="guestPhone" placeholder="98XXXXXXXX"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-mono focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                </div>
                             </div>
                         </div>
                     @endif
 
-                    @if (empty($cart))
-                        <!-- Empty Cart State with Cashier Quick-Guide -->
-                        <div class="py-12 px-4 text-center">
-                            <div
-                                class="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center mx-auto mb-4 text-2xl shadow-2xs">
-                                🧾
+                    <!-- Active Cart & Checkout Panel -->
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3 animate-fade-in">
+                        <!-- Order Header Toolbar: Title, Count, Hold Tab, Table Check, Walk-Out, Clear -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5 whitespace-nowrap">
+                                    <span>🧾</span>
+                                    <span>Current Order</span>
+                                </span>
+                                <span
+                                    class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 font-mono font-bold whitespace-nowrap">
+                                    {{ count($cart) }} {{ count($cart) === 1 ? 'item' : 'items' }}
+                                </span>
                             </div>
-                            <h4 class="text-base font-bold text-slate-900 mb-1">Bill is ready for items</h4>
-                            <p class="text-xs text-slate-500 max-w-sm mx-auto mb-6">
-                                Press <kbd
-                                    class="px-1.5 py-0.5 rounded bg-slate-100 text-amber-800 font-mono text-xs border border-slate-300 font-bold">F3</kbd>
-                                or scan a barcode to quickly search and add saleable items.
-                            </p>
-
-                            <!-- Keyboard Quick Reference Cards -->
-                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-w-lg mx-auto text-left">
-                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] text-slate-500 font-semibold uppercase">Search / Scan</span>
-                                        <kbd
-                                            class="px-1.5 py-0.5 rounded bg-white text-amber-800 font-mono font-bold text-[10px] border border-slate-300">F3</kbd>
-                                    </div>
-                                    <div class="text-[11px] font-medium text-slate-700">Quick add items</div>
-                                </div>
-                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] text-slate-500 font-semibold uppercase">Customer</span>
-                                        <kbd
-                                            class="px-1.5 py-0.5 rounded bg-white text-amber-800 font-mono font-bold text-[10px] border border-slate-300">F2</kbd>
-                                    </div>
-                                    <div class="text-[11px] font-medium text-slate-700">Swipe or card find</div>
-                                </div>
-                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] text-slate-500 font-semibold uppercase">Prepaid Pay</span>
-                                        <kbd
-                                            class="px-1.5 py-0.5 rounded bg-white text-amber-800 font-mono font-bold text-[10px] border border-slate-300">F8</kbd>
-                                    </div>
-                                    <div class="text-[11px] font-medium text-slate-700">Server ledger debit</div>
-                                </div>
-                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] text-slate-500 font-semibold uppercase">Cash Drawer</span>
-                                        <kbd
-                                            class="px-1.5 py-0.5 rounded bg-white text-emerald-800 font-mono font-bold text-[10px] border border-slate-300">F9</kbd>
-                                    </div>
-                                    <div class="text-[11px] font-medium text-slate-700">Physical drawer</div>
-                                </div>
-                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] text-slate-500 font-semibold uppercase">Digital / UPI</span>
-                                        <kbd
-                                            class="px-1.5 py-0.5 rounded bg-white text-blue-800 font-mono font-bold text-[10px] border border-slate-300">F10</kbd>
-                                    </div>
-                                    <div class="text-[11px] font-medium text-slate-700">Gateway reference</div>
-                                </div>
-                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] text-slate-500 font-semibold uppercase">Edit Qty</span>
-                                        <kbd
-                                            class="px-1.5 py-0.5 rounded bg-white text-slate-700 font-mono font-bold text-[10px] border border-slate-300">F4</kbd>
-                                    </div>
-                                    <div class="text-[11px] font-medium text-slate-700">Jump to bill lines</div>
-                                </div>
+                            <div class="flex items-center flex-wrap gap-1.5">
+                                @if (!empty($cart))
+                                    <button type="button" wire:click="openHoldTabModal"
+                                        class="text-[11px] px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-extrabold shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1"
+                                        title="Hold current order as a running bar/table tab (F6)">
+                                        <span>🍸 Hold Tab</span>
+                                        <kbd class="px-1 py-0.2 rounded bg-white/75 text-slate-950 font-mono text-[9px] font-bold border border-amber-600/40">F6</kbd>
+                                    </button>
+                                @endif
+                                @if (count($cart) > 0 && ($selectedMember || $selectedRoomReservation))
+                                    <button type="button" wire:click="printCurrentCartTableCheck"
+                                        class="text-[11px] px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                                        title="Print interim Table Check for bearer">
+                                        <span>📄 Table Check</span>
+                                    </button>
+                                    <button wire:click="openUnsettledWalkoutModal" type="button"
+                                        class="text-[11px] text-rose-700 hover:text-rose-900 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200/90 font-semibold transition-all focus:outline-none cursor-pointer inline-flex items-center gap-1"
+                                        title="Record order as an unsettled walk-out if member left without paying">
+                                        <span>🚶 Walk-Out Dues</span>
+                                    </button>
+                                @endif
+                                @if (count($cart) > 0)
+                                    <button wire:click="clearCart" type="button"
+                                        class="text-[11px] text-slate-500 hover:text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg border border-slate-200 hover:border-rose-200 font-semibold transition-all focus:outline-none cursor-pointer inline-flex items-center gap-1">
+                                        <span>Clear</span>
+                                        <kbd class="px-1 text-[9px] font-mono bg-slate-100 border border-slate-200 rounded text-slate-500">Esc</kbd>
+                                    </button>
+                                @endif
                             </div>
                         </div>
-                    @else
-                        <!-- Spacious Order Table with Full Item Details -->
-                        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white mb-5">
-                            <div class="max-h-[30rem] overflow-y-auto">
+
+                        <!-- Compact 1-Line Service Metadata Strip (Bearer | Table | Accompanying Guest) -->
+                        <div class="p-2 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <label for="pos-waiter-select" class="text-[10px] font-bold uppercase text-slate-500 shrink-0">
+                                    Bearer:
+                                </label>
+                                <select id="pos-waiter-select" wire:model.live="selectedWaiterId"
+                                    class="w-full min-w-0 py-1 px-2 text-xs rounded-lg bg-white border border-slate-300 text-slate-900 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
+                                    <option value="">Direct Counter</option>
+                                    @foreach ($this->waiters as $w)
+                                        <option value="{{ $w->id }}">{{ $w->code }} • {{ $w->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <label for="pos-table-input" class="text-[10px] font-bold uppercase text-slate-500 shrink-0">
+                                    Table:
+                                </label>
+                                <input type="text" id="pos-table-input" wire:model.live.debounce.300ms="tableNumber" placeholder="Table 4 / Bar"
+                                    class="w-full min-w-0 py-1 px-2 text-xs rounded-lg bg-white border border-slate-300 text-slate-900 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
+                            </div>
+
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <label for="pos-guest-input" class="text-[10px] font-bold uppercase text-slate-500 shrink-0">
+                                    Guest:
+                                </label>
+                                <input type="text" id="pos-guest-input" wire:model.live.debounce.300ms="accompanyingGuestName" placeholder="Optional name"
+                                    class="w-full min-w-0 py-1 px-2 text-xs rounded-lg bg-white border border-slate-300 text-slate-900 font-medium focus:outline-none focus:ring-1 focus:ring-amber-500">
+                            </div>
+                        </div>
+
+                        @if ($activeHeldTabId)
+                            <div
+                                class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-slate-900 flex flex-wrap items-center justify-between gap-2 animate-fade-in">
+                                <div class="flex items-center gap-2 text-xs">
+                                    <span class="text-sm">🍸</span>
+                                    <span class="font-black uppercase tracking-wide text-amber-950">Active Bar Tab</span>
+                                    @if ($tabTableIdentifier)
+                                        <span class="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-mono text-[10px] font-bold">
+                                            {{ $tabTableIdentifier }}
+                                        </span>
+                                    @endif
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" wire:click="resetWorkspaceToNewBill"
+                                        class="px-2 py-1 rounded-lg bg-white text-slate-700 hover:bg-slate-100 text-[11px] font-bold border border-slate-300 cursor-pointer">
+                                        ＋ Park &amp; New
+                                    </button>
+                                    <button type="button" wire:click="voidActiveHeldTab('Voided by cashier')"
+                                        wire:confirm="Are you sure you want to void this open tab?"
+                                        class="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer">
+                                        Void Tab
+                                    </button>
+                                </div>
+                            </div>
+                        @endif
+
+                        @if (empty($cart))
+                            <div class="py-4 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-xs text-slate-500">
+                                Tab cart is empty — add items above or click <strong>Void Tab</strong> to close it.
+                            </div>
+                        @else
+                            <!-- Scrollable Order Table -->
+                            <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                <div class="max-h-[30vh] overflow-y-auto">
                                 <table class="w-full text-left text-xs">
                                     <thead
                                         class="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-600">
                                         <tr>
-                                            <th class="py-2.5 pl-4 pr-2 w-10 text-center">#</th>
-                                            <th class="py-2.5 px-3">Item Description</th>
-                                            <th class="py-2.5 px-3 text-right">Rate & GST</th>
-                                            <th class="py-2.5 px-3 text-center w-36">Quantity</th>
-                                            <th class="py-2.5 px-3 text-right">Net Total</th>
-                                            <th class="py-2.5 pl-2 pr-4 text-center w-16">Action</th>
+                                            <th class="py-2 pl-3 pr-1.5 w-8 text-center">#</th>
+                                            <th class="py-2 px-2.5">Item</th>
+                                            <th class="py-2 px-2.5 text-right">Rate &amp; GST</th>
+                                            <th class="py-2 px-2 text-center w-32">Qty</th>
+                                            <th class="py-2 px-2.5 text-right">Total</th>
+                                            <th class="py-2 pl-1.5 pr-3 text-center w-10"></th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100 text-slate-800">
@@ -1587,87 +1431,83 @@
                                                 $ctaAddQty = (int) ($item['promo_cta_add_qty'] ?? 0);
                                             @endphp
                                             <tr class="hover:bg-slate-50/80 transition-colors">
-                                                <td class="py-3 pl-4 pr-2 text-center font-mono text-[11px] text-slate-400">
+                                                <td class="py-2 pl-3 pr-1.5 text-center font-mono text-[11px] text-slate-400">
                                                     {{ $index + 1 }}
                                                 </td>
-                                                <td class="py-3 px-3">
-                                                    <div class="font-bold text-slate-900 text-sm flex items-center gap-2 flex-wrap">
+                                                <td class="py-2 px-2.5">
+                                                    <div class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
                                                         <span>{{ $item['name'] }}</span>
                                                         @if (!empty($item['serving_name']))
                                                             <span
-                                                                class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                                                                class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
                                                                 {{ $item['serving_name'] }}
                                                             </span>
                                                         @endif
                                                         @if ($freeQty > 0 && !empty($item['promotion_badge']))
                                                             <span
-                                                                class="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                                                                class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
                                                                 🎁 {{ $item['promotion_badge'] }} •
                                                                 {{ rtrim(rtrim(number_format($freeQty, 2, '.', ''), '0'), '.') }} Free
                                                             </span>
                                                         @elseif ($ctaAddQty > 0)
                                                             <button type="button" wire:click="claimPromoFreeItem({{ $index }})"
-                                                                class="text-[10px] px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-2xs transition-colors cursor-pointer">
+                                                                class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-colors cursor-pointer">
                                                                 +{{ $ctaAddQty }} Free Offer Available
                                                             </button>
                                                         @elseif (!empty($item['promo_pending_member_label']))
                                                             <span
-                                                                class="text-[10px] px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                                                                class="text-[10px] px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
                                                                 {{ $item['promo_pending_member_label'] }}
                                                             </span>
                                                         @endif
                                                     </div>
-                                                    <div class="text-[11px] text-slate-500 font-mono mt-0.5">
-                                                        Base: ₹{{ number_format($item['unit_price_paise'] / 100, 2) }}
-                                                        @if ($lineDiscountPaise > 0)
-                                                            <span class="text-emerald-700 font-semibold ml-1.5">
-                                                                • Saved ₹{{ number_format($lineDiscountPaise / 100, 2) }}
-                                                            </span>
-                                                        @endif
-                                                    </div>
+                                                    @if ($lineDiscountPaise > 0)
+                                                        <div class="text-[10px] text-emerald-700 font-semibold font-mono">
+                                                            Saved ₹{{ number_format($lineDiscountPaise / 100, 2) }}
+                                                        </div>
+                                                    @endif
                                                 </td>
-                                                <td class="py-3 px-3 text-right font-mono text-[11px] text-slate-600">
+                                                <td class="py-2 px-2.5 text-right font-mono text-[11px] text-slate-600">
                                                     <div>₹{{ number_format($item['unit_price_paise'] / 100, 2) }}</div>
-                                                    <div class="text-[10px] text-slate-400">+{{ $item['tax_percent'] }}% GST</div>
+                                                    <div class="text-[10px] text-slate-400">+{{ $item['tax_percent'] }}%</div>
                                                 </td>
-                                                <td class="py-3 px-3 text-center">
-                                                    <!-- Keyboard Editable Quantity Input -->
-                                                    <div class="inline-flex items-center space-x-1.5">
+                                                <td class="py-2 px-2 text-center">
+                                                    <div class="inline-flex items-center space-x-1">
                                                         <button type="button" wire:click="updateQuantity({{ $index }}, -1)"
-                                                            class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center font-bold text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                                                            class="w-6 h-6 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center font-bold text-xs focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
                                                             aria-label="Decrease quantity">-</button>
 
                                                         <input type="number" min="1" step="1" value="{{ $item['quantity'] }}"
                                                             wire:change="setCartQuantity({{ $index }}, $event.target.value)"
                                                             wire:keydown.enter.prevent="$wire.setCartQuantity({{ $index }}, $event.target.value); $dispatch('focus-item-search');"
                                                             @keydown.arrow-down.prevent="
-                                                                                                const inputs = Array.from(document.querySelectorAll('.cart-qty-input'));
-                                                                                                const idx = inputs.indexOf($el);
-                                                                                                if (idx !== -1 && idx < inputs.length - 1) { inputs[idx + 1].focus(); inputs[idx + 1].select(); }
-                                                                                            " @keydown.arrow-up.prevent="
-                                                                                                const inputs = Array.from(document.querySelectorAll('.cart-qty-input'));
-                                                                                                const idx = inputs.indexOf($el);
-                                                                                                if (idx > 0) { inputs[idx - 1].focus(); inputs[idx - 1].select(); }
-                                                                                            "
-                                                            class="cart-qty-input w-12 text-center bg-slate-50 border border-slate-300 rounded-lg py-1 font-mono text-slate-900 text-xs font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                                                                const inputs = Array.from(document.querySelectorAll('.cart-qty-input'));
+                                                                const idx = inputs.indexOf($el);
+                                                                if (idx !== -1 && idx < inputs.length - 1) { inputs[idx + 1].focus(); inputs[idx + 1].select(); }
+                                                            " @keydown.arrow-up.prevent="
+                                                                const inputs = Array.from(document.querySelectorAll('.cart-qty-input'));
+                                                                const idx = inputs.indexOf($el);
+                                                                if (idx > 0) { inputs[idx - 1].focus(); inputs[idx - 1].select(); }
+                                                            "
+                                                            class="cart-qty-input w-11 text-center bg-slate-50 border border-slate-300 rounded-md py-0.5 font-mono text-slate-900 text-xs font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                                                             aria-label="Item quantity for {{ $item['name'] }}">
 
                                                         <button type="button" wire:click="updateQuantity({{ $index }}, 1)"
-                                                            class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center font-bold text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                                                            class="w-6 h-6 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center font-bold text-xs focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
                                                             aria-label="Increase quantity">+</button>
                                                     </div>
                                                 </td>
-                                                <td class="py-3 px-3 text-right font-mono font-bold text-slate-900 text-sm">
+                                                <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900 text-xs sm:text-sm">
                                                     @if ($lineDiscountPaise > 0)
-                                                        <div class="text-[11px] text-slate-400 line-through font-normal">
+                                                        <div class="text-[10px] text-slate-400 line-through font-normal">
                                                             ₹{{ number_format(($lineGrossPaise + (int) round(($lineGrossPaise * $item['tax_percent']) / 100)) / 100, 2) }}
                                                         </div>
                                                     @endif
                                                     <div>₹{{ number_format($lineNetPaise / 100, 2) }}</div>
                                                 </td>
-                                                <td class="py-3 pl-2 pr-4 text-center">
+                                                <td class="py-2 pl-1.5 pr-3 text-center">
                                                     <button type="button" wire:click="removeFromCart({{ $index }})"
-                                                        class="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors focus:outline-none cursor-pointer"
+                                                        class="p-1 rounded-md text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors focus:outline-none cursor-pointer"
                                                         title="Remove item [Del]" aria-label="Remove item">
                                                         <svg class="w-4 h-4 mx-auto" fill="none" stroke="currentColor"
                                                             viewBox="0 0 24 24">
@@ -1683,114 +1523,80 @@
                             </div>
                         </div>
 
-                        <!-- Cart Financial Totals -->
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 mb-5">
-                            <div class="flex justify-between text-xs text-slate-600">
-                                <span>Gross Subtotal</span>
-                                <span class="font-mono text-slate-900 font-semibold">₹{{ number_format($cartGross, 2) }}</span>
+                        <!-- Compact Totals Summary + 3 Payment Action Buttons (Step 3: Collect Payment) -->
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
+                                <span>Subtotal: <strong class="font-mono text-slate-900">₹{{ number_format($cartGross, 2) }}</strong></span>
+                                @if ($cartDiscount > 0)
+                                    <span class="text-emerald-700 font-semibold">Promotional Discount: <strong class="font-mono">-₹{{ number_format($cartDiscount, 2) }}</strong></span>
+                                @endif
+                                <span>GST: <strong class="font-mono text-slate-900">₹{{ number_format($cartTax, 2) }}</strong></span>
                             </div>
-                            @if ($cartDiscount > 0)
-                                <div class="flex justify-between text-xs text-emerald-700 font-semibold">
-                                    <span>Promotional Discount</span>
-                                    <span class="font-mono">-₹{{ number_format($cartDiscount, 2) }}</span>
-                                </div>
-                            @endif
-                            <div class="flex justify-between text-xs text-slate-600">
-                                <span>GST &amp; Taxes</span>
-                                <span class="font-mono text-slate-900 font-semibold">₹{{ number_format($cartTax, 2) }}</span>
-                            </div>
-                            <div class="pt-2.5 border-t border-slate-200 flex justify-between items-center">
-                                <div>
-                                    <span class="text-sm font-bold text-slate-900 block">Net Total Payable</span>
-                                    <span class="text-[10px] text-slate-500 font-mono">Inclusive of all taxes</span>
-                                </div>
-                                <span
-                                    class="text-3xl font-black font-mono text-amber-700">₹{{ number_format($cartNet, 2) }}</span>
+                            <div class="flex items-baseline gap-2">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Net Payable:</span>
+                                <span class="text-2xl font-black font-mono text-amber-700">₹{{ number_format($cartNet, 2) }}</span>
                             </div>
                         </div>
 
-                        <!-- Floor Table Service Slip Trigger -->
-                        @if ($selectedMember || $selectedRoomReservation)
-                            <div class="mb-3 p-2.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between gap-3 text-xs">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-base">🍽️</span>
-                                    <div>
-                                        <div class="font-bold text-indigo-950">Table Service Check</div>
-                                        <div class="text-[10px] text-indigo-700">Need member to verify bill or add tip at their table before payment?</div>
-                                    </div>
-                                </div>
-                                <button type="button" wire:click="printCurrentCartTableCheck"
-                                    class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0">
-                                    <span>📄 Print Table Check</span>
-                                </button>
-                            </div>
-                        @endif
-
-                        <!-- Tender Selection & Checkout Action Bar -->
                         <div>
-                            <div
-                                class="text-xs font-semibold uppercase tracking-wider text-slate-700 mb-2.5 flex items-center justify-between">
-                                <span>Select Payment Method (No Credit)</span>
-                                <span class="text-[11px] text-amber-700 font-bold">Press F8, F9, or F10</span>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2 flex items-center justify-between">
+                                <span class="flex items-center gap-1.5">
+                                    <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-black text-[10px]">3</span>
+                                    <span>Collect Payment (No Credit)</span>
+                                </span>
+                                <span class="text-[11px] text-amber-700 font-bold">F8, F9, or F10</span>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 <!-- Option 1: Prepaid Wallet [F8] -->
                                 @php
                                     $totalPaise = (int) round(($cartNet + $tipAmount) * 100);
                                     $hasSufficientPrepaid = $selectedMember && ($memberWalletBalancePaise >= $totalPaise);
                                 @endphp
                                 <button type="button" wire:click="initiateCheckout('prepaid')" wire:loading.attr="disabled" @if (!$hasSufficientPrepaid) disabled @endif
-                                    class="p-3.5 rounded-2xl border text-left flex flex-col justify-between transition-all focus:outline-none focus:ring-2 focus:ring-amber-400 {{ $hasSufficientPrepaid ? 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950 cursor-pointer active:scale-95 shadow-md shadow-amber-500/20' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60' }}">
-                                    <div>
-                                        <div class="flex items-center justify-between">
-                                            <span class="font-bold text-xs">Prepaid Wallet</span>
-                                            <kbd
-                                                class="px-1.5 py-0.5 rounded bg-amber-600/20 text-slate-950 font-bold text-[10px] border border-amber-600/30">F8</kbd>
-                                        </div>
-                                        <div class="text-[10px] mt-1 font-medium">Avail:
-                                            ₹{{ number_format($memberWalletBalancePaise / 100, 2) }}</div>
+                                    class="p-3 rounded-xl border text-left flex flex-col justify-between transition-all focus:outline-none focus:ring-2 focus:ring-amber-400 {{ $hasSufficientPrepaid ? 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-slate-950 cursor-pointer active:scale-95 shadow-sm' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60' }}">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-bold text-xs">Prepaid Wallet</span>
+                                        <kbd
+                                            class="px-1.5 py-0.2 rounded bg-amber-600/20 text-slate-950 font-bold text-[10px] border border-amber-600/30">F8</kbd>
                                     </div>
-                                    <div class="mt-2 text-[11px] font-bold font-mono">
-                                        {{ $hasSufficientPrepaid ? '✓ Pay ₹' . number_format($cartNet, 2) : 'Insufficient Funds' }}
+                                    <div class="mt-1 flex items-center justify-between text-[11px]">
+                                        <span>Avail: ₹{{ number_format($memberWalletBalancePaise / 100, 0) }}</span>
+                                        <span class="font-bold font-mono">{{ $hasSufficientPrepaid ? 'Pay ₹' . number_format($cartNet, 2) : 'Low Bal' }}</span>
                                     </div>
                                 </button>
 
                                 <!-- Option 2: Cash Payment [F9] -->
                                 <button type="button" wire:click="initiateCheckout('cash')" wire:loading.attr="disabled"
-                                    class="p-3.5 rounded-2xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 shadow-md shadow-emerald-600/20">
-                                    <div>
-                                        <div class="flex items-center justify-between">
-                                            <span class="font-bold text-xs">Cash Payment</span>
-                                            <kbd
-                                                class="px-1.5 py-0.5 rounded bg-emerald-700 text-white font-bold text-[10px] border border-emerald-500">F9</kbd>
-                                        </div>
-                                        <div class="text-[10px] text-emerald-100 mt-1">Physical Cash</div>
+                                    class="p-3 rounded-xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 shadow-sm">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-bold text-xs">Cash Payment</span>
+                                        <kbd
+                                            class="px-1.5 py-0.2 rounded bg-emerald-700 text-white font-bold text-[10px] border border-emerald-500">F9</kbd>
                                     </div>
-                                    <div class="mt-2 text-[11px] font-bold font-mono text-white">
-                                        Pay ₹{{ number_format($cartNet, 2) }}
+                                    <div class="mt-1 flex items-center justify-between text-[11px]">
+                                        <span class="text-emerald-100">Till Drawer</span>
+                                        <span class="font-bold font-mono">Pay ₹{{ number_format($cartNet, 2) }}</span>
                                     </div>
                                 </button>
 
                                 <!-- Option 3: UPI / Digital [F10] -->
                                 <button type="button" wire:click="initiateCheckout('digital')" wire:loading.attr="disabled"
-                                    class="p-3.5 rounded-2xl border border-blue-600 bg-blue-600 hover:bg-blue-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-blue-400 shadow-md shadow-blue-600/20">
-                                    <div>
-                                        <div class="flex items-center justify-between">
-                                            <span class="font-bold text-xs">UPI / Digital</span>
-                                            <kbd
-                                                class="px-1.5 py-0.5 rounded bg-blue-700 text-white font-bold text-[10px] border border-blue-500">F10</kbd>
-                                        </div>
-                                        <div class="text-[10px] text-blue-100 mt-1">Gateway Clearing</div>
+                                    class="p-3 rounded-xl border border-blue-600 bg-blue-600 hover:bg-blue-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-blue-400 shadow-sm">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-bold text-xs">UPI / Digital</span>
+                                        <kbd
+                                            class="px-1.5 py-0.2 rounded bg-blue-700 text-white font-bold text-[10px] border border-blue-500">F10</kbd>
                                     </div>
-                                    <div class="mt-2 text-[11px] font-bold font-mono text-white">
-                                        Pay ₹{{ number_format($cartNet, 2) }}
+                                    <div class="mt-1 flex items-center justify-between text-[11px]">
+                                        <span class="text-blue-100">QR / Card</span>
+                                        <span class="font-bold font-mono">Pay ₹{{ number_format($cartNet, 2) }}</span>
                                     </div>
                                 </button>
                             </div>
                         </div>
-                    @endif
-                </div>
+                        @endif
+                    </div>
+                @endif
             </div>
         </div>
 
@@ -3165,48 +2971,98 @@
     @endif
 
     <!-- ========================================== -->
-    <!-- DOCKED CONTEXTUAL BOTTOM STATUS BAR -->
+    <!-- MODAL 7: On-Demand Prepaid Wallet Recharge -->
+    <!-- ========================================== -->
+    @if ($showRechargeModal && $activeShift && $selectedMember)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fade-in"
+            role="dialog" aria-modal="true" aria-labelledby="wallet-recharge-dialog-title"
+            @click.self="$wire.closeRechargeModal()"
+            @keydown.escape.window="$wire.closeRechargeModal()">
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full shadow-2xl relative text-slate-900 space-y-4">
+                <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+                    <div>
+                        <span class="text-[11px] uppercase font-bold tracking-wider text-emerald-700">Prepaid Account Top-Up</span>
+                        <h3 id="wallet-recharge-dialog-title" class="text-lg font-bold text-slate-900 mt-0.5">
+                            {{ $selectedMember->person->first_name }} {{ $selectedMember->person->last_name }}
+                        </h3>
+                        <p class="text-[11px] text-slate-500 font-mono">
+                            {{ $selectedMember->membership_number }} &bull; Current Balance: <strong class="text-amber-800">₹{{ number_format($memberWalletBalancePaise / 100, 2) }}</strong>
+                        </p>
+                    </div>
+                    <button wire:click="closeRechargeModal" type="button"
+                        class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 py-1 focus:outline-none cursor-pointer"
+                        aria-label="Close dialog">×</button>
+                </div>
+
+                <!-- Quick amount buttons -->
+                <div class="grid grid-cols-4 gap-2">
+                    <button type="button" wire:click="$set('rechargeAmount', 500)"
+                        class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 500 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹500</button>
+                    <button type="button" wire:click="$set('rechargeAmount', 1000)"
+                        class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 1000 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹1,000</button>
+                    <button type="button" wire:click="$set('rechargeAmount', 2000)"
+                        class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 2000 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹2,000</button>
+                    <button type="button" wire:click="$set('rechargeAmount', 5000)"
+                        class="py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer {{ $rechargeAmount == 5000 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">₹5,000</button>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label for="modal-recharge-amount" class="block text-xs font-semibold text-slate-700 mb-1">Recharge Amount (₹)</label>
+                        <input type="number" id="modal-recharge-amount" step="50" wire:model="rechargeAmount" autofocus
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-slate-900 font-mono font-bold focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <label
+                            class="flex items-center space-x-2 p-2.5 rounded-xl border {{ $rechargeTender === 'cash' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-600' }} cursor-pointer">
+                            <input type="radio" value="cash" wire:model.live="rechargeTender" class="text-amber-500">
+                            <span class="text-xs font-semibold">Cash Payment</span>
+                        </label>
+                        <label
+                            class="flex items-center space-x-2 p-2.5 rounded-xl border {{ $rechargeTender === 'digital' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-600' }} cursor-pointer">
+                            <input type="radio" value="digital" wire:model.live="rechargeTender" class="text-amber-500">
+                            <span class="text-xs font-semibold">UPI / Card</span>
+                        </label>
+                    </div>
+
+                    @if ($rechargeTender === 'digital')
+                        <div>
+                            <input type="text" wire:model="rechargeRef" placeholder="UPI Reference / UTR Number..."
+                                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 font-mono focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
+                    @endif
+
+                    <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" wire:click="closeRechargeModal"
+                            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">
+                            Cancel [Esc]
+                        </button>
+                        <button wire:click="rechargeWallet" wire:loading.attr="disabled" wire:target="rechargeWallet" type="button"
+                            class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-sm shadow-md shadow-emerald-500/20 active:scale-98 transition-all flex items-center justify-center space-x-2 cursor-pointer">
+                            <span>Confirm Recharge &amp; Issue Receipt</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- ========================================== -->
+    <!-- DOCKED CONTEXTUAL BOTTOM SHORTCUT BAR -->
     <!-- ========================================== -->
     <footer
-        class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-lg px-4 sm:px-6 lg:px-8 py-2 print:hidden no-print">
-        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 text-xs font-mono">
-            <!-- Left Side: Terminal & Shift Status -->
+        class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-lg px-4 sm:px-6 lg:px-8 py-1.5 print:hidden no-print">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <!-- Left Side: Compact Terminal Status & Branding -->
             <div class="flex items-center gap-2 text-slate-700">
                 @if ($activeShift)
-                    <span
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>ONLINE</span>
+                    <span class="font-sans text-[11px] text-slate-500">
+                        <strong class="text-slate-700">{{ $activeShift->counter->name }}</strong>
+                        <span class="mx-1 text-slate-300">•</span>
+                        <span class="font-mono">{{ $activeShift->shift_number }}</span>
                     </span>
-                    <span class="font-sans text-xs hidden sm:inline-flex items-center gap-1.5 text-slate-600">
-                        <strong class="text-slate-800">{{ $activeShift->counter->name }}</strong>
-                        <span class="text-slate-300">•</span>
-                        <span class="font-mono text-[11px] text-slate-500">{{ $activeShift->shift_number }}</span>
-                    </span>
-                    <span class="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-500 font-sans">
-                        <span class="text-slate-300">•</span>
-                        <span>Expected Cash:</span>
-                        <strong
-                            class="font-mono text-slate-800 font-bold">₹{{ number_format($activeShift->calculateExpectedCashPaise() / 100, 2) }}</strong>
-                    </span>
-                    @if ($this->canRecordPettyCash())
-                        <button type="button" wire:click="openPettyCashModal"
-                            class="ml-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-sans font-semibold transition-colors cursor-pointer"
-                            title="Record petty-cash expense paid from active shift till">
-                            <span>💸 Petty Cash</span>
-                        </button>
-                    @endif
-                    <button type="button" wire:click="openShiftSummaryModal"
-                        class="ml-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-sans font-semibold transition-colors cursor-pointer"
-                        title="View Shift Activity & Summary">
-                        <span>📊 Shift Summary</span>
-                    </button>
-                    <button type="button" @click="showCloseShiftModal = true"
-                        class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-300 hover:border-rose-300 text-[11px] font-sans font-semibold transition-colors cursor-pointer"
-                        title="Reconcile and close counter shift">
-                        <span>Close Shift</span>
-                    </button>
-                    <span class="hidden 2xl:inline-flex items-center gap-1 text-[11px] text-slate-400 font-sans border-l border-slate-200 pl-2">
+                    <span class="inline-flex items-center gap-1 text-[11px] text-slate-400 font-sans border-l border-slate-200 pl-2">
                         <span>Powered by</span>
                         <a href="https://www.skysysonline.com/" target="_blank" rel="noopener noreferrer" class="font-bold text-amber-600 hover:text-amber-700 hover:underline transition-colors">Skysys</a>
                     </span>
@@ -3261,6 +3117,15 @@
                         <kbd class="px-1.5 py-0.2 rounded bg-white text-slate-900 border border-slate-300 shadow-2xs">Enter
                             / Esc</kbd>
                         <span>Next Customer</span>
+                    </button>
+
+                @elseif ($showRechargeModal)
+                    <!-- Context: Wallet Recharge Modal -->
+                    <span class="text-[11px] text-emerald-800 font-sans font-semibold mr-1 hidden sm:inline">Top-Up:</span>
+                    <button type="button" wire:click="closeRechargeModal"
+                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs cursor-pointer">
+                        <kbd class="px-1.5 py-0.2 rounded bg-white text-slate-700 border border-slate-300 shadow-2xs">Esc</kbd>
+                        <span>Cancel</span>
                     </button>
 
                 @elseif ($showPaymentConfirmModal)

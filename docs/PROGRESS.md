@@ -3413,3 +3413,38 @@ For environments where full browser automation is unavailable, operators should 
   - `php -l app/Providers/Filament/AdminPanelProvider.php`: No syntax errors.
   - `npm run build` (Vite 8.3.4): built cleanly in 822ms.
   - `php artisan test tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/AdminPanelTest.php`: **12 passed, 151 assertions, 0 failures**.
+
+
+### 2026-12-19: Compact & Ergonomic Counter POS Redesign
+
+- **Objective:** Make Counter POS (`/pos`) fit cleanly within a single laptop viewport with clearer visual hierarchy (`1. Member/Room Guest -> 2. Items -> 3. Collect Payment`) and predictable grouping of Shift, Running Tabs, Top-Up, and Bill controls.
+- **Implementation:**
+  - Updated [`CounterPos.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Livewire/CounterPos.php) with on-demand `$showRechargeModal` (`canRechargeWallet()`, `openRechargeModal()`, `closeRechargeModal()`, auto-reset in `resetMember()` & `rechargeWallet()`) and `$quickPickTariffs` (up to 8 quick-tap non-lodging tariffs in `render()`).
+  - Refactored [`counter-pos.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/livewire/counter-pos.blade.php):
+    - Unified top **Shift & Running Tabs Command Bar** (`ONLINE`, Counter `#`, Shift `#`, live `Expected Cash`, `role="toolbar"` with **💸 Petty Cash**, **📊 Shift Summary**, and **Close Shift**, plus Running Bar Tabs & **Hold Tab [F6]**).
+    - Removed the duplicate `Outstanding Walk-Out Dues` alert banner.
+    - Compact 4/8 split grid (`gap-3.5`): moved Wallet Recharge to the on-demand **⚡ Top Up Wallet** modal (`MODAL 7`), collapsed Dependents into a native `<details>` disclosure, hid Demo member badges in `production`, placed Guest Registration (`$isGuestSale`) in the left column, added 1-tap **Quick:** item chips under Item Search (`F3`), put `Bearer / Table / Guest` onto one tight row, moved **📄 Table Check** & **🚶 Walk-Out Dues** into the Order Header bar, made the cart scrollable (`max-h-[36vh]`) with a compact totals strip and 3 side-by-side tender buttons (`Prepaid Wallet [F8]`, `Cash Payment [F9]`, `UPI / Digital [F10]`), and trimmed the bottom footer shortcut bar.
+  - Added `test_on_demand_wallet_recharge_modal_and_compact_toolbar_work_seamlessly` in [`CounterPosTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/CounterPosTest.php) and updated [`PrintFunctionalityTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/PrintFunctionalityTest.php).
+- **Verification:**
+  - `php -l app/Livewire/CounterPos.php`: No syntax errors.
+  - `npm run build` (Vite 8.3.4): built cleanly in 401ms; `php artisan view:clear` succeeded.
+  - `php artisan test tests/Feature/CounterPosTest.php tests/Feature/CounterPosHeldTabsTest.php tests/Feature/CounterPosKeyboardTest.php tests/Feature/CounterPosRoomGuestSaleTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/PrintFunctionalityTest.php`: **80 passed, 697 assertions, 0 failures**.
+
+### 2026-12-19: Slim Conditional Running Tabs Sidebar & Configurable Quick-Pick Items
+
+- **Objective:** Move **Running Tabs** into a narrow stacked left sidebar that stays hidden until at least one tab exists (`4 / 8` when empty, switching to `2 / 3 / 7` once tabs are open), shrink the top command bar to a single slim Shift Status row, and make the **Quick:** item-add buttons below POS Item Search configurable in Admin System Settings (hidden by default).
+- **Implementation:**
+  - Updated [`SystemSettingsPage.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Pages/SystemSettingsPage.php) and [`system-settings.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/pages/system-settings.blade.php) (Billing & Cashier Policies tab) to add `posShowQuickItems` (`pos_show_quick_items`, default `false`) — **"Show 'Quick' Item Buttons Below POS Item Search"**, persisted cleanly via `saveSettings()` and reset in `resetToDefaults()`.
+  - Updated [`CounterPos.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Livewire/CounterPos.php) `render()` to read `SystemSetting::getBool('pos_show_quick_items', false)` (`showQuickPickItems`), compute `$totalHeldTabsCount` (open held tabs on the active shift), and only slice `$quickPickTariffs` when enabled.
+  - Refactored [`counter-pos.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/livewire/counter-pos.blade.php):
+    - Widened workspace container to `max-w-[1520px]` and simplified the top bar to 1 slim Shift Status & Actions row (`ONLINE`, counter, shift `#`, live `Expected Cash`, **💸 Petty Cash**, **📊 Shift Summary**, **Close Shift**).
+    - Converted the workspace grid (`lg:col-span-12`) to a clean **progressive vertical billing flow** alongside the conditional **slim Running Tabs rail**:
+      - **When `$totalHeldTabsCount === 0`**: Running Tabs sidebar is **hidden** and the main billing workspace spans `lg:col-span-12` (`lg:col-span-10` beside the `lg:col-span-2` Running Tabs rail once `$totalHeldTabsCount > 0`).
+      - **Row 1 (`1. Member / Room Guest [F2]`)**: Positioned directly above Item Search with zero `"No Member Selected"` placeholder box. Once a member or room guest is selected, switches into a `lg:col-span-5` + `lg:col-span-7` side-by-side band displaying the compact Member/Wallet card (`⚡ Top Up Wallet`, collapsible Dependents) or Checked-In Room Guest card right beside search; customer dropdown sits at `z-50` over Item Search.
+      - **Row 2 (`2. Add Items [F3]`)**: Full-width search bar directly underneath Row 1, with the `Quick:` strip gated behind `@if ($showQuickPickItems && $quickPickTariffs->isNotEmpty())` (hidden by default).
+      - **Row 3 (`Guest Pass Registration`, `Current Order`, and `3. Collect Payment`)**: Hidden until `!empty($cart) || $activeHeldTabId`. Renders `🍸 Hold Tab [F6]` in the Order Header toolbar, `Bearer / Table / Guest` strip, `max-h-[30vh]` scrollable cart table, totals strip, and `F8 / F9 / F10` tender buttons across full workspace width.
+  - Added `test_pos_show_quick_items_defaults_to_false_and_can_be_toggled` in [`SystemSettingsTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/SystemSettingsTest.php) and `test_three_column_running_tabs_rail_and_configurable_quick_items_visibility` in [`CounterPosTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/CounterPosTest.php).
+- **Verification:**
+  - `php -l` passed on `SystemSettingsPage.php`, `CounterPos.php`, `SystemSettingsTest.php`, and `CounterPosTest.php`.
+  - `php artisan view:clear` and `npm run build` (Vite 8.3.4, built in 796ms) succeeded.
+  - `php artisan test tests/Feature/SystemSettingsTest.php tests/Feature/CounterPosTest.php tests/Feature/CounterPosHeldTabsTest.php tests/Feature/CounterPosKeyboardTest.php tests/Feature/CounterPosRoomGuestSaleTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/PrintFunctionalityTest.php`: **97 passed, 819 assertions, 0 failures**.

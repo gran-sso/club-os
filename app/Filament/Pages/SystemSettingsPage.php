@@ -47,6 +47,7 @@ class SystemSettingsPage extends Page
     public float $lostCardFee = 150.00;
     public bool $allowSplitTender = true;
     public bool $allowZeroStockSales = false;
+    public bool $posShowQuickItems = false;
     public string|int $posMaxHeldTabs = 50;
 
     // Tab 3: Front Desk & Facilities
@@ -123,6 +124,7 @@ class SystemSettingsPage extends Page
         $this->lostCardFee = (float) SystemSetting::get('lost_card_fee', 150.00);
         $this->allowSplitTender = SystemSetting::getBool('allow_split_tender', true);
         $this->allowZeroStockSales = SystemSetting::getBool('allow_zero_stock_sales', false);
+        $this->posShowQuickItems = SystemSetting::getBool('pos_show_quick_items', false);
         $this->posMaxHeldTabs = (int) SystemSetting::get('pos_max_held_tabs', config('club.pos.max_held_tabs', 50));
 
         // Tab 3
@@ -231,6 +233,7 @@ class SystemSettingsPage extends Page
         SystemSetting::set('lost_card_fee', $this->lostCardFee, 'billing');
         SystemSetting::set('allow_split_tender', $this->allowSplitTender ? '1' : '0', 'billing');
         SystemSetting::set('allow_zero_stock_sales', $this->allowZeroStockSales ? '1' : '0', 'billing');
+        SystemSetting::set('pos_show_quick_items', $this->posShowQuickItems ? '1' : '0', 'billing');
         SystemSetting::set('pos_max_held_tabs', (int) $this->posMaxHeldTabs, 'billing');
 
         // Save Tab 3
@@ -344,6 +347,7 @@ class SystemSettingsPage extends Page
         $this->lostCardFee = 150.00;
         $this->allowSplitTender = true;
         $this->allowZeroStockSales = false;
+        $this->posShowQuickItems = false;
         $this->posMaxHeldTabs = (int) config('club.pos.max_held_tabs', 50);
 
         $this->checkInTime = '14:00';

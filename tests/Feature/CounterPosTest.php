@@ -204,4 +204,78 @@ class CounterPosTest extends TestCase
             ->assertSet('activeShift', null)
             ->assertDispatched('shift-closed');
     }
+
+    public function test_on_demand_wallet_recharge_modal_and_compact_toolbar_work_seamlessly(): void
+    {
+        Livewire::actingAs($this->cashier)
+            ->test(CounterPos::class)
+            ->set('selectedCounterId', $this->counter->id)
+            ->set('openingFloat', 2000.00)
+            ->call('openShift')
+            ->set('searchQuery', 'MC-001')
+            ->call('searchMember')
+            ->assertSeeHtml('Top Up Wallet')
+            ->assertSet('showRechargeModal', false)
+            ->call('openRechargeModal')
+            ->assertSet('showRechargeModal', true)
+            ->set('rechargeAmount', 500.00)
+            ->set('rechargeTender', 'cash')
+            ->call('rechargeWallet')
+            ->assertSet('showRechargeModal', false)
+            ->assertSet('showReceiptModal', true)
+            ->assertSet('errorMessage', null);
+    }
+
+    public function test_three_column_running_tabs_rail_and_configurable_quick_items_visibility(): void
+    {
+        // Seeded active non-accommodation tariff exists (e.g. $this->tariff = GUEST-BAR-ENTRY)
+        $this->assertNotEquals('accommodation', $this->tariff->department_code);
+
+        // 1. Idle state (0 tabs, empty cart): Running Tabs sidebar hidden, Current Order hidden, Quick strip hidden
+        $component = Livewire::actingAs($this->cashier)
+            ->test(CounterPos::class)
+            ->set('selectedCounterId', $this->counter->id)
+            ->set('openingFloat', 2000.00)
+            ->call('openShift')
+            ->assertDontSeeHtml('aria-label="Running Bar Tabs"')
+            ->assertDontSeeHtml('<span>Current Order</span>')
+            ->assertDontSeeHtml('No Member Selected')
+            ->assertSeeHtml('lg:col-span-12 space-y-3')
+            ->assertDontSeeHtml('Quick:</span>');
+
+        // 2. Selecting member reveals side-by-side Member Details card next to Member search; Current Order still hidden
+        $component
+            ->set('searchQuery', 'MC-001')
+            ->call('searchMember')
+            ->assertSeeHtml('lg:col-span-5')
+            ->assertSeeHtml('lg:col-span-7')
+            ->assertSeeHtml('Top Up Wallet')
+            ->assertDontSeeHtml('<span>Current Order</span>');
+
+        // 3. Adding an item reveals Current Order & Checkout controls
+        $component
+            ->call('addToCart', $this->tariff->id)
+            ->assertSeeHtml('<span>Current Order</span>')
+            ->assertSeeHtml('Hold Tab')
+            ->assertSeeHtml('Collect Payment');
+
+        // 4. Holding a tab reveals narrow 2-column Running Tabs sidebar (2/10 split) and clears/hides empty Current Order
+        $component
+            ->call('openHoldTabModal')
+            ->set('tabTableIdentifier', 'T-5')
+            ->call('holdCurrentCart')
+            ->assertSet('errorMessage', null)
+            ->assertSeeHtml('aria-label="Running Bar Tabs"')
+            ->assertSeeHtml('lg:col-span-2 space-y-2.5')
+            ->assertSeeHtml('lg:col-span-10 space-y-3')
+            ->assertDontSeeHtml('<span>Current Order</span>');
+
+        // 5. When Admin enables Quick Items in System Settings, the strip renders on POS
+        \App\Domain\Shared\Models\SystemSetting::set('pos_show_quick_items', '1', 'billing');
+
+        Livewire::actingAs($this->cashier)
+            ->test(CounterPos::class)
+            ->assertSeeHtml('Quick:</span>')
+            ->assertSee($this->tariff->name);
+    }
 }
