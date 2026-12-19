@@ -3448,3 +3448,17 @@ For environments where full browser automation is unavailable, operators should 
   - `php -l` passed on `SystemSettingsPage.php`, `CounterPos.php`, `SystemSettingsTest.php`, and `CounterPosTest.php`.
   - `php artisan view:clear` and `npm run build` (Vite 8.3.4, built in 796ms) succeeded.
   - `php artisan test tests/Feature/SystemSettingsTest.php tests/Feature/CounterPosTest.php tests/Feature/CounterPosHeldTabsTest.php tests/Feature/CounterPosKeyboardTest.php tests/Feature/CounterPosRoomGuestSaleTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/PrintFunctionalityTest.php`: **97 passed, 819 assertions, 0 failures**.
+
+### 2026-12-19: Move Shift Bar to Bottom Status Dock & Remove Demo Badges
+
+- **Objective:** Reclaim top vertical screen space on Counter POS by consolidating the Shift Status & Actions strip into the docked bottom status bar, and remove the dev-only `Demo:` member shortcut pills under Customer Search.
+- **Implementation:**
+  - Updated [`counter-pos.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/livewire/counter-pos.blade.php):
+    - Removed the top Shift Status & Action bar above the main workspace grid.
+    - Moved **`ONLINE`**, counter name, shift number, live **`Expected Cash`**, **`Powered by Skysys`**, and the `role="toolbar"` shift controls (**💸 Petty Cash**, **📊 Shift Summary**, **Close Shift**) into the docked bottom status `<footer>` (`max-w-[1520px]`), retaining contextual keyboard hints when modals or search dropdowns are active.
+    - Removed the `Demo: Venu (MC-001) / Priya (MC-002) / Rajesh (MC-003)` badges beneath `#customer-search-input` and ensured clean container closing so `lg:col-span-5` (Member Search), `lg:col-span-7` (Selected Member/Guest Card), and `#item-search-input` stay properly separated.
+  - Updated [`CounterPosTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/CounterPosTest.php) to assert `Venu (MC-001)` is absent, `role="toolbar" aria-label="Counter shift actions"` is rendered cleanly, and XPath DOM sibling separation holds for `lg:col-span-5`, `lg:col-span-7`, and `#item-search-input`.
+- **Verification:**
+  - `php -l tests/Feature/CounterPosTest.php`: No syntax errors.
+  - `php artisan view:clear` and `npm run build` (Vite 8.3.4, built in 559ms) succeeded.
+  - `php artisan test tests/Feature/SystemSettingsTest.php tests/Feature/CounterPosTest.php tests/Feature/CounterPosHeldTabsTest.php tests/Feature/CounterPosKeyboardTest.php tests/Feature/CounterPosRoomGuestSaleTest.php tests/Feature/CounterPettyCashExpenseTest.php tests/Feature/ShiftTransactionDetailsTest.php tests/Feature/RoleAndFormAccessControlTest.php tests/Feature/WaiterAttributionAndUnsettledBillsTest.php tests/Feature/BarPromotionAndBulkPurchaseTest.php tests/Feature/PoweredBySkysysFooterTest.php tests/Feature/PrintFunctionalityTest.php`: **97 passed, 823 assertions, 0 failures**.

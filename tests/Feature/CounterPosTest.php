@@ -240,6 +240,8 @@ class CounterPosTest extends TestCase
             ->assertDontSeeHtml('aria-label="Running Bar Tabs"')
             ->assertDontSeeHtml('<span>Current Order</span>')
             ->assertDontSeeHtml('No Member Selected')
+            ->assertDontSeeHtml('Venu (MC-001)')
+            ->assertSeeHtml('role="toolbar" aria-label="Counter shift actions"')
             ->assertSeeHtml('lg:col-span-12 space-y-3')
             ->assertDontSeeHtml('Quick:</span>');
 
@@ -251,6 +253,22 @@ class CounterPosTest extends TestCase
             ->assertSeeHtml('lg:col-span-7')
             ->assertSeeHtml('Top Up Wallet')
             ->assertDontSeeHtml('<span>Current Order</span>');
+
+        // Ensure Member Search (lg:col-span-5), Member Card (lg:col-span-7), and Add Items (#item-search-input) are properly closed siblings
+        $renderedHtml = $component->html();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML($renderedHtml);
+        $xpath = new \DOMXPath($dom);
+        $this->assertSame(
+            0,
+            $xpath->query('//div[contains(@class, "lg:col-span-5")]//div[contains(@class, "lg:col-span-7")]')->length,
+            'Member details card must sit beside the search card, not nested inside it.'
+        );
+        $this->assertSame(
+            0,
+            $xpath->query('//div[contains(@class, "lg:col-span-5") or contains(@class, "lg:col-span-7")]//*[@id="item-search-input"]')->length,
+            'Item search must sit cleanly below the Member row, not inside it.'
+        );
 
         // 3. Adding an item reveals Current Order & Checkout controls
         $component

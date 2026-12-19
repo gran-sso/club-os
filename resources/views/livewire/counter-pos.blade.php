@@ -698,48 +698,6 @@
             </div>
         </div>
     @else
-        <!-- ========================================== -->
-        <!-- SLIM SHIFT STATUS & ACTION COMMAND BAR     -->
-        <!-- ========================================== -->
-        <div
-            class="bg-white border border-slate-200/90 rounded-2xl px-3.5 py-2 shadow-2xs {{ $showReceiptModal ? 'print:hidden' : '' }}">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <span
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>ONLINE</span>
-                    </span>
-                    <span class="font-bold text-slate-900">{{ $activeShift->counter->name }}</span>
-                    <span class="font-mono text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">{{ $activeShift->shift_number }}</span>
-                    <span class="inline-flex items-center gap-1 text-xs bg-amber-50/70 text-amber-950 border border-amber-200/80 px-2.5 py-0.5 rounded-lg">
-                        <span class="text-slate-600 font-medium">Expected Cash:</span>
-                        <strong class="font-mono font-extrabold text-amber-900">₹{{ number_format($activeShift->calculateExpectedCashPaise() / 100, 2) }}</strong>
-                    </span>
-                </div>
-
-                <div role="toolbar" aria-label="Counter shift actions" class="flex flex-wrap items-center gap-1.5">
-                    @if ($this->canRecordPettyCash())
-                        <button type="button" wire:click="openPettyCashModal"
-                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
-                            title="Record petty-cash expense paid from active shift till">
-                            <span>💸 Petty Cash</span>
-                        </button>
-                    @endif
-                    <button type="button" wire:click="openShiftSummaryModal"
-                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-colors cursor-pointer"
-                        title="View Shift Activity & Summary">
-                        <span>📊 Shift Summary</span>
-                    </button>
-                    <button type="button" @click="showCloseShiftModal = true"
-                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-300 hover:border-rose-300 text-xs font-bold transition-colors cursor-pointer"
-                        title="Reconcile and close counter shift">
-                        <span>Close Shift</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-
         <!-- Outstanding Unsettled Walk-Out Dues Warning Alert Banner -->
         @if ($hasOutstandingUnsettledBills)
             <div class="p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-500 text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md animate-fade-in">
@@ -973,22 +931,6 @@
                             </div>
                         @endif
                     </div>
-
-                    @if (!app()->environment('production'))
-                        <!-- Quick Member Shortcut Badges (Development / Staging Only) -->
-                        <div class="mt-2 flex items-center gap-1.5 flex-wrap">
-                            <span class="text-[10px] text-slate-400 font-semibold uppercase">Demo:</span>
-                            <button wire:click="$set('searchQuery', 'CARD-VENU-001'); searchMember" type="button"
-                                class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Venu
-                                (MC-001)</button>
-                            <button wire:click="$set('searchQuery', 'CARD-PRIYA-002'); searchMember" type="button"
-                                class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Priya
-                                (MC-002)</button>
-                            <button wire:click="$set('searchQuery', 'CARD-RAJESH-003'); searchMember" type="button"
-                                class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-700 border border-slate-200 font-mono transition-colors cursor-pointer">Rajesh
-                                (MC-003)</button>
-                        </div>
-                    @endif
                 </div>
 
                 <!-- Side-by-Side Active Customer Details Card (Only visible once a Member or Room Guest is selected) -->
@@ -3052,17 +2994,23 @@
     <!-- DOCKED CONTEXTUAL BOTTOM SHORTCUT BAR -->
     <!-- ========================================== -->
     <footer
-        class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-lg px-4 sm:px-6 lg:px-8 py-1.5 print:hidden no-print">
-        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <!-- Left Side: Compact Terminal Status & Branding -->
-            <div class="flex items-center gap-2 text-slate-700">
+        class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-lg px-3 sm:px-5 lg:px-6 py-1.5 print:hidden no-print">
+        <div class="max-w-[1520px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <!-- Left Side: Shift Status Telemetry & Branding -->
+            <div class="flex flex-wrap items-center gap-2 text-slate-700">
                 @if ($activeShift)
-                    <span class="font-sans text-[11px] text-slate-500">
-                        <strong class="text-slate-700">{{ $activeShift->counter->name }}</strong>
-                        <span class="mx-1 text-slate-300">•</span>
-                        <span class="font-mono">{{ $activeShift->shift_number }}</span>
+                    <span
+                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>ONLINE</span>
                     </span>
-                    <span class="inline-flex items-center gap-1 text-[11px] text-slate-400 font-sans border-l border-slate-200 pl-2">
+                    <span class="font-bold text-slate-900">{{ $activeShift->counter->name }}</span>
+                    <span class="font-mono text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">{{ $activeShift->shift_number }}</span>
+                    <span class="inline-flex items-center gap-1 text-xs bg-amber-50/70 text-amber-950 border border-amber-200/80 px-2.5 py-0.5 rounded-lg">
+                        <span class="text-slate-600 font-medium">Expected Cash:</span>
+                        <strong class="font-mono font-extrabold text-amber-900">₹{{ number_format($activeShift->calculateExpectedCashPaise() / 100, 2) }}</strong>
+                    </span>
+                    <span class="hidden xl:inline-flex items-center gap-1 text-[11px] text-slate-400 border-l border-slate-200 pl-2">
                         <span>Powered by</span>
                         <a href="https://www.skysysonline.com/" target="_blank" rel="noopener noreferrer" class="font-bold text-amber-600 hover:text-amber-700 hover:underline transition-colors">Skysys</a>
                     </span>
@@ -3269,83 +3217,26 @@
                     </button>
 
                 @else
-                    <!-- Context: Standard Ready Counter Billing State -->
-                    <button type="button" @click="$refs.customerSearchInput?.focus()"
-                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-700 hover:text-slate-900 border border-slate-200 transition-colors cursor-pointer"
-                        title="Find Member (F2)">
-                        <kbd
-                            class="px-1.5 py-0.2 rounded bg-white text-amber-700 font-bold text-[10px] border border-slate-300 shadow-2xs">F2</kbd>
-                        <span>Customer</span>
-                    </button>
-
-                    <button type="button" @click="$refs.itemSearchInput?.focus()"
-                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-700 hover:text-slate-900 border border-slate-200 transition-colors cursor-pointer"
-                        title="Search / Scan Item (F3)">
-                        <kbd
-                            class="px-1.5 py-0.2 rounded bg-white text-amber-700 font-bold text-[10px] border border-slate-300 shadow-2xs">F3</kbd>
-                        <span>Item Search</span>
-                    </button>
-
-                    @if (!empty($cart))
-                        <button type="button"
-                            @click="const el = document.querySelector('.cart-qty-input'); el?.focus(); el?.select();"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
-                            title="Focus Cart Quantity (F4)">
-                            <kbd
-                                class="px-1.5 py-0.2 rounded bg-white text-slate-700 font-bold text-[10px] border border-slate-300 shadow-2xs">F4</kbd>
-                            <span>Qty</span>
-                        </button>
-
-                        @if ($selectedMember || $selectedRoomReservation)
-                            <button type="button" wire:click="printCurrentCartTableCheck"
-                                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold transition-colors cursor-pointer"
-                                title="Print Table Check for Bearer">
-                                <span>📄 Check</span>
-                            </button>
-                            <button type="button" wire:click="openHoldTabModal"
-                                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold transition-colors cursor-pointer"
-                                title="Hold Tab (F6)">
-                                <kbd
-                                    class="px-1.5 py-0.2 rounded bg-white text-amber-800 font-bold text-[10px] border border-amber-300 shadow-2xs">F6</kbd>
-                                <span>Hold Tab</span>
+                    <!-- Context: Active Shift Actions Toolbar -->
+                    <div role="toolbar" aria-label="Counter shift actions" class="flex flex-wrap items-center gap-1.5">
+                        @if ($this->canRecordPettyCash())
+                            <button type="button" wire:click="openPettyCashModal"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                                title="Record petty-cash expense paid from active shift till">
+                                <span>💸 Petty Cash</span>
                             </button>
                         @endif
-
-                        <button type="button" wire:click="initiateCheckout('prepaid')"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold transition-colors cursor-pointer"
-                            title="Prepaid Checkout (F8)">
-                            <kbd
-                                class="px-1.5 py-0.2 rounded bg-white text-amber-800 font-bold text-[10px] border border-amber-300 shadow-2xs">F8</kbd>
-                            <span>Prepaid</span>
+                        <button type="button" wire:click="openShiftSummaryModal"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-colors cursor-pointer"
+                            title="View Shift Activity & Summary">
+                            <span>📊 Shift Summary</span>
                         </button>
-
-                        <button type="button" wire:click="initiateCheckout('cash')"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold transition-colors cursor-pointer"
-                            title="Cash Checkout (F9)">
-                            <kbd
-                                class="px-1.5 py-0.2 rounded bg-white text-emerald-800 font-bold text-[10px] border border-emerald-300 shadow-2xs">F9</kbd>
-                            <span>Cash</span>
+                        <button type="button" @click="showCloseShiftModal = true"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-300 hover:border-rose-300 text-xs font-bold transition-colors cursor-pointer"
+                            title="Reconcile and close counter shift">
+                            <span>Close Shift</span>
                         </button>
-
-                        <button type="button" wire:click="initiateCheckout('digital')"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 font-bold transition-colors cursor-pointer"
-                            title="Digital Checkout (F10)">
-                            <kbd
-                                class="px-1.5 py-0.2 rounded bg-white text-blue-800 font-bold text-[10px] border border-blue-300 shadow-2xs">F10</kbd>
-                            <span>Digital</span>
-                        </button>
-
-                        <button type="button" wire:click="clearCart"
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors cursor-pointer"
-                            title="Clear Bill">
-                            <kbd
-                                class="px-1.5 py-0.2 rounded bg-white text-rose-700 font-bold text-[10px] border border-rose-200 shadow-2xs">Esc</kbd>
-                            <span>Clear</span>
-                        </button>
-                    @else
-                        <span class="text-slate-400 text-[11px] font-sans hidden md:inline ml-1">Scan barcode or press F3 to add
-                            items</span>
-                    @endif
+                    </div>
                 @endif
             </div>
         </div>
