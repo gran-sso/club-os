@@ -167,7 +167,7 @@ class ListMembers extends ListRecords
     {
         return [
             Action::make('bulkImport')
-                ->label('Import Members (CSV)')
+                ->label('Import Members (Excel / CSV)')
                 ->icon(Heroicon::OutlinedArrowUpTray)
                 ->color('info')
                 ->visible(fn (): bool => (bool) auth()->user()?->hasClubPermission('members.manage'))

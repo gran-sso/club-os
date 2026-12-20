@@ -20,7 +20,7 @@ class ImportMembers extends Page
 
     protected static string $resource = MemberResource::class;
 
-    protected static ?string $title = 'Import Members from CSV (Excel)';
+    protected static ?string $title = 'Import Members (Excel / CSV)';
 
     protected string $view = 'filament.resources.members.pages.import-members';
 
@@ -66,7 +66,7 @@ class ImportMembers extends Page
     {
         return [
             Action::make('downloadTemplate')
-                ->label('Download Sample CSV')
+                ->label('Download Excel Template (.xlsx)')
                 ->icon(Heroicon::OutlinedDocumentArrowDown)
                 ->color('info')
                 ->action(fn (): StreamedResponse => $this->downloadTemplate()),
@@ -83,12 +83,12 @@ class ImportMembers extends Page
     {
         abort_unless((bool) auth()->user()?->hasClubPermission('members.manage'), 403);
 
-        $csv = app(MemberService::class)->generateImportTemplateCsv();
+        $xlsx = app(MemberService::class)->generateImportTemplateXlsx();
 
-        return response()->streamDownload(function () use ($csv) {
-            echo $csv;
-        }, 'malabar_club_members_import_template.csv', [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        return response()->streamDownload(function () use ($xlsx) {
+            echo $xlsx;
+        }, 'malabar_club_members_import_template.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 
@@ -100,7 +100,7 @@ class ImportMembers extends Page
         $this->completedBatchResult = null;
 
         $this->validate([
-            'csvFile' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'csvFile' => ['required', 'file', 'extensions:xlsx,csv,txt', 'max:5120'],
             'feeMode' => ['required', 'in:already_paid,pending'],
             'blankValidUntilMode' => ['required', 'in:fy_end,one_year_from_joined,custom_date,require'],
             'customValidUntil' => ['nullable', 'required_if:blankValidUntilMode,custom_date', 'date'],
@@ -113,15 +113,19 @@ class ImportMembers extends Page
                 ? (string) file_get_contents($realPath)
                 : (string) $this->csvFile->get();
 
+            $extension = method_exists($this->csvFile, 'getClientOriginalExtension')
+                ? strtolower((string) $this->csvFile->getClientOriginalExtension())
+                : 'csv';
+
             $memberService = app(MemberService::class);
-            $preview = $memberService->previewCsvImport($content, [
+            $preview = $memberService->previewSpreadsheetImport($content, $extension ?: 'csv', [
                 'fee_mode' => $this->feeMode,
                 'blank_valid_until_mode' => $this->blankValidUntilMode,
                 'custom_valid_until' => $this->customValidUntil,
             ]);
 
             if (($preview['total_rows'] ?? 0) === 0) {
-                $this->uploadError = 'The uploaded CSV contains headers only or no readable member data rows.';
+                $this->uploadError = 'The uploaded file contains headers only or no readable member data rows.';
                 $this->previewResult = null;
                 $this->previewBatchId = null;
                 $this->previewBatchNumber = null;
@@ -176,7 +180,7 @@ class ImportMembers extends Page
                 'imported_rows' => $batch->imported_rows,
                 'failed_rows' => $batch->failed_rows,
                 'errors' => $batch->errors ?? [],
-                'headers' => $this->previewResult['headers'] ?? MemberService::importCsvHeaders(),
+                'headers' => $this->previewResult['headers'] ?? MemberService::mandatoryImportHeaders(),
                 'execution_summary' => $execSummary,
             ];
 

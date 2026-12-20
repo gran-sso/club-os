@@ -157,6 +157,25 @@ class MemberService
     }
 
     /**
+     * Mandatory columns for streamlined Excel (.xlsx) member import templates (Option B).
+     *
+     * @return array<int, string>
+     */
+    public static function mandatoryImportHeaders(): array
+    {
+        return MemberImportSpreadsheetService::mandatoryImportHeaders();
+    }
+
+    /**
+     * Generate a streamlined Excel (.xlsx) import template containing only mandatory columns
+     * and native Excel dropdown lists for multi-option fields.
+     */
+    public function generateImportTemplateXlsx(): string
+    {
+        return app(MemberImportSpreadsheetService::class)->generateTemplateXlsx();
+    }
+
+    /**
      * Canonical CSV columns for member import templates and error-row exports.
      *
      * @return array<int, string>
@@ -400,12 +419,39 @@ class MemberService
     }
 
     /**
+     * Preview either an Excel (.xlsx) or CSV (.csv/.txt) member import file.
+     * Applies NO database mutations before confirmation.
+     */
+    public function previewSpreadsheetImport(string $content, string $extension = 'csv', array $options = []): array
+    {
+        if (strtolower(trim($extension)) === 'xlsx') {
+            $parsed = app(MemberImportSpreadsheetService::class)->parseXlsxDocument(
+                $content,
+                fn (string $col): string => $this->normalizeHeaderColumn($col)
+            );
+
+            return $this->previewParsedRows($parsed, $options);
+        }
+
+        return $this->previewCsvImport($content, $options);
+    }
+
+    /**
      * Preview CSV Member import: validates rows, detects DB/file duplicates, supports historical fee flags & opening wallet balances.
      * Applies NO database mutations before confirmation.
      */
     public function previewCsvImport(string $csvContent, array $options = []): array
     {
-        $parsed = $this->parseCsvDocument($csvContent);
+        return $this->previewParsedRows($this->parseCsvDocument($csvContent), $options);
+    }
+
+    /**
+     * Validate normalized rows parsed from CSV or XLSX spreadsheets.
+     *
+     * @param  array{headers: array<int, string>, rows: array<int, array{row: int, data: array<string, string>}>}  $parsed
+     */
+    private function previewParsedRows(array $parsed, array $options = []): array
+    {
         $headers = $parsed['headers'];
         $rows = $parsed['rows'];
 

@@ -291,12 +291,13 @@ class MemberBulkImportExportTest extends TestCase
 
         $this->assertStringContainsString('ABCDE1234F', (string) $csvWithKyc);
 
-        // Authorized admin can load ImportMembers page and ListMembers with Bulk Import / Export actions
+        // Authorized admin can load ImportMembers page (without removed onboarding guidance banner) and ListMembers
         $this->actingAs($this->admin)
             ->get(MemberResourceUrlHelper::importUrl())
             ->assertOk()
-            ->assertSee('Import Members from CSV (Excel)')
-            ->assertSee('Download Sample CSV');
+            ->assertDontSee('Onboarding Existing Malabar Club Members')
+            ->assertSee('Import Members (Excel / CSV)')
+            ->assertSee('Download Excel Template (.xlsx)');
 
         Livewire::actingAs($this->admin)
             ->test(ListMembers::class)
@@ -349,6 +350,77 @@ class MemberBulkImportExportTest extends TestCase
             'queue_tally_outbox' => true,
         ]);
         $this->assertEquals($beforeOutbox + 1, OutboxMessage::count());
+    }
+
+    public function test_generated_xlsx_template_contains_only_mandatory_columns_dropdowns_and_imports_via_livewire(): void
+    {
+        $xlsx = $this->memberService->generateImportTemplateXlsx();
+        $this->assertNotEmpty($xlsx);
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'test_tpl_') . '.xlsx';
+        file_put_contents($tmpFile, $xlsx);
+
+        try {
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($tmpFile) === true);
+            $sheet1 = $zip->getFromName('xl/worksheets/sheet1.xml');
+            $sheet2 = $zip->getFromName('xl/worksheets/sheet2.xml');
+            $zip->close();
+
+            $this->assertIsString($sheet1);
+            $this->assertIsString($sheet2);
+
+            // Mandatory Option B columns only
+            foreach (['membership_number', 'first_name', 'phone', 'category_code', 'status', 'joined_at'] as $col) {
+                $this->assertStringContainsString($col, $sheet1);
+            }
+            $this->assertStringNotContainsString('opening_balance_rupees', $sheet1);
+            $this->assertStringNotContainsString('id_proof_number', $sheet1);
+
+            // Native Excel Data Validation dropdowns referencing Options sheet (and no showDropDown="1" hiding arrow)
+            $this->assertStringContainsString('type="list"', $sheet1);
+            $this->assertStringContainsString('sqref="D2:D2001"', $sheet1);
+            $this->assertStringContainsString('sqref="E2:E2001"', $sheet1);
+            $this->assertStringContainsString('=Options!$A$2:$A$', $sheet1);
+            $this->assertStringContainsString('=Options!$C$2:$C$', $sheet1);
+            $this->assertStringNotContainsString('showDropDown="1"', $sheet1);
+            $this->assertStringContainsString('ORD', $sheet2);
+            $this->assertStringContainsString('suspended', $sheet2);
+        } finally {
+            if (is_file($tmpFile)) {
+                @unlink($tmpFile);
+            }
+        }
+
+        // Dry-run & Livewire import directly using the generated .xlsx workbook
+        $preview = $this->memberService->previewSpreadsheetImport($xlsx, 'xlsx');
+        $this->assertEquals(
+            ['membership_number', 'first_name', 'phone', 'category_code', 'status', 'joined_at'],
+            $preview['headers']
+        );
+        $this->assertEquals(3, $preview['total_rows']);
+        $this->assertEquals(3, $preview['valid_count']);
+        $this->assertEquals(0, $preview['failed_count']);
+
+        $uploadedXlsx = UploadedFile::fake()->createWithContent('malabar_members.xlsx', $xlsx);
+
+        Livewire::actingAs($this->admin)
+            ->test(ImportMembers::class)
+            ->callAction('downloadTemplate')
+            ->assertFileDownloaded('malabar_club_members_import_template.xlsx')
+            ->set('csvFile', $uploadedXlsx)
+            ->call('runPreview')
+            ->assertHasNoErrors()
+            ->assertSet('previewResult.total_rows', 3)
+            ->assertSet('previewResult.valid_count', 3)
+            ->call('confirmImport')
+            ->assertSet('completedBatchResult.imported_rows', 3);
+
+        $imported = Member::where('membership_number', 'MC-EX-101')->with('person', 'category')->firstOrFail();
+        $this->assertEquals('Suresh', $imported->person->first_name);
+        $this->assertEquals('+919847011223', $imported->person->phone);
+        $this->assertEquals('ORD', $imported->category->code);
+        $this->assertEquals('2021-06-15', $imported->joined_at?->toDateString());
     }
 }
 

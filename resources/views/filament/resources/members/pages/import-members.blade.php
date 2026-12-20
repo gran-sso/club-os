@@ -1,21 +1,5 @@
 <x-filament-panels::page>
     <div class="space-y-6">
-        <!-- Guidance Banner -->
-        <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-sky-50 to-indigo-50 dark:from-sky-950/40 dark:to-indigo-950/30 border border-sky-200 dark:border-sky-800/70 text-xs sm:text-sm text-sky-950 dark:text-sky-100 flex items-start gap-3.5 shadow-2xs">
-            <div class="w-9 h-9 rounded-xl bg-sky-600 text-white font-bold flex items-center justify-center shrink-0">
-                <x-heroicon-o-information-circle class="w-5 h-5" />
-            </div>
-            <div class="space-y-1 leading-relaxed">
-                <p class="font-bold text-sky-900 dark:text-sky-200">
-                    Onboarding Existing Malabar Club Members (No Fee Demand &amp; Reconciled Opening Wallets)
-                </p>
-                <p class="text-sky-800 dark:text-sky-300 text-xs">
-                    Upload your CSV roster exported from Excel. By default, existing active members are marked as having already settled their One-Time Admission Fee and current Annual Dues with <strong>zero current-day counter receipts</strong> generated.
-                    If optional <code class="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 font-mono text-[11px]">opening_balance_rupees</code> values are supplied, the importer creates immutable opening wallet credits and posts one balanced General Ledger journal (<strong>Debit 3010 &rarr; Credit 2010 Prepaid Advances Liability</strong>).
-                </p>
-            </div>
-        </div>
-
         @if ($uploadError)
             <div class="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 text-xs sm:text-sm font-medium flex items-start gap-2.5">
                 <x-heroicon-o-exclamation-triangle class="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
@@ -122,16 +106,16 @@
             </div>
         @endif
 
-        <!-- Step 1: CSV Upload & Migration Defaults -->
+        <!-- Step 1: Spreadsheet Upload & Migration Defaults -->
         @if (!$previewResult)
             <div class="p-5 sm:p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3.5">
                     <div>
                         <h3 class="text-base font-extrabold text-slate-900 dark:text-white">
-                            Step 1 &mdash; Prepare &amp; Upload Member List (CSV)
+                            Step 1 &mdash; Prepare &amp; Upload Member List (Excel / CSV)
                         </h3>
                         <p class="text-xs text-slate-500 dark:text-slate-400">
-                            Need the exact format? Click <strong>Download Sample CSV</strong> above, replace the 3 sample rows with your club members, and upload below.
+                            Need the exact format? Click <strong>Download Excel Template (.xlsx)</strong> above (contains mandatory columns with dropdowns for category &amp; status), replace the sample rows, and upload below.
                         </p>
                     </div>
                     <span class="px-2.5 py-1 text-[11px] font-mono font-bold rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
@@ -216,12 +200,12 @@
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div class="space-y-1">
                             <label for="csvUploadInput" class="block text-xs font-bold text-slate-800 dark:text-slate-200">
-                                Select CSV File (.csv or .txt, max 5 MB)
+                                Select Excel or CSV File (.xlsx, .csv, max 5 MB)
                             </label>
                             <input id="csvUploadInput"
                                    type="file"
                                    wire:model="csvFile"
-                                   accept=".csv,.txt"
+                                   accept=".xlsx,.csv,.txt"
                                    class="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-slate-950 hover:file:bg-amber-400 cursor-pointer" />
                             @error('csvFile')
                                 <p class="text-xs text-rose-600 dark:text-rose-400 font-medium">{{ $message }}</p>
