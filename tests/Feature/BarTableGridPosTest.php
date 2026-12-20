@@ -57,6 +57,8 @@ class BarTableGridPosTest extends TestCase
             ->call('openShift')
             ->assertSet('barGridView', 'tables')
             ->assertSeeHtml('aria-label="Bar Tables Grid"')
+            ->assertSeeHtml('id="bar-walkup-btn"')
+            ->assertSeeHtml('wire.openWalkUpBarOrder()')
             ->assertSeeHtml('lg:grid-cols-8 xl:grid-cols-10')
             ->assertSeeHtml('bottom-12 right-4')
             ->assertSee('Bar T-1')
@@ -169,5 +171,71 @@ class BarTableGridPosTest extends TestCase
             ->assertDontSee('OT #2');
 
         $this->assertSame('settled', $tab->fresh()->status);
+    }
+
+    public function test_saved_guest_appears_in_pos_search_and_can_print_ot_and_settle_cash(): void
+    {
+        /** @var \App\Domain\Access\Services\GuestService $guestService */
+        $guestService = app(\App\Domain\Access\Services\GuestService::class);
+        $guest = $guestService->registerGuest(
+            personData: [
+                'first_name' => 'Arjun',
+                'last_name' => 'Nair',
+                'phone' => '9847012345',
+            ],
+            sponsorType: Member::class,
+            sponsorId: $this->member->id
+        );
+
+        $component = Livewire::actingAs($this->cashier)
+            ->test(CounterPos::class)
+            ->set('selectedCounterId', $this->barCounter->id)
+            ->set('openingFloat', 2000.00)
+            ->call('openShift')
+            ->call('openWalkUpBarOrder')
+            ->assertSet('barGridView', 'order');
+
+        // Typing full saved guest name displays the saved guest in POS search results
+        $component
+            ->set('searchQuery', 'Arjun Nair')
+            ->assertSet('customerSearchResults.0.type', 'guest')
+            ->assertSet('customerSearchResults.0.id', $guest->id)
+            ->assertSee('Arjun Nair')
+            ->assertSee('Saved Guest')
+            ->call('selectHighlightedCustomer')
+            ->assertSet('customerType', 'guest')
+            ->assertSet('selectedGuest.id', $guest->id)
+            ->assertSet('selectedMember', null)
+            ->assertSee('Cash or UPI settlement');
+
+        // Add bar item, print unified OT, reload tab, and settle via Cash (smart default for guests)
+        $component
+            ->call('addToCart', $this->beerTariff->id)
+            ->call('printOrderTicketAndParkTab')
+            ->assertSet('showReceiptModal', true)
+            ->assertSet('isOrderTicketReceipt', true);
+
+        $this->assertStringContainsString('Arjun Nair', $component->get('receiptContent'));
+
+        $tab = PosHeldTab::where('guest_id', $guest->id)->firstOrFail();
+        $this->assertSame('guest', $tab->customer_type);
+
+        $component
+            ->call('closeReceiptModal')
+            ->assertSet('barGridView', 'tables')
+            ->call('loadHeldTab', $tab->id)
+            ->assertSet('selectedGuest.id', $guest->id)
+            ->call('openSettleBillModal')
+            ->assertSet('pendingTenderType', 'cash')
+            ->call('confirmCheckout')
+            ->assertSet('errorMessage', null)
+            ->assertSet('showReceiptModal', true);
+
+        $bill = \App\Domain\Billing\Models\Bill::where('customer_type', \App\Domain\Access\Models\Guest::class)
+            ->where('customer_id', $guest->id)
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($bill);
+        $this->assertSame('paid', $bill->status->value);
     }
 }

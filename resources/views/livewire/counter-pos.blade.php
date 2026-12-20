@@ -105,6 +105,8 @@
                 if (match) {
                     if ((match.type || 'member') === 'room_guest') {
                         this.getWire()?.selectRoomGuest(match.id);
+                    } else if (match.type === 'guest') {
+                        this.getWire()?.selectSavedGuest(match.id);
                     } else {
                         this.getWire()?.selectCustomerById(match.id);
                     }
@@ -515,12 +517,25 @@
                 return;
             }
 
+            if (e.altKey && (e.key === 'w' || e.key === 'W')) {
+                const barWalkupTrigger = document.getElementById('bar-walkup-btn') || document.getElementById('bar-back-to-tables-btn');
+                if (barWalkupTrigger) {
+                    e.preventDefault();
+                    wire.openWalkUpBarOrder();
+                    return;
+                }
+            }
+
             // 8. FUNCTION KEYS (Standard Ready Billing State)
             if (e.key === 'F2') {
                 e.preventDefault();
                 const input = this.$refs.customerSearchInput || document.getElementById('customer-search-input');
-                input?.focus();
-                input?.select();
+                if (input) {
+                    input.focus();
+                    input.select();
+                } else if (document.getElementById('bar-walkup-btn')) {
+                    wire.openWalkUpBarOrder();
+                }
                 return;
             }
             if (e.key === 'F3') {
@@ -790,9 +805,11 @@
                                 ☰ All Open ({{ $totalHeldTabsCount }})
                             </button>
                         @endif
-                        <button type="button" wire:click="openWalkUpBarOrder"
-                            class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-extrabold shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1">
+                        <button type="button" id="bar-walkup-btn" wire:click="openWalkUpBarOrder"
+                            class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-extrabold shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+                            title="Open a Walk-Up / Direct Sale without assigning a table (F2 or Alt+W)">
                             <span>＋ Walk-Up Sale</span>
+                            <kbd class="px-1.5 py-0.2 rounded bg-slate-800 text-amber-300 font-mono text-[10px] border border-amber-500/40">F2</kbd>
                         </button>
                     </div>
                 </div>
@@ -981,7 +998,7 @@
                     <!-- Bar Table Order Header Bar -->
                     <div class="bg-amber-50/90 border border-amber-300 rounded-2xl px-3.5 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
-                            <button type="button" wire:click="returnToBarTableGrid"
+                            <button type="button" id="bar-back-to-tables-btn" wire:click="returnToBarTableGrid"
                                 class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-extrabold text-xs shadow-xs transition-all cursor-pointer flex items-center gap-1.5">
                                 <span>← Back to Tables</span>
                             </button>
@@ -1004,23 +1021,23 @@
                     </div>
                 @endif
 
-                <!-- 1. Customer Search + Side-by-Side Member / Room Guest Details -->
-                @if ($selectedRoomReservation || $selectedMember)
+                <!-- 1. Customer Search + Side-by-Side Member / Room Guest / Saved Guest Details -->
+                @if ($selectedRoomReservation || $selectedMember || $selectedGuest)
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
                 @endif
 
                 <!-- Customer Search / Identification Card -->
-                <div class="{{ ($selectedRoomReservation || $selectedMember) ? 'lg:col-span-5' : '' }} bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs relative flex flex-col justify-between">
+                <div class="{{ ($selectedRoomReservation || $selectedMember || $selectedGuest) ? 'lg:col-span-5' : '' }} bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs relative flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <label for="customer-search-input"
                                 class="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                                 <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-black text-[10px]">1</span>
-                                <span>Member / Room Guest</span>
+                                <span>Member / Guest / Room</span>
                                 <kbd
                                     class="px-1.5 py-0.2 rounded bg-slate-100 text-amber-700 font-mono text-[10px] border border-slate-300 font-bold">F2</kbd>
                             </label>
-                            @if ($selectedMember || $selectedRoomReservation)
+                            @if ($selectedMember || $selectedRoomReservation || $selectedGuest)
                                 <button wire:click="resetMember" type="button"
                                     class="text-[11px] text-rose-600 hover:text-rose-800 font-semibold focus:outline-none cursor-pointer">
                                     Change [Del]
@@ -1035,7 +1052,7 @@
                                 @keydown.arrow-down.prevent.stop="navigateCustomers('down')"
                                 @keydown.arrow-up.prevent.stop="navigateCustomers('up')"
                                 @keydown.enter.prevent.stop="selectCustomer()"
-                                placeholder="Scan card, member #, room # (101), name..."
+                                placeholder="Scan card, member #, guest name, room # (101)..."
                                 aria-label="Search members or room guests by card number, membership ID, room number, name, or phone"
                                 class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2.5 text-slate-900 placeholder-slate-400 font-mono text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none">
 
@@ -1078,6 +1095,26 @@
                                             <div class="text-right shrink-0">
                                                 <span
                                                     class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Checked-In</span>
+                                            </div>
+                                        </div>
+                                    @elseif (($cMatch['type'] ?? 'member') === 'guest')
+                                        <div id="cust-result-{{ $idx }}" wire:click="selectSavedGuest({{ $cMatch['id'] }})"
+                                            @mouseenter="highlightedCustIdx = {{ $idx }}"
+                                            class="p-2.5 cursor-pointer flex items-center justify-between text-xs transition-colors"
+                                            :class="highlightedCustIdx === {{ $idx }} ? 'bg-indigo-50 text-indigo-950 border-l-4 border-indigo-500 font-medium' : 'text-slate-700 hover:bg-slate-50'">
+                                            <div class="min-w-0 pr-2">
+                                                <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                                                    <span class="truncate">👤 {{ $cMatch['name'] }}</span>
+                                                    <span
+                                                        class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200 font-semibold shrink-0">Guest</span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5 truncate">
+                                                    Sponsor: <strong class="text-slate-700">{{ $cMatch['sponsor_name'] }}</strong> • {{ $cMatch['phone'] }}
+                                                </div>
+                                            </div>
+                                            <div class="text-right shrink-0">
+                                                <span class="block text-[10px] font-bold text-indigo-800">{{ $cMatch['category'] }}</span>
+                                                <span class="block text-[9px] text-slate-400">{{ $cMatch['visit_date'] }}</span>
                                             </div>
                                         </div>
                                     @else
@@ -1256,9 +1293,45 @@
                             </details>
                         @endif
                     </div>
+                @elseif ($selectedGuest)
+                    <div class="lg:col-span-7 bg-white border border-indigo-200 rounded-2xl p-3.5 shadow-2xs animate-fade-in ring-1 ring-indigo-500/15 flex flex-col justify-between gap-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center space-x-2.5 min-w-0">
+                                <div
+                                    class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center font-bold text-white text-lg shadow-xs shrink-0">
+                                    👤
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="font-bold text-sm sm:text-base text-slate-900 tracking-tight truncate">
+                                        {{ $selectedGuest->name }}
+                                    </h3>
+                                    <div class="flex items-center gap-1.5 mt-0.5 flex-wrap text-[11px]">
+                                        <span
+                                            class="font-mono font-bold text-indigo-800 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">Saved Guest</span>
+                                        <span class="text-slate-500 font-mono">{{ $selectedGuest->phone ?? 'No Phone' }}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <span
+                                class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold capitalize shrink-0">
+                                {{ $selectedGuest->status ?? 'registered' }}
+                            </span>
+                        </div>
+
+                        <div class="px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span class="text-slate-600">Visit Date: <strong class="font-mono text-slate-800">{{ $selectedGuest->visit_date?->format('d M Y') ?? '—' }}</strong></span>
+                                <span class="text-slate-600">Sponsor: <strong class="text-slate-900">{{ $selectedGuest->sponsor instanceof \App\Domain\Membership\Models\Member ? ($selectedGuest->sponsor->name . ' (' . $selectedGuest->sponsor->membership_number . ')') : ($selectedGuest->sponsor?->name ?? 'Sponsor Linked') }}</strong></span>
+                            </div>
+                            <span class="text-[10px] font-bold text-indigo-900">
+                                Cash or UPI settlement (Zero-Credit)
+                            </span>
+                        </div>
+                    </div>
                 @endif
 
-                @if ($selectedRoomReservation || $selectedMember)
+                @if ($selectedRoomReservation || $selectedMember || $selectedGuest)
                     </div>
                 @endif
 
@@ -1438,7 +1511,7 @@
                                         <kbd class="px-1 py-0.2 rounded bg-white/75 text-slate-950 font-mono text-[9px] font-bold border border-amber-600/40">F6</kbd>
                                     </button>
                                 @endif
-                                @if (count($cart) > 0 && ($selectedMember || $selectedRoomReservation))
+                                @if (count($cart) > 0 && ($selectedMember || $selectedRoomReservation || $selectedGuest))
                                     <button wire:click="openUnsettledWalkoutModal" type="button"
                                         class="text-[11px] text-rose-700 hover:text-rose-900 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200/90 font-semibold transition-all focus:outline-none cursor-pointer inline-flex items-center gap-1"
                                         title="Record order as an unsettled walk-out if member left without paying">
@@ -1663,7 +1736,7 @@
                             </div>
                             <div class="grid grid-cols-1 {{ $isBarTableGridMode ? 'sm:grid-cols-3' : 'sm:grid-cols-2' }} gap-3">
                                 @php
-                                    $hasSelectedCustomer = (bool) ($selectedMember || $selectedRoomReservation);
+                                    $hasSelectedCustomer = (bool) ($selectedMember || $selectedRoomReservation || $selectedGuest);
                                 @endphp
 
                                 @if ($isBarTableGridMode)
@@ -1898,6 +1971,8 @@
                                 @if ($selectedMember)
                                     {{ $selectedMember->person->first_name }} {{ $selectedMember->person->last_name }}
                                     ({{ $selectedMember->membership_number }})
+                                @elseif ($selectedGuest)
+                                    Guest: {{ $selectedGuest->name }}
                                 @elseif ($isGuestSale && !empty($guestFirstName))
                                     Guest: {{ $guestFirstName }} {{ $guestLastName }}
                                 @else
@@ -2285,6 +2360,8 @@
                                 @elseif ($selectedRoomReservation)
                                     🏨 {{ $selectedRoomReservation->room->room_number }} •
                                     {{ $selectedRoomReservation->primaryGuest?->full_name }}
+                                @elseif ($selectedGuest)
+                                    👤 {{ $selectedGuest->name }}
                                 @endif
                             </span>
                         </div>

@@ -461,6 +461,31 @@ class CounterPos extends Component
     // Customer Search & Identification
     // ==========================================
 
+    protected function hasSelectedCustomer(): bool
+    {
+        return (bool) ($this->selectedMember || $this->selectedRoomReservation || $this->selectedGuest);
+    }
+
+    protected function applyPersonNameOrPhoneFilter($personQuery, string $query, bool $exactPhone = false): void
+    {
+        $words = array_values(array_filter(preg_split('/\s+/', trim($query)) ?: []));
+
+        $personQuery->where(function ($sub) use ($query, $words, $exactPhone) {
+            $sub->where('phone', $exactPhone ? '=' : 'LIKE', $exactPhone ? $query : "{$query}%");
+
+            if (! empty($words)) {
+                $sub->orWhere(function ($nameQuery) use ($words) {
+                    foreach ($words as $word) {
+                        $nameQuery->where(function ($w) use ($word) {
+                            $w->where('first_name', 'LIKE', "%{$word}%")
+                                ->orWhere('last_name', 'LIKE', "%{$word}%");
+                        });
+                    }
+                });
+            }
+        });
+    }
+
     public function updatedSearchQuery(string $value): void
     {
         $query = trim($value);
@@ -486,16 +511,8 @@ class CounterPos extends Component
                         $f->orWhere('code', 'LIKE', "%{$cleanNum}%");
                     }
                 })
-                ->orWhereHas('guest.person', function ($p) use ($query) {
-                    $p->where('first_name', 'LIKE', "%{$query}%")
-                        ->orWhere('last_name', 'LIKE', "%{$query}%")
-                        ->orWhere('phone', 'LIKE', "{$query}%");
-                })
-                ->orWhereHas('sponsorMember.person', function ($p) use ($query) {
-                    $p->where('first_name', 'LIKE', "%{$query}%")
-                        ->orWhere('last_name', 'LIKE', "%{$query}%")
-                        ->orWhere('phone', 'LIKE', "{$query}%");
-                });
+                ->orWhereHas('guest.person', fn ($p) => $this->applyPersonNameOrPhoneFilter($p, $query))
+                ->orWhereHas('sponsorMember.person', fn ($p) => $this->applyPersonNameOrPhoneFilter($p, $query));
             })
             ->take(3)
             ->get();
@@ -522,11 +539,7 @@ class CounterPos extends Component
         // 2. Search Members by card, membership_number, name, or phone
         $members = Member::with(['person', 'category', 'wallet', 'activeCard'])
             ->where('membership_number', 'LIKE', "{$query}%")
-            ->orWhereHas('person', function ($q) use ($query) {
-                $q->where('first_name', 'LIKE', "%{$query}%")
-                    ->orWhere('last_name', 'LIKE', "%{$query}%")
-                    ->orWhere('phone', 'LIKE', "{$query}%");
-            })
+            ->orWhereHas('person', fn ($q) => $this->applyPersonNameOrPhoneFilter($q, $query))
             ->orWhereHas('cards', function ($q) use ($query) {
                 $q->where('card_number', 'LIKE', "{$query}%");
             })
@@ -538,12 +551,42 @@ class CounterPos extends Component
                 'type' => 'member',
                 'id' => $m->id,
                 'membership_number' => $m->membership_number,
-                'name' => ($m->person->first_name ?? '') . ' ' . ($m->person->last_name ?? ''),
+                'name' => trim(($m->person->first_name ?? '') . ' ' . ($m->person->last_name ?? '')),
                 'phone' => $m->person->phone ?? '',
                 'card_number' => $m->activeCard?->card_number ?? 'No Card',
                 'category' => $m->category->name ?? 'Standard',
                 'status' => $m->status->value,
                 'balance_paise' => (int) ($m->wallet?->balance_paise ?? 0),
+            ];
+        }
+
+        // 3. Search Saved / Registered Visiting Guests by name, phone, or pass code
+        $guests = Guest::with(['person', 'sponsor.person'])
+            ->whereNotIn('status', ['barred', 'banned', 'revoked'])
+            ->where(function ($q) use ($query) {
+                $q->whereHas('person', fn ($p) => $this->applyPersonNameOrPhoneFilter($p, $query))
+                    ->orWhereHas('passes', fn ($pass) => $pass->where('pass_code', 'LIKE', "{$query}%"));
+            })
+            ->orderByDesc('visit_date')
+            ->orderByDesc('id')
+            ->take(5)
+            ->get();
+
+        foreach ($guests as $g) {
+            $sponsorName = $g->sponsor instanceof Member
+                ? ($g->sponsor->name . ' (' . $g->sponsor->membership_number . ')')
+                : ($g->sponsor?->name ?? 'Sponsor Linked');
+
+            $results[] = [
+                'type' => 'guest',
+                'id' => $g->id,
+                'name' => $g->name,
+                'phone' => $g->phone ?? '—',
+                'sponsor_name' => $sponsorName,
+                'visit_date' => $g->visit_date?->format('d M Y') ?? '—',
+                'status' => (string) ($g->status ?? 'registered'),
+                'category' => 'Saved Guest',
+                'balance_paise' => 0,
             ];
         }
 
@@ -571,12 +614,39 @@ class CounterPos extends Component
             $match = $this->customerSearchResults[$this->highlightedCustomerIndex];
             if (($match['type'] ?? 'member') === 'room_guest') {
                 $this->selectRoomGuest($match['id']);
+            } elseif (($match['type'] ?? 'member') === 'guest') {
+                $this->selectSavedGuest($match['id']);
             } else {
                 $this->selectCustomerById($match['id']);
             }
         } else {
             $this->searchMember(app(CardService::class));
         }
+    }
+
+    public function selectSavedGuest(int $guestId): void
+    {
+        $this->clearMessages();
+        $guest = Guest::with(['person', 'sponsor.person'])->find($guestId);
+        if (! $guest) {
+            return;
+        }
+
+        $this->ensureBarOrderView();
+        $this->selectedRoomReservation = null;
+        $this->selectedMember = null;
+        $this->activeCard = null;
+        $this->memberWalletBalancePaise = 0;
+        $this->selectedGuest = $guest;
+        $this->customerType = 'guest';
+        $this->searchQuery = $guest->name;
+        $this->customerSearchResults = [];
+        $this->recalculateCart();
+        $this->checkForOutstandingUnsettledBills();
+        if (! $this->hasOutstandingUnsettledBills && ! $this->activeHeldTabId) {
+            $this->checkForExistingOpenTab($guest);
+        }
+        $this->dispatch('focus-item-search');
     }
 
     public function selectCustomerById(int $memberId): void
@@ -632,6 +702,8 @@ class CounterPos extends Component
             $match = $this->customerSearchResults[$this->highlightedCustomerIndex];
             if (($match['type'] ?? 'member') === 'room_guest') {
                 $this->selectRoomGuest($match['id']);
+            } elseif (($match['type'] ?? 'member') === 'guest') {
+                $this->selectSavedGuest($match['id']);
             } else {
                 $this->selectCustomerById($match['id']);
             }
@@ -685,11 +757,7 @@ class CounterPos extends Component
 
         // 3. Exact or partial search by membership number, name, phone
         $member = Member::where('membership_number', $query)
-            ->orWhereHas('person', function ($q) use ($query) {
-                $q->where('phone', $query)
-                    ->orWhere('first_name', 'LIKE', "%{$query}%")
-                    ->orWhere('last_name', 'LIKE', "%{$query}%");
-            })
+            ->orWhereHas('person', fn ($q) => $this->applyPersonNameOrPhoneFilter($q, $query))
             ->first();
 
         if ($member) {
@@ -699,8 +767,23 @@ class CounterPos extends Component
             $this->selectMemberRecord($member);
             $this->customerSearchResults = [];
             $this->dispatch('focus-item-search');
+            return;
+        }
+
+        // 4. Fallback: search saved / registered visiting guests by name, phone, or pass code
+        $guest = Guest::whereNotIn('status', ['barred', 'banned', 'revoked'])
+            ->where(function ($q) use ($query) {
+                $q->whereHas('person', fn ($p) => $this->applyPersonNameOrPhoneFilter($p, $query))
+                    ->orWhereHas('passes', fn ($pass) => $pass->where('pass_code', $query));
+            })
+            ->orderByDesc('visit_date')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($guest) {
+            $this->selectSavedGuest($guest->id);
         } else {
-            $this->errorMessage = "No active member or checked-in room guest found matching '{$query}'.";
+            $this->errorMessage = "No active member, saved guest, or checked-in room occupant found matching '{$query}'.";
             $this->resetMember();
         }
     }
@@ -1313,7 +1396,7 @@ class CounterPos extends Component
     {
         return [
             'is_room_resident' => $this->selectedRoomReservation !== null || $this->customerType === 'room_guest',
-            'is_guest_sale' => $this->isGuestSale,
+            'is_guest_sale' => $this->isGuestSale || ($this->selectedGuest !== null && $this->selectedRoomReservation === null),
         ];
     }
 
@@ -1323,7 +1406,7 @@ class CounterPos extends Component
             return $this->selectedGuest ?? $this->selectedMember ?? $this->selectedRoomReservation->sponsorMember;
         }
 
-        return $this->selectedMember;
+        return $this->selectedMember ?? $this->selectedGuest;
     }
 
     protected function canAccommodateTariffQuantity(int $tariffId, int|float $targetLineQty): bool
@@ -1405,8 +1488,8 @@ class CounterPos extends Component
             return;
         }
 
-        if (!$this->selectedMember && !$this->selectedRoomReservation) {
-            $this->errorMessage = "Member-First Policy: Please identify a member or room guest before parking the tab.";
+        if (!$this->hasSelectedCustomer()) {
+            $this->errorMessage = "Member-First Policy: Please identify a member, saved guest, or room occupant before parking the tab.";
             $this->dispatch('focus-customer-search');
             return;
         }
@@ -1490,7 +1573,7 @@ class CounterPos extends Component
     {
         $this->clearMessages();
 
-        if (! empty($this->cart) && ($this->selectedMember || $this->selectedRoomReservation)) {
+        if (! empty($this->cart) && $this->hasSelectedCustomer()) {
             $tab = $this->upsertCurrentCartTab();
             $this->successMessage = "Saved {$tab->table_identifier} ({$tab->customer_name}).";
         }
@@ -1508,11 +1591,11 @@ class CounterPos extends Component
 
         $customerName = $this->selectedRoomReservation
             ? ($this->selectedGuest?->name ?? $this->selectedRoomReservation->facility->name . ' Resident')
-            : ($this->selectedMember->name ?? 'Member');
+            : ($this->selectedMember?->name ?? $this->selectedGuest?->name ?? 'Customer');
 
         $customerIdentifier = $this->selectedRoomReservation
             ? $this->selectedRoomReservation->facility->code
-            : ($this->selectedMember->membership_number ?? 'MEMBER');
+            : ($this->selectedMember?->membership_number ?? ($this->selectedGuest ? 'GUEST-' . $this->selectedGuest->id : 'MEMBER'));
 
         $resolvedTable = $this->tableNumber ?: $this->tabTableIdentifier;
 
@@ -1582,8 +1665,8 @@ class CounterPos extends Component
             return;
         }
 
-        if (! $this->selectedMember && ! $this->selectedRoomReservation) {
-            $this->errorMessage = 'Member-First Policy: Please select a member or room occupant first.';
+        if (! $this->hasSelectedCustomer()) {
+            $this->errorMessage = 'Member-First Policy: Please select a member, saved guest, or room occupant first.';
             $this->dispatch('focus-customer-search');
             return;
         }
@@ -1672,8 +1755,8 @@ class CounterPos extends Component
             return;
         }
 
-        if (!$this->selectedMember && !$this->selectedRoomReservation) {
-            $this->errorMessage = "Member-First Policy: Please select a member or room guest to park the tab.";
+        if (!$this->hasSelectedCustomer()) {
+            $this->errorMessage = "Member-First Policy: Please select a member, saved guest, or room occupant to park the tab.";
             $this->dispatch('focus-customer-search');
             return;
         }
@@ -1742,6 +1825,14 @@ class CounterPos extends Component
             $this->activeCard = null;
             $this->memberWalletBalancePaise = (int) ($this->selectedMember?->wallet?->balance_paise ?? 0);
             $this->searchQuery = "{$tab->roomReservation->facility->name} - {$tab->customer_name}";
+        } elseif ($tab->customer_type === 'guest' && $tab->guest) {
+            $this->selectedRoomReservation = null;
+            $this->selectedMember = null;
+            $this->activeCard = null;
+            $this->memberWalletBalancePaise = 0;
+            $this->selectedGuest = $tab->guest->loadMissing(['person', 'sponsor.person']);
+            $this->customerType = 'guest';
+            $this->searchQuery = $this->selectedGuest->name;
         } elseif ($tab->member) {
             $this->selectedRoomReservation = null;
             $this->selectedGuest = null;
@@ -1801,7 +1892,7 @@ class CounterPos extends Component
         }
     }
 
-    public function checkForExistingOpenTab(Member|RoomReservation $customer): void
+    public function checkForExistingOpenTab(Member|RoomReservation|Guest $customer): void
     {
         if (!$this->activeShift || $this->activeHeldTabId) {
             return;
@@ -1817,6 +1908,9 @@ class CounterPos extends Component
         } elseif ($customer instanceof RoomReservation) {
             $query->where('customer_type', 'room_guest')
                 ->where('room_reservation_id', $customer->id);
+        } elseif ($customer instanceof Guest) {
+            $query->where('customer_type', 'guest')
+                ->where('guest_id', $customer->id);
         }
 
         $openTabs = $query->latest()->get();
@@ -2091,7 +2185,10 @@ class CounterPos extends Component
                 );
                 $customer = $guest;
             } else {
-                $customer = $this->selectedMember;
+                $customer = $this->selectedMember ?? $this->selectedGuest;
+                if ($customer instanceof Guest) {
+                    $notes = "Counter sale for Registered Guest: {$customer->name}";
+                }
             }
 
             if (!$customer) {
@@ -2244,19 +2341,19 @@ class CounterPos extends Component
             return;
         }
 
-        if (!$this->selectedMember && !$this->selectedRoomReservation) {
-            $this->errorMessage = "Member-First Policy: Please select a member or room occupant first to print their table check.";
+        if (!$this->hasSelectedCustomer()) {
+            $this->errorMessage = "Member-First Policy: Please select a member, saved guest, or room occupant first to print their table check.";
             $this->dispatch('focus-customer-search');
             return;
         }
 
         $customerName = $this->selectedRoomReservation
             ? ($this->selectedGuest?->name ?? $this->selectedRoomReservation->facility->name . ' Resident')
-            : ($this->selectedMember->name ?? 'Member');
+            : ($this->selectedMember?->name ?? $this->selectedGuest?->name ?? 'Customer');
 
         $customerIdentifier = $this->selectedRoomReservation
             ? $this->selectedRoomReservation->facility->code
-            : ($this->selectedMember->membership_number ?? 'MEMBER');
+            : ($this->selectedMember?->membership_number ?? ($this->selectedGuest ? 'GUEST-' . $this->selectedGuest->id : 'MEMBER'));
 
         $waiterName = null;
         if ($this->selectedWaiterId) {
@@ -2378,7 +2475,7 @@ class CounterPos extends Component
 
         $customer = $this->selectedRoomReservation 
             ? ($this->selectedGuest ?? $this->selectedMember ?? Member::first()) 
-            : $this->selectedMember;
+            : ($this->selectedMember ?? $this->selectedGuest);
 
         if (!$customer) {
             $this->errorMessage = "A member or customer must be selected to record an unsettled walk-out.";
