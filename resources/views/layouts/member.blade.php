@@ -124,7 +124,7 @@
     <!-- Compact Native App Header -->
     <header class="shrink-0 bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 md:sticky md:top-0 z-40 print:hidden no-print"
         style="padding-top: env(safe-area-inset-top, 0px);">
-        <div class="max-w-4xl mx-auto px-3.5 sm:px-6 h-13 sm:h-15 flex items-center justify-between gap-2">
+        <div class="max-w-4xl mx-auto px-3.5 sm:px-6 h-13 sm:h-15 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-2">
             <!-- Brand Crest -->
             <a href="{{ route('member.dashboard') }}" class="flex items-center gap-2.5 sm:gap-3 group min-w-0">
                 <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-amber-600 via-amber-500 to-yellow-400 p-0.5 shadow-md shadow-amber-500/10 group-hover:scale-105 transition-transform shrink-0">
@@ -136,11 +136,16 @@
                     <h1 class="text-sm font-extrabold tracking-tight text-white group-hover:text-amber-400 transition-colors leading-tight truncate">
                         {{ config('club.name', 'Malabar Club') }}
                     </h1>
-                    <p class="text-[10px] text-slate-400 font-medium tracking-wide uppercase truncate">
-                        Member Portal <span class="hidden sm:inline">&bull; {{ config('club.location', 'Vadakkencherry') }}</span>
-                    </p>
                 </div>
             </a>
+
+            <!-- Centered Prominent Section Title -->
+            <div class="hidden md:flex justify-center">
+                <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-xl bg-amber-500 text-slate-950 border border-amber-400/50 shadow-xs">
+                    <span class="text-xs" aria-hidden="true">📱</span>
+                    <span class="text-xs font-black uppercase tracking-wider whitespace-nowrap">MEMBER PORTAL</span>
+                </div>
+            </div>
 
             <!-- Member Action & Logout -->
             @if($isAuthenticatedMember)

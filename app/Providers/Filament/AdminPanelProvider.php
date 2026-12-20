@@ -64,6 +64,12 @@ class AdminPanelProvider extends PanelProvider
                     view('filament.components.footer')->render()
                 ),
             )
+            ->renderHook(
+                PanelsRenderHook::TOPBAR_END,
+                fn (): Htmlable => new \Illuminate\Support\HtmlString(
+                    view('filament.components.topbar-section-title')->render()
+                ),
+            )
             ->navigationGroups([
                 'Operations & Front Desk',
                 'Membership & Guest Desk',

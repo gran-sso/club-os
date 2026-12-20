@@ -42,9 +42,23 @@ class CounterPosTest extends TestCase
 
     public function test_authenticated_cashier_can_access_pos(): void
     {
+        $barCounter = Counter::where('code', 'COUNTER-2')->firstOrFail();
+        app(\App\Domain\Billing\Services\ShiftService::class)->openShift(
+            counterId: $barCounter->id,
+            userId: $this->cashier->id,
+            openingFloatPaise: 200000
+        );
+
         $response = $this->actingAs($this->cashier)->get('/pos');
         $response->assertStatus(200);
         $response->assertSeeLivewire(CounterPos::class);
+        $response->assertSee('id="top-bar-counter-title"', false);
+        $response->assertSee(strtoupper($barCounter->name));
+        $response->assertDontSee('⚡ Counter POS');
+        $response->assertDontSee('Vadakkencherry');
+        $response->assertSee('aria-label="User menu"', false);
+        $response->assertSee('Change Password');
+        $response->assertSee('Sign Out');
     }
 
     public function test_distraction_free_open_shift_gateway_hides_billing_workspace_until_opened(): void
@@ -176,8 +190,14 @@ class CounterPosTest extends TestCase
             ->assertSet('closingCashCounted', null)
             ->call('fillExpectedCash')
             ->assertSet('closingCashCounted', 2500.00)
+            ->call('openCloseShiftModal')
+            ->assertSet('showCloseShiftModal', true)
+            ->assertSeeHtml('Close Shift')
+            ->assertDontSeeHtml('Confirm Closing Cash &amp; End Shift')
             ->call('closeShift')
             ->assertSet('errorMessage', null)
+            ->assertSet('showCloseShiftModal', false)
+            ->assertSet('showReceiptModal', true)
             ->assertSet('activeShift', null)
             ->assertDispatched('shift-closed');
     }

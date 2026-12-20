@@ -464,7 +464,6 @@
                             </div>
                             <div class="min-w-0">
                                 <h3 class="text-xs sm:text-sm font-extrabold tracking-tight text-white leading-tight uppercase truncate">{{ config('club.name', 'MALABAR CLUB') }}</h3>
-                                <p class="text-[9px] text-amber-400 tracking-widest uppercase font-medium truncate">{{ config('club.location', 'Vadakkencherry • Kerala') }}</p>
                             </div>
                         </div>
                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">

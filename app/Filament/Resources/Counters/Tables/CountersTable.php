@@ -38,6 +38,13 @@ class CountersTable
                     })
                     ->sortable(),
 
+                TextColumn::make('pos_mode')
+                    ->label('POS Mode')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => $state === Counter::MODE_BAR_TABLE_GRID ? 'Bar Table Grid' : 'Standard POS')
+                    ->color(fn (?string $state): string => $state === Counter::MODE_BAR_TABLE_GRID ? 'warning' : 'gray')
+                    ->sortable(),
+
                 TextColumn::make('active_shift')
                     ->label('Current Shift')
                     ->badge()

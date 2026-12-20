@@ -278,6 +278,68 @@ Member Signature:          ________________
 TXT;
     }
 
+    public function render80mmOrderTicket(
+        array $items,
+        string $customerName,
+        ?string $customerIdentifier = null,
+        ?string $tableNumber = null,
+        ?string $waiterName = null,
+        ?string $counterName = null,
+        int $roundNumber = 1,
+        ?string $tabNumber = null,
+        ?string $accompanyingGuestName = null,
+        ?string $notes = null
+    ): string {
+        $clubName = config('club.name', config('app.name', 'Malabar Club'));
+        $headerClub = $this->centerLine($clubName);
+        $roundTag = $roundNumber > 1 ? "ORDER TICKET (OT) - ROUND #{$roundNumber} ADD-ON" : 'ORDER TICKET (OT) - ROUND #1';
+        $otBanner = $this->centerLine($roundTag);
+
+        $date = now()->timezone(config('club.timezone', 'Asia/Kolkata'));
+        $dateStr = $date->format('d/m/Y h:i A');
+
+        $tableLine = $tableNumber ? "Table:    {$tableNumber}\n" : "Spot:     Bar / Counter\n";
+        $tabLine = $tabNumber ? "Tab Ref:  {$tabNumber}\n" : "";
+        $waiterLine = $waiterName ? "Bearer:   {$waiterName}\n" : "";
+        $guestLine = $accompanyingGuestName ? "Guest:    {$accompanyingGuestName}\n" : "";
+        $counterLine = $counterName ? "Counter:  {$counterName}\n" : "";
+        $notesLine = $notes ? "Notes:    {$notes}\n" : "";
+
+        $customerDisplay = $customerName;
+        if ($customerIdentifier) {
+            $customerDisplay .= " ({$customerIdentifier})";
+        }
+
+        $linesText = "";
+        foreach ($items as $item) {
+            $name = (string) ($item['name'] ?? $item['item_name'] ?? 'Item');
+            $serving = trim((string) ($item['serving_name'] ?? ''));
+            $fullName = $serving !== '' ? "{$name} ({$serving})" : $name;
+            $qty = (float) ($item['quantity'] ?? 1);
+            $qtyFormatted = rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.');
+
+            $itemLabel = mb_strimwidth($fullName, 0, 38, '..', 'UTF-8');
+            $linesText .= $this->formatRow($itemLabel, "x {$qtyFormatted}") . "\n";
+        }
+
+        $footerPin = $this->centerLine('PIN ON BAR / SERVICE DESK');
+
+        return <<<TXT
+================================================
+{$headerClub}
+{$otBanner}
+================================================
+Time:     {$dateStr}
+{$tableLine}{$tabLine}{$waiterLine}{$guestLine}Member:   {$customerDisplay}
+{$counterLine}{$notesLine}------------------------------------------------
+Item                                         Qty
+------------------------------------------------
+{$linesText}------------------------------------------------
+{$footerPin}
+================================================
+TXT;
+    }
+
     public function render80mmShiftHandoverSlip(array $details): string
     {
         $clubName = config('club.name', config('app.name', 'Malabar Club'));

@@ -36,6 +36,22 @@ interface ReceiptPrinterInterface
     ): string;
 
     /**
+     * Render 80mm unified Order Ticket (OT) for service / bar desk pinning (single slip for drinks + food).
+     */
+    public function render80mmOrderTicket(
+        array $items,
+        string $customerName,
+        ?string $customerIdentifier = null,
+        ?string $tableNumber = null,
+        ?string $waiterName = null,
+        ?string $counterName = null,
+        int $roundNumber = 1,
+        ?string $tabNumber = null,
+        ?string $accompanyingGuestName = null,
+        ?string $notes = null
+    ): string;
+
+    /**
      * Render 80mm thermal shift closing and handover summary slip.
      */
     public function render80mmShiftHandoverSlip(array $details): string;

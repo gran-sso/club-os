@@ -37,6 +37,8 @@ class PosHeldTab extends Model
         'tax_amount_paise',
         'net_amount_paise',
         'tip_amount_paise',
+        'ot_round_count',
+        'ot_printed_quantities',
         'status',
         'settled_at',
         'settled_bill_id',
@@ -50,6 +52,8 @@ class PosHeldTab extends Model
         'tax_amount_paise' => 'integer',
         'net_amount_paise' => 'integer',
         'tip_amount_paise' => 'integer',
+        'ot_round_count' => 'integer',
+        'ot_printed_quantities' => 'array',
         'settled_at' => 'datetime',
     ];
 

@@ -22,6 +22,8 @@ class AdminPanelTest extends TestCase
 
         $response = $this->actingAs($admin)->get('/admin');
         $response->assertStatus(200);
+        $response->assertSee('id="admin-topbar-section-title"', false);
+        $response->assertSee('ADMIN DASHBOARD');
         $response->assertSee('Dashboard');
         $response->assertSee('Billed Sales');
         $response->assertSee('Collections Today');

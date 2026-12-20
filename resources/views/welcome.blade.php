@@ -31,9 +31,8 @@
                     {{ config('club.short_name', 'MC') }}
                 </div>
                 <div>
-                    <div class="font-extrabold text-lg tracking-tight text-white flex items-center gap-2">
+                    <div class="font-extrabold text-lg tracking-tight text-white">
                         <span>{{ config('club.name', 'Malabar Club') }}</span>
-                        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 font-semibold uppercase tracking-wider">{{ config('club.location', 'Vadakkencherry') }}</span>
                     </div>
                     <p class="text-xs text-slate-400">Private Members' Club Management Platform</p>
                 </div>

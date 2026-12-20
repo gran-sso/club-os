@@ -1,6 +1,5 @@
 <div x-data="{
         isSubmitting: false,
-        showCloseShiftModal: false,
         highlightedItemIdx: 0,
         highlightedCustIdx: 0,
         highlightedServingIdx: 0,
@@ -185,10 +184,10 @@
             }
 
             // Close Shift Modal Key Handling
-            if (this.showCloseShiftModal) {
+            if (this.getProp('showCloseShiftModal')) {
                 if (e.key === 'Escape') {
                     e.preventDefault();
-                    this.showCloseShiftModal = false;
+                    wire.closeCloseShiftModal();
                     return;
                 }
                 return;
@@ -542,6 +541,14 @@
             }
             if (e.key === 'F6') {
                 e.preventDefault();
+                if (this.getProp('barGridView') === 'order') {
+                    // Check if bar counter mode via DOM / property? Standard POS keeps openHoldTabModal unless bar OT button exists
+                    const otBtn = document.getElementById('bar-print-ot-btn');
+                    if (otBtn) {
+                        wire.printOrderTicketAndParkTab();
+                        return;
+                    }
+                }
                 wire.openHoldTabModal();
                 return;
             }
@@ -594,18 +601,29 @@
     x-on:focus-customer-search.window="$nextTick(() => { $refs.customerSearchInput?.focus(); $refs.customerSearchInput?.select(); })"
     class="max-w-[1520px] mx-auto px-3 sm:px-5 lg:px-6 py-3 pb-14 w-full space-y-3">
 
-    <!-- Notifications / Alerts -->
+    <!-- Subtle Floating Auto-Dismiss Toast -->
     @if ($successMessage)
-        <div class="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 flex items-center justify-between shadow-xs animate-fade-in {{ $showReceiptModal ? 'print:hidden' : '' }}"
+        <div wire:key="pos-toast-{{ md5($successMessage) }}"
+            x-data="{ visible: true }"
+            x-init="setTimeout(() => { visible = false; setTimeout(() => $wire.set('successMessage', null), 200); }, 3200)"
+            x-show="visible"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 translate-y-2"
+            x-transition:enter-end="opacity-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-200"
+            x-transition:leave-start="opacity-100 translate-y-0"
+            x-transition:leave-end="opacity-0 translate-y-2"
+            class="fixed bottom-12 right-4 z-[65] max-w-sm px-3.5 py-2 rounded-xl bg-slate-900/90 backdrop-blur-sm border border-emerald-400/40 text-white flex items-center justify-between gap-2.5 shadow-lg {{ $showReceiptModal ? 'print:hidden' : '' }}"
             role="alert">
-            <div class="flex items-center space-x-2.5">
-                <div
-                    class="w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 font-bold text-xs">
-                    ✓</div>
-                <div class="font-medium text-xs sm:text-sm">{{ $successMessage }}</div>
+            <div class="flex items-center gap-2 min-w-0">
+                <span
+                    class="w-4 h-4 rounded-full bg-emerald-500/25 border border-emerald-400/50 flex items-center justify-center text-emerald-300 font-bold text-[10px] shrink-0">
+                    ✓</span>
+                <div class="font-medium text-xs leading-snug text-slate-100 truncate">{{ $successMessage }}</div>
             </div>
-            <button wire:click="$set('successMessage', null)"
-                class="text-emerald-700 hover:text-emerald-900 text-lg font-bold leading-none cursor-pointer">×</button>
+            <button type="button" wire:click="$set('successMessage', null)" @click="visible = false"
+                class="text-slate-400 hover:text-white text-sm font-bold leading-none cursor-pointer shrink-0"
+                aria-label="Dismiss notification">×</button>
         </div>
     @endif
 
@@ -613,7 +631,7 @@
     <!-- ERROR ALERT DIALOGUE BOX (MODAL)           -->
     <!-- ========================================== -->
     @if ($errorMessage)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
+        <div class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
             role="alertdialog" aria-modal="true" aria-labelledby="error-modal-title"
             @click.self="$wire.set('errorMessage', null)"
             @keydown.escape.window="$wire.set('errorMessage', null)">
@@ -748,11 +766,119 @@
             </div>
         @endif
 
+        @if ($isBarTableGridMode && $barGridView === 'tables')
+            <!-- ========================================== -->
+            <!-- BAR TABLE GRID DASHBOARD (COMPACT TOUCH)   -->
+            <!-- ========================================== -->
+            <div aria-label="Bar Tables Grid" class="{{ $showReceiptModal ? 'print:hidden' : '' }} space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 shadow-2xs">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg" aria-hidden="true">🍸</span>
+                        <h1 class="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
+                            <span>{{ $activeShift->counter->name }}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold {{ $totalHeldTabsCount > 0 ? 'bg-amber-500 text-slate-950' : 'bg-slate-100 text-slate-600' }}">
+                                {{ $totalHeldTabsCount }} {{ $totalHeldTabsCount === 1 ? 'Table' : 'Tables' }} Open
+                            </span>
+                        </h1>
+                        <span class="text-xs text-slate-400 hidden md:inline">• Tap a table to open order or print OT</span>
+                    </div>
+
+                    <div class="flex items-center gap-1.5">
+                        @if ($totalHeldTabsCount > 0)
+                            <button type="button" wire:click="openHeldTabsListModal"
+                                class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200 transition-colors cursor-pointer">
+                                ☰ All Open ({{ $totalHeldTabsCount }})
+                            </button>
+                        @endif
+                        <button type="button" wire:click="openWalkUpBarOrder"
+                            class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-extrabold shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1">
+                            <span>＋ Walk-Up Sale</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Compact Equal Square Table Tiles (Fits 8-10 tables per row on desktop) -->
+                <div class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2">
+                    @foreach ($barTableCards as $tableCard)
+                        @php
+                            /** @var \App\Domain\Billing\Models\PosHeldTab|null $occTab */
+                            $occTab = $tableCard['tab'];
+                        @endphp
+                        <button type="button" wire:click="openBarTable({{ json_encode($tableCard['label']) }})"
+                            class="aspect-square rounded-xl p-2 text-left flex flex-col justify-between transition-all active:scale-97 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 {{ $occTab ? 'bg-gradient-to-br from-amber-50 to-orange-50/80 hover:from-amber-100 hover:to-orange-100/80 border-2 border-amber-500 shadow-xs text-slate-950' : 'bg-white hover:bg-slate-50 border border-slate-200 hover:border-amber-400 shadow-2xs text-slate-900' }}">
+                            <div class="flex items-start justify-between gap-1 w-full">
+                                <span class="text-xs sm:text-sm font-black tracking-tight truncate {{ $occTab ? 'text-amber-950' : 'text-slate-900' }}">
+                                    {{ $tableCard['label'] }}
+                                </span>
+                                @if ($occTab)
+                                    <span class="px-1 py-0.2 rounded text-[9px] font-mono font-extrabold shrink-0 {{ ($occTab->ot_round_count ?? 0) > 0 ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950' }}">
+                                        {{ ($occTab->ot_round_count ?? 0) > 0 ? 'OT #' . $occTab->ot_round_count : 'OPEN' }}
+                                    </span>
+                                @else
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1 shrink-0" title="Available"></span>
+                                @endif
+                            </div>
+
+                            @if ($occTab)
+                                <div class="min-w-0 my-auto">
+                                    <div class="font-bold text-[11px] text-slate-900 truncate leading-tight">
+                                        {{ $occTab->customer_display_name }}
+                                    </div>
+                                    <div class="text-[10px] text-slate-600 flex items-center gap-1 mt-0.5">
+                                        <span>{{ $tableCard['items_count'] }} {{ $tableCard['items_count'] === 1 ? 'item' : 'items' }}</span>
+                                        @if ($tableCard['pending_ot_items'] > 0)
+                                            <span class="px-1 rounded bg-rose-100 text-rose-800 font-bold text-[9px]">
+                                                +{{ $tableCard['pending_ot_items'] }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                <div class="pt-1 border-t border-amber-300/70 flex items-center justify-end w-full">
+                                    <span class="font-mono font-black text-xs text-amber-950">
+                                        ₹{{ number_format($occTab->total_amount, 2) }}
+                                    </span>
+                                </div>
+                            @else
+                                <div class="my-auto text-center">
+                                    <span class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                                        Available
+                                    </span>
+                                </div>
+                                <div class="text-[9px] text-slate-400 font-medium text-center w-full truncate">
+                                    Tap to open
+                                </div>
+                            @endif
+                        </button>
+                    @endforeach
+                </div>
+
+                @if ($otherBarTabs->isNotEmpty())
+                    <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs space-y-2">
+                        <div class="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                            Walk-Up &amp; Other Open Tabs ({{ $otherBarTabs->count() }})
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach ($otherBarTabs as $oTab)
+                                <button type="button" wire:click="loadHeldTab({{ $oTab->id }})"
+                                    class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-400 text-xs font-bold text-slate-900 flex items-center gap-2 cursor-pointer transition">
+                                    <span>{{ $oTab->customer_display_name }}</span>
+                                    @if ($oTab->table_identifier)
+                                        <span class="px-1.5 py-0.2 rounded bg-amber-200 text-amber-950 font-mono text-[10px]">{{ $oTab->table_identifier }}</span>
+                                    @endif
+                                    <span class="font-mono font-black text-amber-900">₹{{ number_format($oTab->total_amount, 2) }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </div>
+        @else
         <!-- MAIN POS WORKSPACE (Tabs Rail when active | 1. Who | 2. Items & 3. Pay) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start {{ $showReceiptModal ? 'print:hidden' : '' }}">
 
-            <!-- LEFT RAIL: Compact Running Tabs Sidebar (Only visible when at least 1 tab exists) -->
-            @if ($totalHeldTabsCount > 0)
+            <!-- LEFT RAIL: Compact Running Tabs Sidebar (Standard POS only, when at least 1 tab exists) -->
+            @if (!$isBarTableGridMode && $totalHeldTabsCount > 0)
                 <aside aria-label="Running Bar Tabs" class="lg:col-span-2 space-y-2.5">
                     <div class="bg-white border border-slate-200 rounded-2xl p-2.5 shadow-2xs space-y-2">
                         <!-- Header -->
@@ -848,8 +974,35 @@
                 </aside>
             @endif
 
-            <!-- MAIN BILLING WORKSPACE (10 cols when tabs rail visible, 12 cols otherwise) -->
-            <div class="{{ $totalHeldTabsCount > 0 ? 'lg:col-span-10' : 'lg:col-span-12' }} space-y-3">
+            <!-- MAIN BILLING WORKSPACE (10 cols when Standard POS tabs rail visible, 12 cols otherwise) -->
+            <div class="{{ (!$isBarTableGridMode && $totalHeldTabsCount > 0) ? 'lg:col-span-10' : 'lg:col-span-12' }} space-y-3">
+
+                @if ($isBarTableGridMode)
+                    <!-- Bar Table Order Header Bar -->
+                    <div class="bg-amber-50/90 border border-amber-300 rounded-2xl px-3.5 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <button type="button" wire:click="returnToBarTableGrid"
+                                class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-extrabold text-xs shadow-xs transition-all cursor-pointer flex items-center gap-1.5">
+                                <span>← Back to Tables</span>
+                            </button>
+                            <span class="px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 font-black text-xs shadow-2xs">
+                                🍸 {{ $tableNumber ?: 'Walk-Up Sale' }}
+                            </span>
+                            @if ($activeHeldTabId)
+                                @php $curTabModel = $heldTabs->firstWhere('id', $activeHeldTabId); @endphp
+                                @if ($curTabModel && ($curTabModel->ot_round_count ?? 0) > 0)
+                                    <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono text-[11px] font-bold">
+                                        OT Printed: Round #{{ $curTabModel->ot_round_count }}
+                                    </span>
+                                @endif
+                            @endif
+                        </div>
+
+                        <div class="text-xs text-amber-950 font-semibold hidden sm:block">
+                            Enter items, then tap <strong>Print OT &amp; Back</strong> to pin the order ticket on your desk.
+                        </div>
+                    </div>
+                @endif
 
                 <!-- 1. Customer Search + Side-by-Side Member / Room Guest Details -->
                 @if ($selectedRoomReservation || $selectedMember)
@@ -1504,13 +1657,36 @@
                                     <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-black text-[10px]">3</span>
                                     <span>Order Actions (No Credit)</span>
                                 </span>
-                                <span class="text-[11px] text-amber-700 font-bold">F7 Table Check • F8 Settle Bill</span>
+                                <span class="text-[11px] text-amber-700 font-bold">
+                                    {{ $isBarTableGridMode ? 'F6 Print OT • F7 Table Check • F8 Settle Bill' : 'F7 Table Check • F8 Settle Bill' }}
+                                </span>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <!-- Primary Option 1: Table Check [F7] -->
+                            <div class="grid grid-cols-1 {{ $isBarTableGridMode ? 'sm:grid-cols-3' : 'sm:grid-cols-2' }} gap-3">
                                 @php
                                     $hasSelectedCustomer = (bool) ($selectedMember || $selectedRoomReservation);
                                 @endphp
+
+                                @if ($isBarTableGridMode)
+                                    <!-- Bar Mode Primary Option: Print OT & Return to Table Grid [F6] -->
+                                    <button type="button" id="bar-print-ot-btn" wire:click="printOrderTicketAndParkTab" wire:loading.attr="disabled" @if (!$hasSelectedCustomer) disabled @endif
+                                        class="p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all focus:outline-none focus:ring-2 focus:ring-amber-400 {{ $hasSelectedCustomer ? 'bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 border-amber-500 text-slate-950 cursor-pointer active:scale-95 shadow-sm' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60' }}"
+                                        title="Print unified Order Ticket (OT) slip, save table tab, and return to Tables Grid (F6)">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="font-extrabold text-sm flex items-center gap-1.5">
+                                                <span>🧾</span>
+                                                <span>Print OT &amp; Back</span>
+                                            </span>
+                                            <kbd
+                                                class="px-1.5 py-0.5 rounded font-bold text-[10px] border {{ $hasSelectedCustomer ? 'bg-white/80 text-slate-950 border-amber-600/40' : 'bg-slate-200 text-slate-500 border-slate-300' }}">F6</kbd>
+                                        </div>
+                                        <div class="mt-1.5 flex items-center justify-between text-xs">
+                                            <span class="{{ $hasSelectedCustomer ? 'text-slate-900 font-semibold' : 'text-slate-400' }}">Desk Order Ticket</span>
+                                            <span class="font-bold font-mono">{{ $hasSelectedCustomer ? ($tableNumber ?: 'Save Tab') : 'Select Member' }}</span>
+                                        </div>
+                                    </button>
+                                @endif
+
+                                <!-- Primary Option: Table Check [F7] -->
                                 <button type="button" wire:click="printCurrentCartTableCheck" wire:loading.attr="disabled" @if (!$hasSelectedCustomer) disabled @endif
                                     class="p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 {{ $hasSelectedCustomer ? 'bg-indigo-600 hover:bg-indigo-500 border-indigo-600 text-white cursor-pointer active:scale-95 shadow-sm' : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60' }}"
                                     title="Print interim Table Check for bearer to present at table (F7)">
@@ -1528,7 +1704,7 @@
                                     </div>
                                 </button>
 
-                                <!-- Primary Option 2: Settle Bill [F8] (Opens payment options dialog) -->
+                                <!-- Primary Option: Settle Bill [F8] (Opens payment options dialog) -->
                                 <button type="button" wire:click="openSettleBillModal" wire:loading.attr="disabled"
                                     class="p-3.5 rounded-xl border border-emerald-600 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 shadow-sm"
                                     title="Choose payment option (Prepaid / Cash / UPI) and settle bill (F8)">
@@ -1552,6 +1728,7 @@
                 @endif
             </div>
         </div>
+        @endif
 
         <!-- ========================================== -->
         <!-- MODAL 1: Explicit Serving Selection Dialog -->
@@ -1845,25 +2022,24 @@
         <!-- ========================================== -->
         <!-- MODAL 4: Reconcile & Close Counter Dialog -->
         <!-- ========================================== -->
-        <div x-show="showCloseShiftModal" x-cloak
-            @shift-closed.window="showCloseShiftModal = false"
-            @click.self="showCloseShiftModal = false"
-            @keydown.escape.window="showCloseShiftModal = false"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 animate-fade-in"
-            role="dialog" aria-modal="true" aria-labelledby="close-counter-dialog-title" style="display: none;">
-            <div @click.away="showCloseShiftModal = false"
-                class="bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl relative text-slate-900">
-                <div class="flex items-start justify-between border-b border-slate-200 pb-3 mb-4">
-                    <div>
-                        <span class="text-[11px] uppercase font-bold tracking-wider text-rose-600">Shift
-                            Reconciliation</span>
-                        <h3 id="close-counter-dialog-title" class="text-lg font-bold text-slate-900 mt-0.5">Reconcile &amp;
-                            Close Counter</h3>
+        @if ($showCloseShiftModal)
+            <div @click.self="$wire.closeCloseShiftModal()"
+                @keydown.escape.window="$wire.closeCloseShiftModal()"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 animate-fade-in"
+                role="dialog" aria-modal="true" aria-labelledby="close-counter-dialog-title">
+                <div
+                    class="bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl relative text-slate-900">
+                    <div class="flex items-start justify-between border-b border-slate-200 pb-3 mb-4">
+                        <div>
+                            <span class="text-[11px] uppercase font-bold tracking-wider text-rose-600">Shift
+                                Reconciliation</span>
+                            <h3 id="close-counter-dialog-title" class="text-lg font-bold text-slate-900 mt-0.5">Reconcile &amp;
+                                Close Counter</h3>
+                        </div>
+                        <button wire:click="closeCloseShiftModal" type="button"
+                            class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 py-1 focus:outline-none cursor-pointer"
+                            aria-label="Close dialog">×</button>
                     </div>
-                    <button @click="showCloseShiftModal = false" type="button"
-                        class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 py-1 focus:outline-none cursor-pointer"
-                        aria-label="Close dialog">×</button>
-                </div>
 
                 <p class="text-xs text-slate-500 mb-4 leading-relaxed">
                     Count the physical currency notes and coins in the cash drawer. Prepaids and digital card/UPI tenders
@@ -1974,18 +2150,19 @@
                     </div>
 
                     <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-200">
-                        <button type="button" @click="showCloseShiftModal = false"
+                        <button type="button" wire:click="closeCloseShiftModal"
                             class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold focus:outline-none cursor-pointer">
                             Cancel [Esc]
                         </button>
                         <button type="submit"
                             class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md shadow-rose-600/20 active:scale-95 transition-all cursor-pointer">
-                            Confirm Closing Cash &amp; End Shift [Enter] ↵
+                            Close Shift
                         </button>
                     </div>
                 </form>
+                </div>
             </div>
-        </div>
+        @endif
     @endif
 
     <!-- ========================================== -->
@@ -2004,6 +2181,8 @@
                             class="text-xs font-bold text-slate-500 uppercase tracking-wider">
                             @if ($isShiftHandoverSlip)
                                 📋 Shift Handover Summary Slip
+                            @elseif ($isOrderTicketReceipt)
+                                🧾 Order Ticket (OT)
                             @elseif ($isTableCheckReceipt)
                                 🍽️ Table Check / Pre-Bill
                             @else
@@ -2013,6 +2192,10 @@
                         @if ($isShiftHandoverSlip)
                             <div class="text-[11px] text-amber-700 font-semibold mt-0.5">
                                 Official cash handover summary. Attach slip to physical cash deposit.
+                            </div>
+                        @elseif ($isOrderTicketReceipt)
+                            <div class="text-[11px] text-amber-700 font-semibold mt-0.5">
+                                Pin OT on service desk &amp; serve table. Closing returns to Bar Tables.
                             </div>
                         @elseif ($isTableCheckReceipt)
                             <div class="text-[11px] text-indigo-700 font-semibold mt-0.5">
@@ -2040,7 +2223,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                         </svg>
-                        <span>{{ $isShiftHandoverSlip ? 'Print Handover Slip [P]' : ($isTableCheckReceipt ? 'Print Table Check [P]' : 'Print Receipt [P]') }}</span>
+                        <span>{{ $isShiftHandoverSlip ? 'Print Handover Slip [P]' : ($isOrderTicketReceipt ? 'Print Order Ticket [P]' : ($isTableCheckReceipt ? 'Print Table Check [P]' : 'Print Receipt [P]')) }}</span>
                     </button>
                     
                     @if ($isTableCheckReceipt && !empty($cart) && !$activeHeldTabId)
@@ -3285,7 +3468,7 @@
                             title="View Shift Activity & Summary">
                             <span>📊 Shift Summary</span>
                         </button>
-                        <button type="button" @click="showCloseShiftModal = true"
+                        <button type="button" wire:click="openCloseShiftModal"
                             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-300 hover:border-rose-300 text-xs font-bold transition-colors cursor-pointer"
                             title="Reconcile and close counter shift">
                             <span>Close Shift</span>

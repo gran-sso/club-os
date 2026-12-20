@@ -49,6 +49,11 @@ html, body {
     }
 }
 
+/* Anchor Admin topbar so the centered section title pill stays dead-center */
+.fi-topbar {
+    position: relative;
+}
+
 /* Smooth momentum touch scrolling */
 .overflow-y-auto, .overflow-x-auto, .fi-sidebar-nav {
     -webkit-overflow-scrolling: touch;

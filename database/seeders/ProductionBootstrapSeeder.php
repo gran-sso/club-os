@@ -49,9 +49,9 @@ class ProductionBootstrapSeeder extends Seeder
 
         // 4. Counters
         $counters = [
-            ['code' => 'COUNTER-1', 'name' => 'Main Reception Counter', 'department_id' => Department::where('code', 'membership')->value('id')],
-            ['code' => 'COUNTER-2', 'name' => 'Bar POS Counter', 'department_id' => Department::where('code', 'bar')->value('id')],
-            ['code' => 'COUNTER-3', 'name' => 'Restaurant & Sports Counter', 'department_id' => Department::where('code', 'food')->value('id')],
+            ['code' => 'COUNTER-1', 'name' => 'Main Reception Counter', 'department_id' => Department::where('code', 'membership')->value('id'), 'pos_mode' => 'standard_pos'],
+            ['code' => 'COUNTER-2', 'name' => 'Bar POS Counter', 'department_id' => Department::where('code', 'bar')->value('id'), 'pos_mode' => 'bar_table_grid'],
+            ['code' => 'COUNTER-3', 'name' => 'Restaurant & Sports Counter', 'department_id' => Department::where('code', 'food')->value('id'), 'pos_mode' => 'standard_pos'],
         ];
         foreach ($counters as $cnt) {
             Counter::firstOrCreate(['code' => $cnt['code']], $cnt);

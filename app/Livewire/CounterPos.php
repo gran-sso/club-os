@@ -63,6 +63,9 @@ class CounterPos extends Component
     public bool $showHeldTabsListModal = false;
     public string $heldTabSearch = '';
 
+    // Bar Counter Table Grid Mode state ('tables' = equal table squares grid, 'order' = active table order)
+    public string $barGridView = 'tables';
+
     // Existing Open Tab Prompt State
     public bool $showExistingTabPromptModal = false;
     public ?int $promptExistingTabId = null;
@@ -134,6 +137,7 @@ class CounterPos extends Component
     public ?string $lastReceiptNumber = null;
     public bool $resetCustomerOnReceiptClose = false;
     public bool $isTableCheckReceipt = false;
+    public bool $isOrderTicketReceipt = false;
     public bool $isShiftHandoverSlip = false;
 
     // Shift Handover & Summary state
@@ -151,6 +155,9 @@ class CounterPos extends Component
 
     // On-Demand Wallet Recharge Modal state
     public bool $showRechargeModal = false;
+
+    // Close Shift / Reconciliation Modal state
+    public bool $showCloseShiftModal = false;
 
     // Notifications
     public ?string $successMessage = null;
@@ -198,8 +205,17 @@ class CounterPos extends Component
                 openingFloatPaise: (int) round($this->openingFloat * 100),
                 notes: $this->shiftNotes
             );
+            $this->activeShift->loadMissing('counter');
+            $this->barGridView = $this->activeShift->counter?->isBarTableGrid() ? 'tables' : 'order';
             $this->successMessage = "Shift {$this->activeShift->shift_number} opened successfully with ₹" . number_format($this->openingFloat, 2) . " opening cash.";
-            $this->dispatch('focus-customer-search');
+            $this->dispatch(
+                'counter-banner-updated',
+                counterName: $this->activeShift->counter?->name ? strtoupper($this->activeShift->counter->name) : null,
+                isBar: $this->isBarTableGridMode(),
+            );
+            if (! $this->isBarTableGridMode()) {
+                $this->dispatch('focus-customer-search');
+            }
         } catch (\Exception $e) {
             $this->errorMessage = $e->getMessage();
         }
@@ -211,6 +227,17 @@ class CounterPos extends Component
             $this->closingCashCounted = round($this->activeShift->calculateExpectedCashPaise() / 100, 2);
             $this->clearMessages();
         }
+    }
+
+    public function openCloseShiftModal(): void
+    {
+        $this->clearMessages();
+        $this->showCloseShiftModal = true;
+    }
+
+    public function closeCloseShiftModal(): void
+    {
+        $this->showCloseShiftModal = false;
     }
 
     public function closeShift(ShiftService $shiftService): void
@@ -274,10 +301,12 @@ class CounterPos extends Component
 
             $this->successMessage = "Shift {$closed->shift_number} closed. Expected: ₹" . number_format($closed->expected_cash_paise / 100, 2) . ", Counted: ₹" . number_format($closed->closing_cash_counted_paise / 100, 2) . ", Discrepancy: ₹" . number_format($closed->discrepancy_paise / 100, 2) . ". Shift Handover Slip is ready to print.";
             $this->activeShift = null;
+            $this->showCloseShiftModal = false;
             $this->closingCashCounted = null;
             $this->shiftNotes = null;
             $this->resetMember();
             $this->clearCart();
+            $this->dispatch('counter-banner-updated', counterName: null, isBar: false);
             $this->dispatch('shift-closed');
         } catch (\Exception $e) {
             $this->errorMessage = $e->getMessage();
@@ -441,6 +470,8 @@ class CounterPos extends Component
             return;
         }
 
+        $this->ensureBarOrderView();
+
         $results = [];
 
         // 1. Search Active Checked-In Room Occupants (Resident Guests & Staying Members)
@@ -567,6 +598,7 @@ class CounterPos extends Component
         $this->clearMessages();
         $res = RoomReservation::with(['facility', 'guest.person', 'sponsorMember.wallet', 'sponsorMember.person', 'sponsorMember.category'])->find($reservationId);
         if ($res) {
+            $this->ensureBarOrderView();
             $this->selectedRoomReservation = $res;
             $this->customerType = 'room_guest';
             $this->selectedGuest = $res->guest;
@@ -675,6 +707,7 @@ class CounterPos extends Component
 
     protected function selectMemberRecord(Member $member, ?Card $card = null): void
     {
+        $this->ensureBarOrderView();
         $this->selectedMember = $member->load(['person', 'category', 'wallet', 'dependents.person']);
         $this->activeCard = $card ?? $member->activeCard;
         $this->memberWalletBalancePaise = (int) ($member->wallet?->balance_paise ?? 0);
@@ -1077,6 +1110,7 @@ class CounterPos extends Component
     protected function addTariffToCartInternal(int $tariffId, bool $skipServingModalCheck = false): void
     {
         $this->clearMessages();
+        $this->ensureBarOrderView();
 
         if ($this->hasOutstandingUnsettledBills) {
             $this->errorMessage = "Ordering locked! Member has outstanding walk-out dues that must be settled first.";
@@ -1402,6 +1436,228 @@ class CounterPos extends Component
         $this->showHeldTabsListModal = false;
     }
 
+    public function isBarTableGridMode(): bool
+    {
+        return (bool) $this->activeShift?->counter?->isBarTableGrid();
+    }
+
+    protected function ensureBarOrderView(): void
+    {
+        if ($this->isBarTableGridMode() && $this->barGridView !== 'order') {
+            $this->barGridView = 'order';
+        }
+    }
+
+    public function openBarTable(string $tableName): void
+    {
+        $this->clearMessages();
+
+        if (! $this->activeShift) {
+            $this->errorMessage = 'Please open a counter shift first.';
+            return;
+        }
+
+        $normalized = mb_strtolower(trim($tableName));
+        $existingTab = PosHeldTab::forShift($this->activeShift->id)
+            ->open()
+            ->get()
+            ->first(fn (PosHeldTab $tab): bool => mb_strtolower(trim((string) $tab->table_identifier)) === $normalized);
+
+        if ($existingTab) {
+            $this->barGridView = 'order';
+            $this->loadHeldTab($existingTab->id);
+            return;
+        }
+
+        $this->resetWorkspaceToNewBill();
+        $this->tableNumber = trim($tableName);
+        $this->tabTableIdentifier = trim($tableName);
+        $this->barGridView = 'order';
+        $this->dispatch('focus-customer-search');
+    }
+
+    public function openWalkUpBarOrder(): void
+    {
+        $this->clearMessages();
+        $this->resetWorkspaceToNewBill();
+        $this->tableNumber = null;
+        $this->tabTableIdentifier = null;
+        $this->barGridView = 'order';
+        $this->dispatch('focus-customer-search');
+    }
+
+    public function returnToBarTableGrid(): void
+    {
+        $this->clearMessages();
+
+        if (! empty($this->cart) && ($this->selectedMember || $this->selectedRoomReservation)) {
+            $tab = $this->upsertCurrentCartTab();
+            $this->successMessage = "Saved {$tab->table_identifier} ({$tab->customer_name}).";
+        }
+
+        $this->resetWorkspaceToNewBill();
+        $this->barGridView = 'tables';
+    }
+
+    protected function upsertCurrentCartTab(): PosHeldTab
+    {
+        $grossPaise = (int) round($this->cartGross * 100);
+        $discountPaise = (int) round($this->cartDiscount * 100);
+        $taxPaise = (int) round($this->cartTax * 100);
+        $netPaise = (int) round($this->cartNet * 100);
+
+        $customerName = $this->selectedRoomReservation
+            ? ($this->selectedGuest?->name ?? $this->selectedRoomReservation->facility->name . ' Resident')
+            : ($this->selectedMember->name ?? 'Member');
+
+        $customerIdentifier = $this->selectedRoomReservation
+            ? $this->selectedRoomReservation->facility->code
+            : ($this->selectedMember->membership_number ?? 'MEMBER');
+
+        $resolvedTable = $this->tableNumber ?: $this->tabTableIdentifier;
+
+        if ($this->activeHeldTabId) {
+            $tab = PosHeldTab::find($this->activeHeldTabId);
+            if ($tab && $tab->status === 'open') {
+                $tab->update([
+                    'table_identifier' => $resolvedTable,
+                    'accompanying_guest_name' => $this->accompanyingGuestName ? trim($this->accompanyingGuestName) : null,
+                    'waiter_id' => $this->selectedWaiterId,
+                    'tip_amount_paise' => (int) round($this->tipAmount * 100),
+                    'notes' => $this->tabNotes,
+                    'cart_items' => $this->cart,
+                    'gross_amount_paise' => $grossPaise,
+                    'discount_amount_paise' => $discountPaise,
+                    'tax_amount_paise' => $taxPaise,
+                    'net_amount_paise' => $netPaise,
+                ]);
+
+                return $tab->fresh();
+            }
+        }
+
+        $nextSeq = PosHeldTab::where('shift_id', $this->activeShift->id)->count() + 1;
+        $tabNumber = sprintf('TAB-%02d', $nextSeq);
+
+        $tab = PosHeldTab::create([
+            'shift_id' => $this->activeShift->id,
+            'counter_id' => $this->selectedCounterId,
+            'tab_number' => $tabNumber,
+            'customer_type' => $this->customerType,
+            'member_id' => $this->selectedMember?->id,
+            'room_reservation_id' => $this->selectedRoomReservation?->id,
+            'guest_id' => $this->selectedGuest?->id,
+            'customer_name' => $customerName,
+            'customer_identifier' => $customerIdentifier,
+            'table_identifier' => $resolvedTable,
+            'accompanying_guest_name' => $this->accompanyingGuestName ? trim($this->accompanyingGuestName) : null,
+            'waiter_id' => $this->selectedWaiterId,
+            'tip_amount_paise' => (int) round($this->tipAmount * 100),
+            'notes' => $this->tabNotes,
+            'cart_items' => $this->cart,
+            'gross_amount_paise' => $grossPaise,
+            'discount_amount_paise' => $discountPaise,
+            'tax_amount_paise' => $taxPaise,
+            'net_amount_paise' => $netPaise,
+            'status' => 'open',
+            'created_by' => auth()->id(),
+        ]);
+
+        $this->activeHeldTabId = $tab->id;
+
+        return $tab;
+    }
+
+    public function printOrderTicketAndParkTab(ReceiptPrinterInterface $printer): void
+    {
+        $this->clearMessages();
+
+        if (! $this->activeShift) {
+            $this->errorMessage = 'Cannot print OT without an active open shift.';
+            return;
+        }
+
+        if (empty($this->cart)) {
+            $this->errorMessage = 'Cannot print OT: order cart is empty.';
+            return;
+        }
+
+        if (! $this->selectedMember && ! $this->selectedRoomReservation) {
+            $this->errorMessage = 'Member-First Policy: Please select a member or room occupant first.';
+            $this->dispatch('focus-customer-search');
+            return;
+        }
+
+        $maxTabs = (int) \App\Domain\Shared\Models\SystemSetting::get('pos_max_held_tabs', config('club.pos.max_held_tabs', 50));
+        $currentOpenCount = PosHeldTab::forShift($this->activeShift->id)->open()->count();
+
+        if (! $this->activeHeldTabId && $currentOpenCount >= $maxTabs) {
+            $this->errorMessage = "Cannot hold bill: Limit of {$maxTabs} concurrent active tabs reached on this shift.";
+            return;
+        }
+
+        $tab = $this->upsertCurrentCartTab();
+
+        $printedMap = is_array($tab->ot_printed_quantities) ? $tab->ot_printed_quantities : [];
+        $newPrintedMap = $printedMap;
+        $deltaItems = [];
+
+        foreach ($this->cart as $item) {
+            $key = ($item['tariff_id'] ?? $item['code'] ?? 'item') . '|' . ($item['serving_name'] ?? '');
+            $currQty = (float) ($item['quantity'] ?? 1);
+            $prevQty = (float) ($printedMap[$key] ?? 0);
+            $diffQty = round($currQty - $prevQty, 2);
+
+            if ($diffQty > 0) {
+                $deltaItems[] = [
+                    'name' => $item['name'] ?? 'Item',
+                    'serving_name' => $item['serving_name'] ?? null,
+                    'quantity' => $diffQty,
+                ];
+                $newPrintedMap[$key] = $currQty;
+            }
+        }
+
+        if (empty($deltaItems)) {
+            $this->errorMessage = "No new items added since OT Round #{$tab->ot_round_count}. Use Table Check [F7] for the full bill or add new items.";
+            return;
+        }
+
+        $round = (int) ($tab->ot_round_count ?? 0) + 1;
+        $tab->update([
+            'ot_round_count' => $round,
+            'ot_printed_quantities' => $newPrintedMap,
+        ]);
+
+        $waiterName = null;
+        if ($this->selectedWaiterId) {
+            $waiter = Waiter::find($this->selectedWaiterId);
+            if ($waiter) {
+                $waiterName = "{$waiter->name} ({$waiter->code})";
+            }
+        }
+
+        $this->receiptContent = $printer->render80mmOrderTicket(
+            items: $deltaItems,
+            customerName: $tab->customer_name,
+            customerIdentifier: $tab->customer_identifier,
+            tableNumber: $tab->table_identifier,
+            waiterName: $waiterName,
+            counterName: $this->activeShift?->counter?->name ?? 'Bar Counter',
+            roundNumber: $round,
+            tabNumber: $tab->tab_number,
+            accompanyingGuestName: $tab->accompanying_guest_name,
+            notes: $tab->notes
+        );
+
+        $this->isOrderTicketReceipt = true;
+        $this->isTableCheckReceipt = false;
+        $this->isShiftHandoverSlip = false;
+        $this->resetCustomerOnReceiptClose = true;
+        $this->showReceiptModal = true;
+        $this->successMessage = "OT Round #{$round} generated for " . ($tab->table_identifier ?: $tab->tab_number) . " ({$tab->customer_name}). Pin on bar desk.";
+    }
+
     public function holdCurrentCart(): void
     {
         $this->clearMessages();
@@ -1430,67 +1686,10 @@ class CounterPos extends Component
             return;
         }
 
-        $grossPaise = (int) round($this->cartGross * 100);
-        $discountPaise = (int) round($this->cartDiscount * 100);
-        $taxPaise = (int) round($this->cartTax * 100);
-        $netPaise = (int) round($this->cartNet * 100);
-
-        $customerName = $this->selectedRoomReservation
-            ? ($this->selectedGuest?->name ?? $this->selectedRoomReservation->facility->name . ' Resident')
-            : ($this->selectedMember->name ?? 'Member');
-
-        $customerIdentifier = $this->selectedRoomReservation
-            ? $this->selectedRoomReservation->facility->code
-            : ($this->selectedMember->membership_number ?? 'MEMBER');
-
-        if ($this->activeHeldTabId) {
-            $tab = PosHeldTab::find($this->activeHeldTabId);
-            if ($tab && $tab->status === 'open') {
-                $tab->update([
-                    'table_identifier' => $this->tableNumber ?: $this->tabTableIdentifier,
-                    'accompanying_guest_name' => $this->accompanyingGuestName ? trim($this->accompanyingGuestName) : null,
-                    'waiter_id' => $this->selectedWaiterId,
-                    'tip_amount_paise' => (int) round($this->tipAmount * 100),
-                    'notes' => $this->tabNotes,
-                    'cart_items' => $this->cart,
-                    'gross_amount_paise' => $grossPaise,
-                    'discount_amount_paise' => $discountPaise,
-                    'tax_amount_paise' => $taxPaise,
-                    'net_amount_paise' => $netPaise,
-                ]);
-
-                $this->successMessage = "Tab #{$tab->tab_number} for {$customerName} updated (₹" . number_format($this->cartNet, 2) . ").";
-            }
-        } else {
-            $nextSeq = PosHeldTab::where('shift_id', $this->activeShift->id)->count() + 1;
-            $tabNumber = sprintf('TAB-%02d', $nextSeq);
-
-            $tab = PosHeldTab::create([
-                'shift_id' => $this->activeShift->id,
-                'counter_id' => $this->selectedCounterId,
-                'tab_number' => $tabNumber,
-                'customer_type' => $this->customerType,
-                'member_id' => $this->selectedMember?->id,
-                'room_reservation_id' => $this->selectedRoomReservation?->id,
-                'guest_id' => $this->selectedGuest?->id,
-                'customer_name' => $customerName,
-                'customer_identifier' => $customerIdentifier,
-                'table_identifier' => $this->tableNumber ?: $this->tabTableIdentifier,
-                'accompanying_guest_name' => $this->accompanyingGuestName ? trim($this->accompanyingGuestName) : null,
-                'waiter_id' => $this->selectedWaiterId,
-                'tip_amount_paise' => (int) round($this->tipAmount * 100),
-                'notes' => $this->tabNotes,
-                'cart_items' => $this->cart,
-                'gross_amount_paise' => $grossPaise,
-                'discount_amount_paise' => $discountPaise,
-                'tax_amount_paise' => $taxPaise,
-                'net_amount_paise' => $netPaise,
-                'status' => 'open',
-                'created_by' => auth()->id(),
-            ]);
-
-            $this->successMessage = "Tab #{$tab->tab_number} parked for {$customerName} (₹" . number_format($this->cartNet, 2) . ").";
-        }
+        $wasUpdate = (bool) $this->activeHeldTabId;
+        $tab = $this->upsertCurrentCartTab();
+        $actionWord = $wasUpdate ? 'updated' : 'parked';
+        $this->successMessage = "Tab #{$tab->tab_number} {$actionWord} for {$tab->customer_name} (₹" . number_format($this->cartNet, 2) . ").";
 
         $this->showHoldTabModal = false;
         $this->resetWorkspaceToNewBill();
@@ -1557,6 +1756,9 @@ class CounterPos extends Component
         );
         $this->recalculateCart();
         $this->showHeldTabsListModal = false;
+        if ($this->isBarTableGridMode()) {
+            $this->barGridView = 'order';
+        }
         $this->successMessage = "Loaded Tab #{$tab->tab_number}: {$tab->customer_name} ({$tab->formatted_net_amount}).";
         $this->dispatch('focus-item-search');
     }
@@ -1592,7 +1794,11 @@ class CounterPos extends Component
         $this->cart = [];
         $this->isGuestSale = false;
         $this->recalculateCart();
-        $this->dispatch('focus-customer-search');
+        if ($this->isBarTableGridMode()) {
+            $this->barGridView = 'tables';
+        } else {
+            $this->dispatch('focus-customer-search');
+        }
     }
 
     public function checkForExistingOpenTab(Member|RoomReservation $customer): void
@@ -1700,6 +1906,7 @@ class CounterPos extends Component
     public function openSettleBillModal(): void
     {
         $this->clearMessages();
+        $this->ensureBarOrderView();
 
         if ($this->hasOutstandingUnsettledBills) {
             $this->errorMessage = "Ordering locked! Member has outstanding walk-out dues that must be settled first.";
@@ -1747,6 +1954,7 @@ class CounterPos extends Component
     public function initiateCheckout(string $tenderTypeStr): void
     {
         $this->clearMessages();
+        $this->ensureBarOrderView();
 
         if ($this->hasOutstandingUnsettledBills) {
             $this->errorMessage = "Ordering locked! Member has outstanding walk-out dues that must be settled first.";
@@ -2013,6 +2221,7 @@ class CounterPos extends Component
         $this->showReceiptModal = false;
         $this->receiptContent = '';
         $this->isTableCheckReceipt = false;
+        $this->isOrderTicketReceipt = false;
         $this->isShiftHandoverSlip = false;
         if ($this->resetCustomerOnReceiptClose) {
             $this->resetWorkspaceToNewBill();
@@ -2529,6 +2738,57 @@ class CounterPos extends Component
                 ->values()
             : collect();
 
+        $isBarTableGridMode = $this->isBarTableGridMode();
+        $barTableCards = collect();
+        $otherBarTabs = collect();
+
+        if ($isBarTableGridMode && $this->activeShift) {
+            $configuredTables = $this->activeShift->counter->getConfiguredTables();
+            $openShiftTabs = PosHeldTab::forShift($this->activeShift->id)
+                ->open()
+                ->orderBy('updated_at', 'desc')
+                ->get();
+
+            $tabsByNormalizedTable = [];
+            foreach ($openShiftTabs as $openTab) {
+                $norm = mb_strtolower(trim((string) $openTab->table_identifier));
+                if ($norm !== '' && ! isset($tabsByNormalizedTable[$norm])) {
+                    $tabsByNormalizedTable[$norm] = $openTab;
+                }
+            }
+
+            $matchedTabIds = [];
+            $barTableCards = collect($configuredTables)->map(function (string $label) use ($tabsByNormalizedTable, &$matchedTabIds): array {
+                $norm = mb_strtolower(trim($label));
+                $tab = $tabsByNormalizedTable[$norm] ?? null;
+                if ($tab) {
+                    $matchedTabIds[] = $tab->id;
+                }
+
+                $pendingOtCount = 0;
+                if ($tab) {
+                    $printedMap = is_array($tab->ot_printed_quantities) ? $tab->ot_printed_quantities : [];
+                    foreach ($tab->cart_items ?? [] as $item) {
+                        $key = ($item['tariff_id'] ?? $item['code'] ?? 'item') . '|' . ($item['serving_name'] ?? '');
+                        $curr = (float) ($item['quantity'] ?? 1);
+                        $prev = (float) ($printedMap[$key] ?? 0);
+                        if ($curr > $prev) {
+                            $pendingOtCount++;
+                        }
+                    }
+                }
+
+                return [
+                    'label' => $label,
+                    'tab' => $tab,
+                    'items_count' => $tab ? count($tab->cart_items ?? []) : 0,
+                    'pending_ot_items' => $pendingOtCount,
+                ];
+            });
+
+            $otherBarTabs = $openShiftTabs->reject(fn (PosHeldTab $t): bool => in_array($t->id, $matchedTabIds, true))->values();
+        }
+
         return view('livewire.counter-pos', [
             'counters' => $counters,
             'tariffs' => $tariffs,
@@ -2536,6 +2796,9 @@ class CounterPos extends Component
             'showQuickPickItems' => $showQuickPickItems,
             'heldTabs' => $heldTabs,
             'totalHeldTabsCount' => $totalHeldTabsCount,
+            'isBarTableGridMode' => $isBarTableGridMode,
+            'barTableCards' => $barTableCards,
+            'otherBarTabs' => $otherBarTabs,
             'pettyCashAccounts' => $pettyCashAccounts,
             'maxHeldTabs' => (int) \App\Domain\Shared\Models\SystemSetting::get('pos_max_held_tabs', config('club.pos.max_held_tabs', 50)),
         ]);
