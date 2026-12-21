@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Accounts;
 
 use App\Domain\Finance\Models\Account;
+use App\Domain\Shared\Enums\AccountType;
+use App\Domain\Shared\Services\LicenseManager;
 use App\Filament\Resources\Accounts\Pages\CreateAccount;
 use App\Filament\Resources\Accounts\Pages\EditAccount;
 use App\Filament\Resources\Accounts\Pages\ListAccounts;
@@ -13,6 +15,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class AccountResource extends Resource
@@ -36,6 +39,51 @@ class AccountResource extends Resource
     protected static int $globalSearchResultsLimit = 5;
 
     protected static ?int $globalSearchSort = 15;
+
+    /**
+     * When full Accounting is not licensed but Counter POS is active (e.g. F&B Edition),
+     * restrict this resource strictly to Petty Cash / Operating Expense Categories (type = expense).
+     */
+    public static function isExpenseHeadOnlyMode(): bool
+    {
+        return ! LicenseManager::isActive('accounting') && LicenseManager::isActive('pos_counter');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return static::isExpenseHeadOnlyMode() ? 'Expense Categories' : 'Chart of Accounts';
+    }
+
+    public static function getNavigationGroup(): string|\UnitEnum|null
+    {
+        return static::isExpenseHeadOnlyMode() ? 'Club Master Setup' : 'Finance & Audit Ledger';
+    }
+
+    public static function getNavigationIcon(): string|BackedEnum|null
+    {
+        return static::isExpenseHeadOnlyMode() ? Heroicon::OutlinedTag : Heroicon::OutlinedScale;
+    }
+
+    public static function getModelLabel(): string
+    {
+        return static::isExpenseHeadOnlyMode() ? 'Expense Category (GL Head)' : 'GL Account / Expense Head';
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return static::isExpenseHeadOnlyMode() ? 'Petty Cash Expense Categories' : 'Chart of Accounts & Expense Heads';
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        if (static::isExpenseHeadOnlyMode()) {
+            $query->where('type', AccountType::EXPENSE->value);
+        }
+
+        return $query;
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -76,7 +124,7 @@ class AccountResource extends Resource
 
     public static function canViewAny(): bool
     {
-        if (! \App\Domain\Shared\Services\LicenseManager::isActive('accounting')) {
+        if (! LicenseManager::isActive('accounting') && ! LicenseManager::isActive('pos_counter')) {
             return false;
         }
 
@@ -87,6 +135,10 @@ class AccountResource extends Resource
 
     public static function canCreate(): bool
     {
+        if (! LicenseManager::isActive('accounting') && ! LicenseManager::isActive('pos_counter')) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasClubPermission('accounts.manage'));
@@ -94,6 +146,11 @@ class AccountResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
+        /** @var Account $record */
+        if (static::isExpenseHeadOnlyMode() && ! static::isExpenseAccount($record)) {
+            return false;
+        }
+
         $user = auth()->user();
 
         return (bool) ($user && $user->hasClubPermission('accounts.manage'));
@@ -102,6 +159,10 @@ class AccountResource extends Resource
     public static function canDelete(Model $record): bool
     {
         /** @var Account $record */
+        if (static::isExpenseHeadOnlyMode() && ! static::isExpenseAccount($record)) {
+            return false;
+        }
+
         $user = auth()->user();
 
         if ($record->is_system) {
@@ -109,6 +170,15 @@ class AccountResource extends Resource
         }
 
         return (bool) ($user && $user->hasClubPermission('accounts.manage'));
+    }
+
+    private static function isExpenseAccount(Account $record): bool
+    {
+        $type = $record->type instanceof AccountType
+            ? $record->type
+            : AccountType::tryFrom((string) $record->type);
+
+        return $type === AccountType::EXPENSE;
     }
 
     public static function getPages(): array

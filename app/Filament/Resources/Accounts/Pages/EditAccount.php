@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Accounts\Pages;
 
 use App\Domain\Finance\Models\Account;
+use App\Domain\Shared\Enums\AccountType;
 use App\Filament\Resources\Accounts\AccountResource;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
@@ -43,6 +44,15 @@ class EditAccount extends EditRecord
                     }
                 }),
         ];
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (AccountResource::isExpenseHeadOnlyMode()) {
+            $data['type'] = AccountType::EXPENSE->value;
+        }
+
+        return $data;
     }
 
     protected function getRedirectUrl(): string

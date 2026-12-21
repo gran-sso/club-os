@@ -2,13 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Finance\Models\Account;
+use App\Domain\Shared\Enums\AccountType;
 use App\Domain\Shared\Models\SystemSetting;
 use App\Domain\Shared\Security\ClubPermissionRegistry;
 use App\Domain\Shared\Services\LicenseManager;
 use App\Filament\Pages\CourtSchedulePage;
 use App\Filament\Pages\FinancialReportsPage;
 use App\Filament\Pages\RoomRackPage;
+use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\Accounts\Pages\CreateAccount;
 use App\Filament\Resources\CourtBookings\CourtBookingResource;
+use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Roles\Pages\EditRole;
 use App\Filament\Resources\RoomReservations\RoomReservationResource;
 use App\Filament\Resources\Users\Pages\EditUser;
@@ -755,5 +760,92 @@ class ProductLicensingTest extends TestCase
         $receptionUser->refresh();
         $this->assertTrue($receptionUser->hasDirectPermission('counter.operate'));
         $this->assertTrue($receptionUser->hasDirectPermission('rooms.manage_reservations'));
+    }
+
+    public function test_fb_pos_only_license_allows_managing_expense_categories_only_while_locking_other_gl_accounts(): void
+    {
+        $admin = User::where('username', 'admin')->firstOrFail();
+        $this->actingAs($admin, 'web');
+
+        $assetAccount = Account::where('code', '1010')->firstOrFail();
+
+        // 1. Membership-only license blocks AccountResource completely
+        $membershipOnlyKey = $this->signTestLicense([
+            'edition' => 'Membership Only',
+            'modules' => ['membership'],
+        ]);
+        LicenseManager::installLicenseKey($membershipOnlyKey);
+
+        $this->assertFalse(AccountResource::canViewAny());
+        $this->assertFalse(AccountResource::canCreate());
+        $this->get('/admin/accounts')->assertForbidden();
+
+        // 2. F&B POS-only license (pos_counter without accounting) unlocks Expense Categories only
+        $fbKey = $this->signTestLicense([
+            'edition' => 'Club OS F&B Edition',
+            'modules' => ['membership', 'pos_counter'],
+        ]);
+        LicenseManager::installLicenseKey($fbKey);
+
+        $this->assertTrue(AccountResource::isExpenseHeadOnlyMode());
+        $this->assertEquals('Expense Categories', AccountResource::getNavigationLabel());
+        $this->assertEquals('Club Master Setup', AccountResource::getNavigationGroup());
+        $this->assertTrue(AccountResource::canViewAny());
+        $this->assertTrue(AccountResource::canCreate());
+        $this->assertFalse(ExpenseResource::canViewAny());
+        $this->assertFalse(AccountResource::canEdit($assetAccount));
+        $this->assertFalse(AccountResource::canDelete($assetAccount));
+
+        // Admin index renders Expense Categories without exposing Asset/Liability ledgers
+        $indexResponse = $this->get('/admin/accounts');
+        $indexResponse->assertOk();
+        $indexResponse->assertSee('EXPENSE CATEGORIES');
+        $indexResponse->assertSee('Electricity &amp; Power Charges (KSEB)', false);
+        $indexResponse->assertDontSee('1010');
+
+        // Direct edit URL for non-expense GL accounts returns 404 due to scoped Eloquent query
+        $this->get("/admin/accounts/{$assetAccount->id}/edit")->assertNotFound();
+
+        // Submitting a non-expense type under F&B Edition is rejected by Select validation
+        Livewire::test(CreateAccount::class)
+            ->fillForm([
+                'code' => '5190',
+                'name' => 'Ice, Soda & Bar Mixers',
+                'type' => AccountType::REVENUE->value,
+                'category' => 'F&B & Bar Operations',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['type']);
+
+        // Creating a category normally defaults and persists strictly as type = expense
+        Livewire::test(CreateAccount::class)
+            ->fillForm([
+                'code' => '5190',
+                'name' => 'Ice, Soda & Bar Mixers',
+                'category' => 'F&B & Bar Operations',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('accounts', [
+            'code' => '5190',
+            'name' => 'Ice, Soda & Bar Mixers',
+            'type' => AccountType::EXPENSE->value,
+            'is_active' => true,
+        ]);
+
+        // 3. Full Accounting license restores complete Chart of Accounts
+        $accountingKey = $this->signTestLicense([
+            'edition' => 'Full Suite',
+            'modules' => ['membership', 'pos_counter', 'accounting'],
+        ]);
+        LicenseManager::installLicenseKey($accountingKey);
+
+        $this->assertFalse(AccountResource::isExpenseHeadOnlyMode());
+        $this->assertEquals('Chart of Accounts', AccountResource::getNavigationLabel());
+        $this->assertEquals('Finance & Audit Ledger', AccountResource::getNavigationGroup());
+        $this->assertTrue(AccountResource::canEdit($assetAccount));
     }
 }

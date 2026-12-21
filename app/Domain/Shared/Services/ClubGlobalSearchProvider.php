@@ -128,11 +128,16 @@ class ClubGlobalSearchProvider implements GlobalSearchProvider
                     && (bool) auth()->user()?->hasAnyClubPermission(['integrations.view', 'integrations.manage']),
             ],
             [
-                'title' => '⚖️ Chart of Accounts & Expense Heads (GL Ledgers & 5000-Series)',
+                'title' => (! LicenseManager::isActive('accounting') && LicenseManager::isActive('pos_counter'))
+                    ? '🏷️ Expense Categories (Petty Cash & Operating Heads)'
+                    : '⚖️ Chart of Accounts & Expense Heads (GL Ledgers & 5000-Series)',
                 'url' => url('/admin/accounts'),
-                'details' => ['Section' => 'Finance & Audit Ledger', 'Action' => 'Manage GL Ledgers & Expense Heads'],
-                'keywords' => ['account', 'accounts', 'chart of accounts', 'coa', 'gl', 'ledger', 'expense head', 'expense heads', '5000', '5100', 'kseb', 'electricity', 'diesel', 'generator', 'maintenance'],
-                'visible' => fn (): bool => LicenseManager::isActive('accounting')
+                'details' => [
+                    'Section' => (! LicenseManager::isActive('accounting') && LicenseManager::isActive('pos_counter')) ? 'Club Master Setup' : 'Finance & Audit Ledger',
+                    'Action' => 'Manage Expense Categories',
+                ],
+                'keywords' => ['account', 'accounts', 'chart of accounts', 'coa', 'gl', 'ledger', 'expense head', 'expense heads', 'expense category', 'petty cash', '5000', '5100', 'kseb', 'electricity', 'diesel', 'generator', 'maintenance'],
+                'visible' => fn (): bool => (LicenseManager::isActive('accounting') || LicenseManager::isActive('pos_counter'))
                     && (bool) auth()->user()?->hasAnyClubPermission(['accounts.view', 'accounts.manage']),
             ],
             [

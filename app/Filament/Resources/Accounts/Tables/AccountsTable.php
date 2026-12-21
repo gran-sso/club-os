@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Accounts\Tables;
 
 use App\Domain\Finance\Models\Account;
 use App\Domain\Shared\Enums\AccountType;
+use App\Filament\Resources\Accounts\AccountResource;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
@@ -18,6 +19,8 @@ class AccountsTable
 {
     public static function configure(Table $table): Table
     {
+        $expenseOnly = AccountResource::isExpenseHeadOnlyMode();
+
         return $table
             ->columns([
                 TextColumn::make('code')
@@ -37,6 +40,7 @@ class AccountsTable
                 TextColumn::make('type')
                     ->label('Classification')
                     ->badge()
+                    ->hidden($expenseOnly)
                     ->colors([
                         'warning' => AccountType::EXPENSE->value,
                         'info' => AccountType::REVENUE->value,
@@ -82,6 +86,7 @@ class AccountsTable
             ->filters([
                 SelectFilter::make('type')
                     ->label('Filter by Type')
+                    ->visible(! $expenseOnly)
                     ->options([
                         AccountType::EXPENSE->value => 'Expenses (5000s)',
                         AccountType::REVENUE->value => 'Revenue (4000s)',
