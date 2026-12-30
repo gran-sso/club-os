@@ -26,7 +26,7 @@ class FacilitySubscriptionForm
             ->columns(1)
             ->components([
                 Section::make('Member & Sports Facility Selection')
-                    ->description('Select the club member and sports facility plan (Badminton or Gym).')
+                    ->description('Select the club member and sports facility plan (Badminton, Swimming Pool, or Gym).')
                     ->columnSpanFull()
                     ->schema([
                         Grid::make(2)->schema([
@@ -50,6 +50,7 @@ class FacilitySubscriptionForm
                                 ->required()
                                 ->options([
                                     'badminton' => 'Badminton Court',
+                                    'swimming_pool' => 'Swimming Pool',
                                     'gym' => 'Gymnasium & Health Club',
                                 ])
                                 ->default('badminton')
@@ -61,8 +62,9 @@ class FacilitySubscriptionForm
                                 ->label('Subscription Duration')
                                 ->required()
                                 ->options([
-                                    'monthly' => 'Monthly Plan (Calendar Month)',
-                                    'annual' => 'Annual Plan (1 Full Calendar Year)',
+                                    'monthly' => 'Monthly Plan (1 Month)',
+                                    'half_yearly' => 'Half-Yearly Plan (6 Months)',
+                                    'annual' => 'Annual / Financial-Year Plan',
                                 ])
                                 ->default('monthly')
                                 ->live()
@@ -84,6 +86,7 @@ class FacilitySubscriptionForm
                                     ->orWhere('code', 'LIKE', '%PLAN%')
                                     ->orWhere('code', 'LIKE', '%GYM%')
                                     ->orWhere('code', 'LIKE', '%BADMINTON%')
+                                    ->orWhere('code', 'LIKE', '%POOL%')
                                     ->pluck('name', 'id'))
                                 ->searchable()
                                 ->preload()
@@ -109,7 +112,7 @@ class FacilitySubscriptionForm
                             DatePicker::make('starts_at')
                                 ->label('Start Date')
                                 ->required()
-                                ->default(now()->toDateString())
+                                ->default(fn () => app(SubscriptionService::class)->calculateStartDate()->toDateString())
                                 ->live()
                                 ->afterStateUpdated(function ($get, $set, $state) {
                                     if ($state) {
@@ -121,13 +124,18 @@ class FacilitySubscriptionForm
                                         $set('ends_at', $end->toDateString());
                                     }
                                 })
-                                ->helperText('Date the member begins accessing the facility.'),
+                                ->helperText('Auto-computed from club Subscription Start policy (Purchase Date or FY Start).'),
 
                             DatePicker::make('ends_at')
                                 ->label('Expiry Date (Valid Until)')
                                 ->required()
-                                ->default(now()->addMonth()->toDateString())
-                                ->helperText('Access expires at end of day (23:59:59) preceding this date.'),
+                                ->default(function () {
+                                    $svc = app(SubscriptionService::class);
+                                    $start = $svc->calculateStartDate();
+
+                                    return $svc->calculateEndDate('monthly', $start)->toDateString();
+                                })
+                                ->helperText('Access expires at end of day (23:59:59) preceding this date (respecting club FY end policy).'),
                         ]),
 
                         Grid::make(2)->schema([

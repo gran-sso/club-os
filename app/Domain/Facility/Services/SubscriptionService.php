@@ -20,6 +20,7 @@ use App\Domain\Shared\Enums\TenderType;
 use App\Domain\Shared\Exceptions\InsufficientFundsException;
 use App\Domain\Shared\Exceptions\ShiftNotOpenException;
 use App\Domain\Shared\Exceptions\UnauthorizedActionException;
+use App\Domain\Shared\Models\SystemSetting;
 use App\Domain\Shared\Services\BusinessDateService;
 use App\Domain\Tariff\Models\Tariff;
 use App\Models\User;
@@ -31,36 +32,129 @@ use InvalidArgumentException;
 
 class SubscriptionService
 {
+    public const START_MODE_PURCHASE_DATE = 'purchase_date';
+    public const START_MODE_FY_START = 'fy_start';
+
+    public const END_MODE_FIXED_TENURE = 'fixed_tenure';
+    public const END_MODE_FY_END = 'fy_end';
+    public const END_MODE_TENURE_CAPPED_AT_FY_END = 'tenure_capped_at_fy_end';
+
     /**
-     * Calculate precise exclusive end boundary following calendar month/year rules (D12).
+     * Read configured club subscription cycle & financial-year rules from SystemSettings.
+     *
+     * @return array{fy_start_month: int, start_mode: string, end_mode: string}
      */
-    public function calculateEndDate(string $planType, CarbonInterface $startDate): Carbon
+    public function getSubscriptionCycleSettings(): array
     {
-        $start = Carbon::parse($startDate)->startOfDay();
-
-        if ($planType === 'monthly') {
-            if ($start->isEndOfMonth()) {
-                // If starting on month-end (e.g. Jan 31), covers up to end of next month (Feb 28/29), exclusive end March 1
-                return $start->copy()->addMonthNoOverflow()->endOfMonth()->addDay()->startOfDay();
-            }
-
-            return $start->copy()->addMonth()->startOfDay();
+        $fyMonth = (int) SystemSetting::get('financial_year_start_month', 4);
+        if ($fyMonth < 1 || $fyMonth > 12) {
+            $fyMonth = 4;
         }
 
-        if ($planType === 'annual') {
-            if ($start->format('m-d') === '02-29') {
-                // Starting on leap day, full year covers through Feb 28 next year, exclusive end March 1
-                return $start->copy()->addYearNoOverflow()->addDay()->startOfDay();
-            }
-
-            return $start->copy()->addYear()->startOfDay();
+        $startMode = (string) SystemSetting::get('subscription_start_mode', self::START_MODE_PURCHASE_DATE);
+        if (! in_array($startMode, [self::START_MODE_PURCHASE_DATE, self::START_MODE_FY_START], true)) {
+            $startMode = self::START_MODE_PURCHASE_DATE;
         }
 
-        throw new InvalidArgumentException("Unknown plan type: {$planType}");
+        $endMode = (string) SystemSetting::get('subscription_end_mode', self::END_MODE_FIXED_TENURE);
+        if (! in_array($endMode, [self::END_MODE_FIXED_TENURE, self::END_MODE_FY_END, self::END_MODE_TENURE_CAPPED_AT_FY_END], true)) {
+            $endMode = self::END_MODE_FIXED_TENURE;
+        }
+
+        return [
+            'fy_start_month' => $fyMonth,
+            'start_mode' => $startMode,
+            'end_mode' => $endMode,
+        ];
     }
 
     /**
-     * Create facility subscription (Gym or Badminton).
+     * Compute Financial Year inclusive start & exclusive end boundary containing $referenceDate.
+     *
+     * @return array{start: Carbon, end_exclusive: Carbon}
+     */
+    public function getFinancialYearBounds(CarbonInterface $referenceDate, ?int $fyStartMonth = null): array
+    {
+        $month = $fyStartMonth ?? $this->getSubscriptionCycleSettings()['fy_start_month'];
+        $month = max(1, min(12, $month));
+
+        $ref = Carbon::parse($referenceDate)->startOfDay();
+        $fyYear = $ref->month >= $month ? $ref->year : ($ref->year - 1);
+
+        $start = Carbon::create($fyYear, $month, 1)->startOfDay();
+        $endExclusive = $start->copy()->addYear()->startOfDay();
+
+        return [
+            'start' => $start,
+            'end_exclusive' => $endExclusive,
+        ];
+    }
+
+    /**
+     * Resolve subscription start date according to configured start policy.
+     *
+     * @param  array{fy_start_month?: int, start_mode?: string, end_mode?: string}|null  $settingsOverride
+     */
+    public function calculateStartDate(
+        ?CarbonInterface $referenceDate = null,
+        ?CarbonInterface $existingLatestEndsAt = null,
+        ?array $settingsOverride = null
+    ): Carbon {
+        $ref = $referenceDate ? Carbon::parse($referenceDate)->startOfDay() : now()->startOfDay();
+        $settings = array_merge($this->getSubscriptionCycleSettings(), $settingsOverride ?? []);
+
+        if ($existingLatestEndsAt !== null) {
+            $latest = Carbon::parse($existingLatestEndsAt)->startOfDay();
+            if ($latest->gt($ref)) {
+                return $latest;
+            }
+        }
+
+        if ($settings['start_mode'] === self::START_MODE_FY_START) {
+            return $this->getFinancialYearBounds($ref, (int) $settings['fy_start_month'])['start'];
+        }
+
+        return $ref;
+    }
+
+    /**
+     * Calculate precise exclusive end boundary following plan tenure and configured Financial Year rules (D12).
+     *
+     * @param  array{fy_start_month?: int, start_mode?: string, end_mode?: string}|null  $settingsOverride
+     */
+    public function calculateEndDate(string $planType, CarbonInterface $startDate, ?array $settingsOverride = null): Carbon
+    {
+        $start = Carbon::parse($startDate)->startOfDay();
+        $settings = array_merge($this->getSubscriptionCycleSettings(), $settingsOverride ?? []);
+
+        $fixedEnd = match ($planType) {
+            'monthly' => $start->isEndOfMonth()
+                ? $start->copy()->addMonthNoOverflow()->endOfMonth()->addDay()->startOfDay()
+                : $start->copy()->addMonth()->startOfDay(),
+            'half_yearly' => $start->isEndOfMonth()
+                ? $start->copy()->addMonthsNoOverflow(6)->endOfMonth()->addDay()->startOfDay()
+                : $start->copy()->addMonthsNoOverflow(6)->startOfDay(),
+            'annual' => $start->format('m-d') === '02-29'
+                ? $start->copy()->addYearNoOverflow()->addDay()->startOfDay()
+                : $start->copy()->addYear()->startOfDay(),
+            default => throw new InvalidArgumentException("Unknown plan type: {$planType}"),
+        };
+
+        if ($settings['end_mode'] === self::END_MODE_FY_END) {
+            return $this->getFinancialYearBounds($start, (int) $settings['fy_start_month'])['end_exclusive'];
+        }
+
+        if ($settings['end_mode'] === self::END_MODE_TENURE_CAPPED_AT_FY_END) {
+            $fyEnd = $this->getFinancialYearBounds($start, (int) $settings['fy_start_month'])['end_exclusive'];
+
+            return $fixedEnd->lt($fyEnd) ? $fixedEnd : $fyEnd;
+        }
+
+        return $fixedEnd;
+    }
+
+    /**
+     * Create facility subscription (Gym, Badminton, or Swimming Pool).
      * Enforces active base club membership prerequisite (Scenario A03) and confirmed payment.
      */
     public function createSubscription(
@@ -80,9 +174,10 @@ class SubscriptionService
 
         return DB::transaction(function () use ($member, $facilityCode, $planType, $tariff, $receipt, $startDate, $user) {
             $lockedMember = Member::where('id', $member->id)->lockForUpdate()->firstOrFail();
-            $start = $startDate ? Carbon::parse($startDate)->startOfDay() : now()->startOfDay();
+            $reference = $startDate ? Carbon::parse($startDate)->startOfDay() : now()->startOfDay();
+            $start = $startDate ? $reference : $this->calculateStartDate($reference);
 
-            if (!$lockedMember->isActive($start)) {
+            if (!$lockedMember->isActive($reference)) {
                 throw new MembershipRequiredException("Cannot create sports subscription: member {$lockedMember->membership_number} base membership is not active or has expired.");
             }
             $end = $this->calculateEndDate($planType, $start);
@@ -206,11 +301,13 @@ class SubscriptionService
 
         $facilityCode = match (true) {
             str_contains($haystack, 'badminton') => 'badminton',
+            str_contains($haystack, 'swimming') || str_contains($haystack, 'pool') => 'swimming_pool',
             str_contains($haystack, 'gym') => 'gym',
             default => null,
         };
 
         $planType = match (true) {
+            str_contains($haystack, 'half_yearly') || str_contains($haystack, 'half-yearly') || str_contains($haystack, 'half yearly') || str_contains($haystack, 'semi-annual') || str_contains($haystack, 'semi annual') || str_contains($haystack, '6 month') || str_contains($haystack, '6-month') || str_contains($haystack, '6m') => 'half_yearly',
             str_contains($haystack, 'annual') || str_contains($haystack, 'yearly') || str_contains($haystack, 'year') => 'annual',
             str_contains($haystack, 'month') => 'monthly',
             default => null,
@@ -325,14 +422,16 @@ class SubscriptionService
 
             // 2. Lock member & validate base club membership
             $lockedMember = Member::with('wallet')->where('id', $member->id)->lockForUpdate()->firstOrFail();
-            $start = $startDate ? Carbon::parse($startDate)->startOfDay() : now()->startOfDay();
+            $today = now()->startOfDay();
+            $start = $startDate ? Carbon::parse($startDate)->startOfDay() : $this->calculateStartDate($today);
             $end = $endDate ? Carbon::parse($endDate)->startOfDay() : $this->calculateEndDate($planType, $start);
 
             if ($end->lte($start)) {
                 throw new InvalidArgumentException('Plan expiration date must be strictly after the start date.');
             }
 
-            if ($status === 'active' && !$lockedMember->isActive($start)) {
+            $activeCheckDate = $start->lt($today) ? $today : $start;
+            if ($status === 'active' && !$lockedMember->isActive($activeCheckDate)) {
                 throw new MembershipRequiredException("Cannot activate sports subscription: member {$lockedMember->membership_number} base membership is inactive or expired.");
             }
 
@@ -572,12 +671,12 @@ class SubscriptionService
                 ->where('ends_at', '>', $today->toDateString())
                 ->max('ends_at');
 
-            $start = $latestEndsAt
-                ? Carbon::parse($latestEndsAt)->startOfDay()
-                : $today;
+            $latestEndCarbon = $latestEndsAt ? Carbon::parse($latestEndsAt)->startOfDay() : null;
+            $start = $this->calculateStartDate($today, $latestEndCarbon);
 
-            if (!$lockedMember->isActive($start)) {
-                throw new MembershipRequiredException("Cannot activate {$plan['facility_code']} plan: member {$lockedMember->membership_number} base membership is not active or expires before {$start->toDateString()}.");
+            $activeCheckDate = $start->lt($today) ? $today : $start;
+            if (!$lockedMember->isActive($activeCheckDate)) {
+                throw new MembershipRequiredException("Cannot activate {$plan['facility_code']} plan: member {$lockedMember->membership_number} base membership is not active or expires before {$activeCheckDate->toDateString()}.");
             }
 
             $periods = max(1, (int) round((float) $billLine->quantity));

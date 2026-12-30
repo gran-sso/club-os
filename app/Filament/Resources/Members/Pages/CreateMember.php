@@ -82,7 +82,9 @@ class CreateMember extends CreateRecord
             $totalPaise = (int) round(($admissionFeeRupees + $annualFeeRupees) * 100);
 
             $joinedDate = $member->joined_at ?? now();
-            $validUntil = !empty($data['valid_until']) ? $data['valid_until'] : Carbon::parse($joinedDate)->addYear()->endOfDay()->toDateString();
+            $validUntil = !empty($data['valid_until'])
+                ? $data['valid_until']
+                : MemberService::resolveAnnualValidUntilDate(Carbon::parse($joinedDate), 1);
 
             $tender = match ($data['fee_tender_type'] ?? 'cash') {
                 'digital' => TenderType::DIGITAL,

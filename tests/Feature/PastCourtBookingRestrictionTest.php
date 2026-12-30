@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Facility\Models\CourtBooking;
+use App\Domain\Facility\Models\FacilitySubscription;
 use App\Domain\Facility\Services\CourtBookingService;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Tariff\Models\Facility;
@@ -73,6 +74,16 @@ class PastCourtBookingRestrictionTest extends TestCase
     public function test_court_booking_service_allows_booking_for_future_slot(): void
     {
         Carbon::setTestNow('2026-11-09 10:00:00');
+
+        $badmintonTariff = \App\Domain\Tariff\Models\Tariff::where('code', 'BADMINTON-MONTHLY')->firstOrFail();
+        app(\App\Domain\Facility\Services\SubscriptionService::class)->createSubscription(
+            $this->member,
+            'badminton',
+            'monthly',
+            $badmintonTariff,
+            null,
+            '2026-11-01'
+        );
 
         $service = app(CourtBookingService::class);
         $today = '2026-11-09';
@@ -192,6 +203,7 @@ class PastCourtBookingRestrictionTest extends TestCase
     public function test_filament_resource_form_accepts_future_time_slot(): void
     {
         Carbon::setTestNow('2026-11-09 10:00:00');
+        $this->member->wallet?->update(['balance_paise' => 100000]);
 
         Livewire::actingAs($this->admin)
             ->test(CreateCourtBooking::class)
@@ -200,7 +212,7 @@ class PastCourtBookingRestrictionTest extends TestCase
                 'member_id' => $this->member->id,
                 'booking_date' => '2026-11-09',
                 'start_time' => '18:00:00', // Future slot
-                'is_plan_covered' => true,
+                'tender_type' => 'prepaid',
                 'status' => 'confirmed',
             ])
             ->call('create')

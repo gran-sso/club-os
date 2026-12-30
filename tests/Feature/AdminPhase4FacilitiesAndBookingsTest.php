@@ -140,15 +140,18 @@ class AdminPhase4FacilitiesAndBookingsTest extends TestCase
         $admin = User::where('email', 'admin@malabarclub.local')->firstOrFail();
         $court = Facility::where('type', 'court')->firstOrFail();
         $member = Member::where('membership_number', 'MC-001')->firstOrFail();
+        $member->wallet?->update(['balance_paise' => 100000]);
+
+        $futureDate = now()->addDays(2)->toDateString();
 
         \Livewire\Livewire::actingAs($admin)
             ->test(\App\Filament\Resources\CourtBookings\Pages\CreateCourtBooking::class)
             ->fillForm([
                 'facility_id' => $court->id,
                 'member_id' => $member->id,
-                'booking_date' => '2026-11-25',
+                'booking_date' => $futureDate,
                 'start_time' => '07:00:00',
-                'is_plan_covered' => true,
+                'tender_type' => 'prepaid',
                 'status' => 'confirmed',
                 'notes' => 'Early morning singles practice session',
             ])
@@ -156,7 +159,7 @@ class AdminPhase4FacilitiesAndBookingsTest extends TestCase
             ->assertHasNoFormErrors();
 
         $booking = CourtBooking::where('facility_id', $court->id)
-            ->where('booking_date', '2026-11-25')
+            ->where('booking_date', $futureDate)
             ->where('start_time', '07:00:00')
             ->first();
 
@@ -164,6 +167,8 @@ class AdminPhase4FacilitiesAndBookingsTest extends TestCase
         $this->assertEquals('08:00:00', $booking->end_time);
         $this->assertEquals($member->id, $booking->member_id);
         $this->assertEquals('confirmed', $booking->status);
+        $this->assertGreaterThan(0, $booking->fee_paise);
+        $this->assertNotNull($booking->bill_id);
     }
 }
 

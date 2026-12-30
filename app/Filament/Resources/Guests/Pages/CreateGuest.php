@@ -51,9 +51,13 @@ class CreateGuest extends CreateRecord
         $facilityCode = $data['pass_facility_code'] ?? 'bar_card_room';
         $tariffCode = match ($facilityCode) {
             'badminton' => 'GUEST-BADMINTON-ENTRY',
+            'swimming_pool' => 'GUEST-POOL-ENTRY',
             'gym' => 'GUEST-GYM-ENTRY',
             default => 'GUEST-BAR-ENTRY',
         };
+        $departmentCode = in_array($facilityCode, ['badminton', 'swimming_pool', 'gym'], true)
+            ? 'sports'
+            : 'card_room';
 
         $tariff = Tariff::where('code', $tariffCode)->first();
         $ratePaise = $tariff ? $tariff->rate_paise : 20000;
@@ -76,7 +80,7 @@ class CreateGuest extends CreateRecord
         $bill = $billingService->createDraftBill(
             shift: $shift,
             customer: $record,
-            departmentCode: 'card_room',
+            departmentCode: $departmentCode,
             items: [
                 [
                     'item_name' => $tariff?->name ?? 'Guest Admission Pass',

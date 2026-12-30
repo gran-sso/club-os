@@ -56,9 +56,16 @@ class SystemSettingsPage extends Page
     public string $courtOpeningTime = '06:00';
     public string $courtClosingTime = '21:00';
     public int $courtAdvanceBookingDays = 7;
+    public string $poolOpeningTime = '06:00';
+    public string $poolClosingTime = '20:00';
     public float $guestBarEntryFee = 200.00;
     public float $guestBadmintonEntryFee = 100.00;
+    public float $guestPoolEntryFee = 200.00;
     public float $guestGymEntryFee = 150.00;
+    public int $financialYearStartMonth = 4;
+    public string $subscriptionStartMode = 'purchase_date';
+    public string $subscriptionEndMode = 'fixed_tenure';
+    public string $membershipCycleMode = 'rolling';
 
     // Tab 4: Tally Prime & Local Integrations
     public string $tallyDriver = 'simulator';
@@ -78,6 +85,9 @@ class SystemSettingsPage extends Page
     public bool $enableTurnstileGate = false;
     public string $entranceAccessMode = 'reception';
     public string $guestPassVerificationMode = 'reception';
+    public string $accessBridgeDriver = 'simulator';
+    public int $accessBridgeMaxOfflineMinutes = 240;
+    public int $facilityRescanCooldownSeconds = 15;
 
     // Tab 6: Audit Trail & Security
     public int $auditLogRetentionDays = 30;
@@ -133,9 +143,16 @@ class SystemSettingsPage extends Page
         $this->courtOpeningTime = (string) SystemSetting::get('court_opening_time', '06:00');
         $this->courtClosingTime = (string) SystemSetting::get('court_closing_time', '21:00');
         $this->courtAdvanceBookingDays = (int) SystemSetting::get('court_advance_booking_days', 7);
+        $this->poolOpeningTime = (string) SystemSetting::get('pool_opening_time', '06:00');
+        $this->poolClosingTime = (string) SystemSetting::get('pool_closing_time', '20:00');
         $this->guestBarEntryFee = (float) SystemSetting::get('guest_bar_entry_fee', 200.00);
         $this->guestBadmintonEntryFee = (float) SystemSetting::get('guest_badminton_entry_fee', 100.00);
+        $this->guestPoolEntryFee = (float) SystemSetting::get('guest_pool_entry_fee', 200.00);
         $this->guestGymEntryFee = (float) SystemSetting::get('guest_gym_entry_fee', 150.00);
+        $this->financialYearStartMonth = (int) SystemSetting::get('financial_year_start_month', 4);
+        $this->subscriptionStartMode = (string) SystemSetting::get('subscription_start_mode', 'purchase_date');
+        $this->subscriptionEndMode = (string) SystemSetting::get('subscription_end_mode', 'fixed_tenure');
+        $this->membershipCycleMode = (string) SystemSetting::get('membership_cycle_mode', 'rolling');
 
         // Tab 4
         $this->tallyDriver = (string) SystemSetting::get('tally_driver', config('services.tally.driver', 'simulator'));
@@ -154,6 +171,9 @@ class SystemSettingsPage extends Page
         $this->enableTurnstileGate = SystemSetting::getBool('enable_turnstile_gate', false);
         $this->entranceAccessMode = (string) SystemSetting::get('entrance_access_mode', 'reception');
         $this->guestPassVerificationMode = (string) SystemSetting::get('guest_pass_verification_mode', 'reception');
+        $this->accessBridgeDriver = (string) SystemSetting::get('access_bridge_driver', app()->environment('production') ? 'http_lan_bridge' : 'simulator');
+        $this->accessBridgeMaxOfflineMinutes = (int) SystemSetting::get('access_bridge_max_offline_minutes', 240);
+        $this->facilityRescanCooldownSeconds = (int) SystemSetting::get('facility_rescan_cooldown_seconds', 15);
 
         // Tab 6
         $this->auditLogRetentionDays = (int) SystemSetting::get('audit_log_retention_days', 30);
@@ -179,6 +199,13 @@ class SystemSettingsPage extends Page
                 'maxWalletRecharge' => 'required|numeric|min:1000',
                 'lostCardFee' => 'required|numeric|min:0',
                 'posMaxHeldTabs' => 'required|integer|min:1|max:500',
+                'financialYearStartMonth' => 'required|integer|min:1|max:12',
+                'subscriptionStartMode' => 'required|in:purchase_date,fy_start',
+                'subscriptionEndMode' => 'required|in:fixed_tenure,fy_end,tenure_capped_at_fy_end',
+                'membershipCycleMode' => 'required|in:rolling,financial_year',
+                'accessBridgeDriver' => 'required|in:simulator,http_lan_bridge',
+                'accessBridgeMaxOfflineMinutes' => 'required|integer|min:1|max:1440',
+                'facilityRescanCooldownSeconds' => 'required|integer|min:0|max:300',
                 'tallyHost' => 'required|string',
                 'tallyPort' => 'required|numeric|min:1|max:65535',
                 'tallyCompany' => 'required|string',
@@ -242,9 +269,16 @@ class SystemSettingsPage extends Page
         SystemSetting::set('court_opening_time', $this->courtOpeningTime, 'facilities');
         SystemSetting::set('court_closing_time', $this->courtClosingTime, 'facilities');
         SystemSetting::set('court_advance_booking_days', $this->courtAdvanceBookingDays, 'facilities');
+        SystemSetting::set('pool_opening_time', $this->poolOpeningTime, 'facilities');
+        SystemSetting::set('pool_closing_time', $this->poolClosingTime, 'facilities');
         SystemSetting::set('guest_bar_entry_fee', $this->guestBarEntryFee, 'facilities');
         SystemSetting::set('guest_badminton_entry_fee', $this->guestBadmintonEntryFee, 'facilities');
+        SystemSetting::set('guest_pool_entry_fee', $this->guestPoolEntryFee, 'facilities');
         SystemSetting::set('guest_gym_entry_fee', $this->guestGymEntryFee, 'facilities');
+        SystemSetting::set('financial_year_start_month', (int) $this->financialYearStartMonth, 'facilities');
+        SystemSetting::set('subscription_start_mode', $this->subscriptionStartMode, 'facilities');
+        SystemSetting::set('subscription_end_mode', $this->subscriptionEndMode, 'facilities');
+        SystemSetting::set('membership_cycle_mode', $this->membershipCycleMode, 'facilities');
 
         $cleanHost = $this->sanitizeTallyHost($this->tallyHost);
         $this->tallyHost = $cleanHost;
@@ -271,6 +305,9 @@ class SystemSettingsPage extends Page
         SystemSetting::set('enable_turnstile_gate', $this->enableTurnstileGate ? '1' : '0', 'hardware');
         SystemSetting::set('entrance_access_mode', $this->enableTurnstileGate ? 'automated_turnstile' : 'reception', 'hardware');
         SystemSetting::set('guest_pass_verification_mode', $this->guestPassVerificationMode, 'hardware');
+        SystemSetting::set('access_bridge_driver', $this->accessBridgeDriver, 'hardware');
+        SystemSetting::set('access_bridge_max_offline_minutes', (int) $this->accessBridgeMaxOfflineMinutes, 'hardware');
+        SystemSetting::set('facility_rescan_cooldown_seconds', (int) $this->facilityRescanCooldownSeconds, 'hardware');
 
         // Save Tab 6
         SystemSetting::set('audit_log_retention_days', (int) $this->auditLogRetentionDays, 'security');
@@ -355,9 +392,16 @@ class SystemSettingsPage extends Page
         $this->courtOpeningTime = '06:00';
         $this->courtClosingTime = '21:00';
         $this->courtAdvanceBookingDays = 7;
+        $this->poolOpeningTime = '06:00';
+        $this->poolClosingTime = '20:00';
         $this->guestBarEntryFee = 200.00;
         $this->guestBadmintonEntryFee = 100.00;
+        $this->guestPoolEntryFee = 200.00;
         $this->guestGymEntryFee = 150.00;
+        $this->financialYearStartMonth = 4;
+        $this->subscriptionStartMode = 'purchase_date';
+        $this->subscriptionEndMode = 'fixed_tenure';
+        $this->membershipCycleMode = 'rolling';
 
         $this->receiptPaperWidth = '80mm';
         $this->autoPrintReceipt = false;
@@ -366,6 +410,9 @@ class SystemSettingsPage extends Page
         $this->enableTurnstileGate = false;
         $this->entranceAccessMode = 'reception';
         $this->guestPassVerificationMode = 'reception';
+        $this->accessBridgeDriver = app()->environment('production') ? 'http_lan_bridge' : 'simulator';
+        $this->accessBridgeMaxOfflineMinutes = 240;
+        $this->facilityRescanCooldownSeconds = 15;
 
         $this->auditLogRetentionDays = 30;
 

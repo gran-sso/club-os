@@ -74,7 +74,7 @@ class MembershipFeeCollectionTest extends TestCase
                 'membership_number' => 'MC-TEST-FEE-02',
                 'membership_category_id' => $this->category->id,
                 'status' => 'active',
-                'joined_at' => '2026-01-15',
+                'joined_at' => now()->subMonths(2)->toDateString(),
                 'collect_initial_fee' => true,
                 'admission_fee_amount_rupees' => 50000,
                 'annual_fee_amount_rupees' => 12000,

@@ -566,9 +566,11 @@ class FinancialReportService
 
         $gymSubs = $subs->where('facility_code', 'gym');
         $badmintonSubs = $subs->where('facility_code', 'badminton');
+        $poolSubs = $subs->where('facility_code', 'swimming_pool');
 
         $gymRevenue = (int) $gymSubs->sum('total_fee_paise');
         $badmintonSubRevenue = (int) $badmintonSubs->sum('total_fee_paise');
+        $poolRevenue = (int) $poolSubs->sum('total_fee_paise');
 
         // 2. Court Bookings in period
         $bookings = CourtBooking::whereBetween('booking_date', [$startDateStr, $endDateStr])
@@ -585,25 +587,34 @@ class FinancialReportService
             ->where('item_name', 'LIKE', '%Guest%')
             ->sum('line_total_paise');
 
-        $totalSportsRevenue = $gymRevenue + $badmintonSubRevenue + $courtFeesCollected + (int) $guestPassBills;
+        $totalSportsRevenue = $gymRevenue + $badmintonSubRevenue + $poolRevenue + $courtFeesCollected + (int) $guestPassBills;
 
         return [
             'period' => ['start_date' => $startDateStr, 'end_date' => $endDateStr],
             'gym' => [
                 'subscriptions_count' => $gymSubs->count(),
                 'monthly_count' => $gymSubs->where('plan_type', 'monthly')->count(),
+                'half_yearly_count' => $gymSubs->where('plan_type', 'half_yearly')->count(),
                 'annual_count' => $gymSubs->where('plan_type', 'annual')->count(),
                 'revenue_paise' => $gymRevenue,
             ],
             'badminton' => [
                 'subscriptions_count' => $badmintonSubs->count(),
                 'monthly_count' => $badmintonSubs->where('plan_type', 'monthly')->count(),
+                'half_yearly_count' => $badmintonSubs->where('plan_type', 'half_yearly')->count(),
                 'annual_count' => $badmintonSubs->where('plan_type', 'annual')->count(),
                 'subscription_revenue_paise' => $badmintonSubRevenue,
                 'total_court_slots_booked' => $bookings->count(),
                 'plan_covered_slots_count' => $planCoveredCount,
                 'paid_court_slots_count' => $paidBookings->count(),
                 'court_fees_collected_paise' => $courtFeesCollected,
+            ],
+            'swimming_pool' => [
+                'subscriptions_count' => $poolSubs->count(),
+                'monthly_count' => $poolSubs->where('plan_type', 'monthly')->count(),
+                'half_yearly_count' => $poolSubs->where('plan_type', 'half_yearly')->count(),
+                'annual_count' => $poolSubs->where('plan_type', 'annual')->count(),
+                'revenue_paise' => $poolRevenue,
             ],
             'guest_passes_paise' => (int) $guestPassBills,
             'summary' => [

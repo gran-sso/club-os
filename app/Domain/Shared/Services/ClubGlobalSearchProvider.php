@@ -113,6 +113,14 @@ class ClubGlobalSearchProvider implements GlobalSearchProvider
                     && (bool) auth()->user()?->hasClubPermission('reports.view'),
             ],
             [
+                'title' => '🪪 Facility Check-In & Card Desk (Pool, Gym, Court, Card Room)',
+                'url' => url('/admin/facility-check-in'),
+                'details' => ['Section' => 'Operations & Front Desk', 'Action' => 'Tap Card / Admit Member'],
+                'keywords' => ['facility', 'check in', 'pool', 'swimming pool', 'gym', 'card room', 'rfid', 'tap card', 'gate'],
+                'visible' => fn (): bool => (LicenseManager::isActive('sports') || LicenseManager::isActive('hardware_access'))
+                    && (bool) auth()->user()?->hasAnyClubPermission(['courts.view_schedule', 'courts.manage_bookings', 'facilities.view', 'counter.operate']),
+            ],
+            [
                 'title' => '⚙️ Club System Settings (Bylaws, GSTIN & Identity)',
                 'url' => url('/admin/settings'),
                 'details' => ['Section' => 'System & Access Control', 'Action' => 'Configure Club Profile & Policies'],

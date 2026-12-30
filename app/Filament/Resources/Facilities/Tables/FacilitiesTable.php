@@ -22,10 +22,27 @@ class FacilitiesTable
                 TextColumn::make('type')
                     ->label('Type')
                     ->badge()
+                    ->formatStateUsing(fn ($state) => match ($state) {
+                        'swimming_pool' => 'Swimming Pool',
+                        'hall' => 'Hall / Venue',
+                        'card_room' => 'Card Room',
+                        default => ucfirst((string) $state),
+                    })
                     ->color(fn ($state) => match ($state) {
                         'room' => 'info',
-                        'court' => 'success',
+                        'hall' => 'warning',
+                        'court', 'swimming_pool' => 'success',
                         default => 'primary',
+                    }),
+                TextColumn::make('billing_mode')
+                    ->label('Billing Mode')
+                    ->badge()
+                    ->state(fn ($record): string => $record->billingModeLabel())
+                    ->color(fn ($record) => match ($record->billing_mode) {
+                        'wallet_pay_per_use' => 'warning',
+                        'subscription_only' => 'info',
+                        'hybrid' => 'success',
+                        default => 'gray',
                     }),
                 TextColumn::make('capacity')
                     ->label('Capacity')
@@ -47,12 +64,17 @@ class FacilitiesTable
                 \Filament\Tables\Filters\SelectFilter::make('type')
                     ->options([
                         'room' => 'Accommodation Rooms',
+                        'hall' => 'Halls & Event Venues',
                         'court' => 'Sports Courts',
+                        'swimming_pool' => 'Swimming Pools',
                         'gym' => 'Gymnasium',
                         'bar' => 'Bar & Lounge',
                         'card_room' => 'Card Room',
                         'general' => 'General Infrastructure',
                     ]),
+                \Filament\Tables\Filters\SelectFilter::make('billing_mode')
+                    ->label('Billing Mode')
+                    ->options(\App\Domain\Tariff\Models\Facility::billingModeOptions()),
             ])
             ->recordActions([
                 \Filament\Actions\EditAction::make()

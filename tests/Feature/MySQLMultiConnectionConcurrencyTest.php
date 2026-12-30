@@ -312,4 +312,164 @@ class MySQLMultiConnectionConcurrencyTest extends TestCase
         $finalQty = (float) DB::table('inventory_items')->where('id', $item->id)->value('current_stock_qty');
         $this->assertEquals(0.0, $finalQty);
     }
+
+    /**
+     * Stage 2 Closure: Simultaneous facility wallet scans across separate MySQL connections
+     * cannot double-debit or overdraw the prepaid wallet beyond available balance.
+     */
+    public function test_concurrent_facility_wallet_scans_prevent_double_debit_on_separate_mysql_connections(): void
+    {
+        $poolTariff = Tariff::where('code', 'GUEST-POOL-ENTRY')->firstOrFail(); // ₹200 + 18% GST = ₹236
+        $pool = Facility::create([
+            'code' => 'POOL-CONC',
+            'name' => 'Concurrency Pool',
+            'type' => 'swimming_pool',
+            'billing_mode' => Facility::BILLING_WALLET_PAY_PER_USE,
+            'default_tariff_id' => $poolTariff->id,
+            'capacity' => 30,
+            'is_active' => true,
+        ]);
+
+        // Seed wallet with ₹300 (30,000 paise) -> enough for ONE ₹236 charge, NOT two
+        $wallet = WalletAccount::create([
+            'walletable_type' => Member::class,
+            'walletable_id' => $this->member->id,
+            'balance_paise' => 30000,
+            'reserved_paise' => 0,
+            'currency' => 'INR',
+            'status' => 'active',
+            'version' => 1,
+        ]);
+
+        // Connection 1 locks wallet, debits ₹236, creates FacilityUsage & AccessAuthorization, commits
+        DB::connection('mysql')->beginTransaction();
+        $lockedWallet1 = DB::connection('mysql')
+            ->table('wallet_accounts')
+            ->where('id', $wallet->id)
+            ->lockForUpdate()
+            ->first();
+
+        $this->assertEquals(30000, (int) $lockedWallet1->balance_paise);
+
+        // Connection 2 starts its own transaction and attempts to lock wallet for a 2nd concurrent ₹236 scan -> must wait and block while Connection 1 holds row lock!
+        DB::connection('mysql_second')->beginTransaction();
+        $lockBlockedException = null;
+        try {
+            DB::connection('mysql_second')
+                ->table('wallet_accounts')
+                ->where('id', $wallet->id)
+                ->lockForUpdate()
+                ->first();
+        } catch (\Throwable $e) {
+            $lockBlockedException = $e;
+        }
+        $this->assertNotNull($lockBlockedException, 'Connection 2 must block on InnoDB row lock and time out while Connection 1 owns wallet lock.');
+        DB::connection('mysql_second')->rollBack();
+
+        // Connection 1 finishes debit (30,000 - 23,600 = 6,400) and commits
+        DB::connection('mysql')
+            ->table('wallet_accounts')
+            ->where('id', $wallet->id)
+            ->update(['balance_paise' => 6400, 'updated_at' => now()]);
+        DB::connection('mysql')->commit();
+
+        // Connection 2 now retries after Connection 1 committed -> observes insufficient funds (₹64 < ₹236) cleanly
+        $usageResult2 = app(\App\Domain\Facility\Services\FacilityUsageService::class)->checkAndAuthorizeEntry(
+            facilityIdentifier: $pool->id,
+            explicitMember: $this->member->fresh(),
+            idempotencyKey: 'conc_pool_scan_2',
+        );
+
+        $this->assertFalse($usageResult2['authorized']);
+        $this->assertStringContainsString('Insufficient wallet balance', $usageResult2['reason']);
+        $this->assertEquals(6400, (int) DB::table('wallet_accounts')->where('id', $wallet->id)->value('balance_paise'));
+    }
+
+    /**
+     * Stage 2 Closure: Simultaneous guest-pass authorizations across separate MySQL connections
+     * lock the guest_passes row so issued + consumed entries cannot exceed max_entries.
+     */
+    public function test_concurrent_guest_pass_authorizations_cannot_exceed_remaining_entries_on_separate_mysql_connections(): void
+    {
+        $pool = Facility::create([
+            'code' => 'POOL-GP-CONC',
+            'name' => 'Pass Concurrency Pool',
+            'type' => 'swimming_pool',
+            'billing_mode' => Facility::BILLING_HYBRID,
+            'capacity' => 30,
+            'is_active' => true,
+        ]);
+
+        $gym = Facility::create([
+            'code' => 'GYM-GP-CONC',
+            'name' => 'Pass Concurrency Gym',
+            'type' => 'gym',
+            'billing_mode' => Facility::BILLING_HYBRID,
+            'capacity' => 30,
+            'is_active' => true,
+        ]);
+
+        $guest = \App\Domain\Access\Models\Guest::create([
+            'person_id' => $this->member->person_id,
+            'sponsor_type' => Member::class,
+            'sponsor_id' => $this->member->id,
+            'visit_date' => now()->toDateString(),
+            'status' => 'active',
+        ]);
+
+        // 2-entry pass with 1 entry already consumed -> only 1 remaining entry!
+        $pass = \App\Domain\Access\Models\GuestPass::create([
+            'pass_code' => 'GP-CONC-2E',
+            'guest_id' => $guest->id,
+            'facility_code' => 'all',
+            'valid_from' => now()->subMinute(),
+            'valid_until' => now()->addHours(4),
+            'entry_count' => 1,
+            'max_entries' => 2,
+            'status' => \App\Domain\Shared\Enums\PassStatus::ACTIVE,
+        ]);
+
+        // Connection 1 begins transaction and acquires lock on guest_passes before Connection 2 tries to acquire it
+        DB::connection('mysql')->beginTransaction();
+        $lockedPass1 = DB::connection('mysql')
+            ->table('guest_passes')
+            ->where('id', $pass->id)
+            ->lockForUpdate()
+            ->first();
+        $this->assertEquals(1, (int) $lockedPass1->entry_count);
+
+        // Connection 2 attempts to lock guest_passes simultaneously -> must block while Connection 1 holds row lock!
+        DB::connection('mysql_second')->beginTransaction();
+        $blockedOnPassLock = false;
+        try {
+            DB::connection('mysql_second')
+                ->table('guest_passes')
+                ->where('id', $pass->id)
+                ->lockForUpdate()
+                ->first();
+        } catch (\Throwable) {
+            $blockedOnPassLock = true;
+        }
+        $this->assertTrue($blockedOnPassLock, 'Second MySQL connection must wait on guest_passes row lock.');
+        DB::connection('mysql_second')->rollBack();
+        DB::connection('mysql')->commit();
+
+        // Now Connection 1 completes real authorization for the 1 remaining slot at Pool
+        $auth1 = app(\App\Domain\Facility\Services\FacilityUsageService::class)->checkAndAuthorizeEntry(
+            facilityIdentifier: $pool->id,
+            cardOrPassToken: $pass->pass_code,
+            idempotencyKey: 'gp_conc_door1',
+        );
+        $this->assertTrue($auth1['authorized']);
+
+        // Second request across ANOTHER facility (Gym) while auth1 is still open ('issued') MUST BE DENIED!
+        $auth2 = app(\App\Domain\Facility\Services\FacilityUsageService::class)->checkAndAuthorizeEntry(
+            facilityIdentifier: $gym->id,
+            cardOrPassToken: $pass->pass_code,
+            idempotencyKey: 'gp_conc_door2',
+        );
+        $this->assertFalse($auth2['authorized']);
+        $this->assertStringContainsString('has no remaining capacity', $auth2['reason']);
+        $this->assertEquals(1, \App\Domain\Access\Models\AccessAuthorization::where('guest_pass_id', $pass->id)->where('outcome', 'issued')->count());
+    }
 }

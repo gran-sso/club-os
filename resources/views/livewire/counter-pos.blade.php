@@ -3556,4 +3556,6 @@
         </div>
     </footer>
 
+    <x-card-scanner-listener wireMethod="scanCardToken" minLength="6" maxIntervalMs="45" cooldownMs="1500" />
+
 </div>

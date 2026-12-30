@@ -460,11 +460,84 @@
 
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Swimming Pool Operating Hours</h3>
+                        <p class="text-xs text-slate-500">Default daily swimming session window across configured club pools.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                        <div>
+                            <label for="setting-pool-open" class="block text-xs font-bold text-slate-700 mb-1">Pool Daily Opening</label>
+                            <input type="time" id="setting-pool-open" wire:model="poolOpeningTime"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label for="setting-pool-close" class="block text-xs font-bold text-slate-700 mb-1">Pool Daily Closing</label>
+                            <input type="time" id="setting-pool-close" wire:model="poolClosingTime"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Subscription &amp; Financial-Year Cycle Policy</h3>
+                        <p class="text-xs text-slate-500">Configure when Sports/Facility subscriptions (Badminton, Swimming Pool, Gym) and Annual Membership dues begin and expire.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                        <div>
+                            <label for="setting-fy-start-month" class="block text-xs font-bold text-slate-700 mb-1">Club Financial Year Start Month</label>
+                            <select id="setting-fy-start-month" wire:model="financialYearStartMonth"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                <option value="4">April (1 Apr – 31 Mar, Standard Indian FY)</option>
+                                <option value="1">January (1 Jan – 31 Dec, Calendar Year)</option>
+                                <option value="7">July (1 Jul – 30 Jun)</option>
+                                <option value="10">October (1 Oct – 30 Sep)</option>
+                            </select>
+                            <span class="text-[10px] text-slate-400 mt-1 block">Governs Financial-Year start/end calculations for subscriptions &amp; dues.</span>
+                        </div>
+
+                        <div>
+                            <label for="setting-membership-cycle" class="block text-xs font-bold text-slate-700 mb-1">Base Annual Membership Validity Cycle</label>
+                            <select id="setting-membership-cycle" wire:model="membershipCycleMode"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                <option value="rolling">Rolling 1 Year from Join / Renewal Date</option>
+                                <option value="financial_year">Align to End of Financial Year (e.g. 31 March)</option>
+                            </select>
+                            <span class="text-[10px] text-slate-400 mt-1 block">Applies when admitting or renewing annual club members without an explicit manual date.</span>
+                        </div>
+
+                        <div>
+                            <label for="setting-sub-start-mode" class="block text-xs font-bold text-slate-700 mb-1">Facility Subscription Start Date Rule</label>
+                            <select id="setting-sub-start-mode" wire:model="subscriptionStartMode"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                <option value="purchase_date">From Joining / Enrollment Date</option>
+                                <option value="fy_start">Beginning of Current Financial Year (e.g. 1 April)</option>
+                            </select>
+                            <span class="text-[10px] text-slate-400 mt-1 block">Advance renewals of active plans automatically roll into the next cycle.</span>
+                        </div>
+
+                        <div>
+                            <label for="setting-sub-end-mode" class="block text-xs font-bold text-slate-700 mb-1">Facility Subscription Expiry / End Rule</label>
+                            <select id="setting-sub-end-mode" wire:model="subscriptionEndMode"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                <option value="fixed_tenure">Fixed Plan Tenure (1 Month / 6 Months / 1 Year)</option>
+                                <option value="fy_end">Always Settle by End of Financial Year (e.g. 31 March)</option>
+                                <option value="tenure_capped_at_fy_end">Plan Tenure Capped at End of Financial Year</option>
+                            </select>
+                            <span class="text-[10px] text-slate-400 mt-1 block">Choose Financial Year End when all sports plans settle before 31 March regardless of join date.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
+                    <div>
                         <h3 class="text-sm font-extrabold text-slate-900">Baseline Guest Daily Entry Pass Rates (₹ Excl. GST)</h3>
                         <p class="text-xs text-slate-500">Initial base tariff rates for guest passes issued at reception.</p>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
                         <div>
                             <label for="setting-guest-bar" class="block text-xs font-bold text-slate-700 mb-1">Bar &amp; Card Room Pass (₹)</label>
                             <div class="relative">
@@ -479,6 +552,15 @@
                             <div class="relative">
                                 <span class="absolute left-3.5 top-2.5 font-mono text-slate-400 font-bold text-xs">₹</span>
                                 <input type="number" id="setting-guest-court" wire:model="guestBadmintonEntryFee" min="0" step="10"
+                                    class="w-full pl-8 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="setting-guest-pool" class="block text-xs font-bold text-slate-700 mb-1">Swimming Pool Pass (₹)</label>
+                            <div class="relative">
+                                <span class="absolute left-3.5 top-2.5 font-mono text-slate-400 font-bold text-xs">₹</span>
+                                <input type="number" id="setting-guest-pool" wire:model="guestPoolEntryFee" min="0" step="10"
                                     class="w-full pl-8 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
                             </div>
                         </div>
@@ -697,7 +779,7 @@
                                 </ul>
                             </div>
                         @else
-                            <!-- Turnstile Specific Options (When Hardware Enabled) -->
+                            <!-- Turnstile & Access Bridge Options (When Hardware Enabled) -->
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200 animate-fade-in">
                                 <div>
                                     <label for="setting-guest-pass-mode" class="block text-xs font-bold text-slate-700 mb-1">Guest Pass Entry Verification</label>
@@ -707,6 +789,30 @@
                                         <option value="turnstile">Automated Barcode / QR Optical Barrier Scan</option>
                                     </select>
                                     <span class="text-[10px] text-slate-400 mt-1 block">Determines how day visitor slips are validated at the clubhouse door.</span>
+                                </div>
+
+                                <div>
+                                    <label for="setting-access-bridge-driver" class="block text-xs font-bold text-slate-700 mb-1">Access Bridge Adapter Driver</label>
+                                    <select id="setting-access-bridge-driver" wire:model="accessBridgeDriver"
+                                        class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                        <option value="simulator">In-App Simulator (Non-Production / Test Only)</option>
+                                        <option value="http_lan_bridge">LAN Pull-Bridge Adapter (Pending Hardware Verification)</option>
+                                    </select>
+                                    <span class="text-[10px] text-slate-400 mt-1 block">Physical hardware compatibility requires vendor brand, model, and SDK verification.</span>
+                                </div>
+
+                                <div>
+                                    <label for="setting-bridge-offline-minutes" class="block text-xs font-bold text-slate-700 mb-1">Max Offline Gate Outage Duration (Minutes)</label>
+                                    <input type="number" id="setting-bridge-offline-minutes" wire:model="accessBridgeMaxOfflineMinutes" min="1" max="1440"
+                                        class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                    <span class="text-[10px] text-slate-400 mt-1 block">Cached subscriptions/passes expire locally if outage exceeds this window (never allows offline wallet debits).</span>
+                                </div>
+
+                                <div>
+                                    <label for="setting-rescan-cooldown" class="block text-xs font-bold text-slate-700 mb-1">Duplicate Scan Cooldown Window (Seconds)</label>
+                                    <input type="number" id="setting-rescan-cooldown" wire:model="facilityRescanCooldownSeconds" min="0" max="300"
+                                        class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                    <span class="text-[10px] text-slate-400 mt-1 block">Prevents accidental double charges if a member taps their card/thumb repeatedly.</span>
                                 </div>
                             </div>
                         @endif

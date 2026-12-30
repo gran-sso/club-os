@@ -206,14 +206,38 @@ class MemberService
     }
 
     /**
-     * Compute end of the current Indian Financial Year (31 March) for annual dues validity defaults.
+     * Compute end of the current Financial Year (inclusive last day, e.g. 31 March) for annual dues validity defaults.
      */
     public static function defaultAnnualValidUntilDate(?\Carbon\CarbonInterface $referenceDate = null): string
     {
         $now = $referenceDate ? Carbon::instance($referenceDate) : now();
-        $fyEndYear = $now->month >= 4 ? $now->year + 1 : $now->year;
+        $fyStartMonth = (int) \App\Domain\Shared\Models\SystemSetting::get('financial_year_start_month', 4);
+        $fyStartMonth = max(1, min(12, $fyStartMonth));
 
-        return sprintf('%04d-03-31', $fyEndYear);
+        $fyStartYear = $now->month >= $fyStartMonth ? $now->year : ($now->year - 1);
+        $fyStart = Carbon::create($fyStartYear, $fyStartMonth, 1)->startOfDay();
+
+        return $fyStart->copy()->addYear()->subDay()->toDateString();
+    }
+
+    /**
+     * Resolve base membership validity date using configurable cycle rules (rolling vs. financial_year).
+     */
+    public static function resolveAnnualValidUntilDate(\Carbon\CarbonInterface $referenceDate, int $years = 1): string
+    {
+        $years = max(1, $years);
+        $mode = (string) \App\Domain\Shared\Models\SystemSetting::get('membership_cycle_mode', 'rolling');
+
+        if ($mode === 'financial_year') {
+            $fyEnd = Carbon::parse(self::defaultAnnualValidUntilDate($referenceDate));
+            if ($years > 1) {
+                $fyEnd = $fyEnd->addYearsNoOverflow($years - 1)->endOfMonth();
+            }
+
+            return $fyEnd->toDateString();
+        }
+
+        return Carbon::instance($referenceDate)->copy()->addYears($years)->toDateString();
     }
 
     /**

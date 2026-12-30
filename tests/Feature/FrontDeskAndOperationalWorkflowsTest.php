@@ -125,6 +125,16 @@ class FrontDeskAndOperationalWorkflowsTest extends TestCase
 
     public function test_badminton_court_slot_booking_and_cancellation(): void
     {
+        $badmintonTariff = \App\Domain\Tariff\Models\Tariff::where('code', 'BADMINTON-MONTHLY')->firstOrFail();
+        app(\App\Domain\Facility\Services\SubscriptionService::class)->createSubscription(
+            $this->member,
+            'badminton',
+            'monthly',
+            $badmintonTariff,
+            null,
+            now()->subDays(5)->toDateString()
+        );
+
         $courtService = app(CourtBookingService::class);
         $bookingDate = now()->addDays(2)->toDateString();
 

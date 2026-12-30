@@ -303,7 +303,7 @@ class FacilityAndBookingTest extends TestCase
         $tariff = Tariff::where('code', 'BADMINTON-MONTHLY')->firstOrFail();
 
         // 1. Give member an active badminton subscription
-        $subService->createSubscription($member, 'badminton', 'monthly', $tariff, null, '2026-11-01');
+        $subService->createSubscription($member, 'badminton', 'monthly', $tariff, null, now()->toDateString());
 
         // 2. Member books court: plan covered, fee is 0 paise
         $bookingDate = now()->addDay()->toDateString();

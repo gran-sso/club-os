@@ -4,6 +4,7 @@ namespace App\Filament\Resources\CourtBookings\Schemas;
 
 use App\Domain\Facility\Models\FacilitySubscription;
 use App\Domain\Membership\Models\Member;
+use App\Domain\Shared\Enums\TenderType;
 use App\Domain\Tariff\Models\Facility;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -118,12 +119,21 @@ class CourtBookingForm
                                 ->label('Booking Status')
                                 ->required()
                                 ->options([
-                                    'confirmed' => 'Confirmed (Booked)',
-                                    'completed' => 'Completed (Finished Play)',
-                                    'cancelled' => 'Cancelled',
-                                    'no_show' => 'No Show',
+                                    'confirmed' => 'Confirmed (Upfront Settled / Plan Covered)',
                                 ])
-                                ->default('confirmed'),
+                                ->default('confirmed')
+                                ->disabled()
+                                ->dehydrated(),
+
+                            Select::make('tender_type')
+                                ->label('Payment Tender (if not plan covered)')
+                                ->options([
+                                    TenderType::PREPAID->value => 'Member Prepaid Wallet (Zero-Credit)',
+                                    TenderType::CASH->value => 'Cash (Requires Open Shift)',
+                                    TenderType::DIGITAL->value => 'Digital / UPI (Requires Open Shift)',
+                                ])
+                                ->default(TenderType::PREPAID->value)
+                                ->required(),
                         ]),
 
                         Toggle::make('is_plan_covered')

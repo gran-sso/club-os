@@ -649,6 +649,59 @@ class CounterPos extends Component
         $this->dispatch('focus-item-search');
     }
 
+    /**
+     * Handle rapid USB keyboard-wedge RFID card scan from anywhere on the POS terminal.
+     * Prevents duplicate triggers when the active card is rescanned and rejects blocked cards.
+     */
+    public function scanCardToken(string $rawToken, CardService $cardService): void
+    {
+        if (! $this->activeShift) {
+            return;
+        }
+
+        $trimmed = trim($rawToken);
+        if ($trimmed === '') {
+            return;
+        }
+
+        $card = $cardService->findCard($trimmed);
+        if (! $card) {
+            $this->errorMessage = "Scanned token '{$trimmed}' does not match any issued RFID card.";
+
+            return;
+        }
+
+        if (! $card->isActive()) {
+            $this->errorMessage = "Card {$card->card_number} is {$card->status->value} and cannot be used.";
+
+            return;
+        }
+
+        if (! ($card->cardable instanceof Member)) {
+            $this->errorMessage = "Card {$card->card_number} is not assigned to a club member.";
+
+            return;
+        }
+
+        // Duplicate scan guard: if this exact active card is already loaded on screen, ignore repeat tap cleanly
+        if ($this->activeCard && (int) $this->activeCard->id === (int) $card->id && $this->selectedMember && (int) $this->selectedMember->id === (int) $card->cardable->id) {
+            $this->dispatch('focus-item-search');
+
+            return;
+        }
+
+        $this->clearMessages();
+        $this->ensureBarOrderView();
+        $this->selectedRoomReservation = null;
+        $this->selectedGuest = null;
+        $this->customerType = 'member';
+        $this->selectMemberRecord($card->cardable, $card);
+        $this->customerSearchResults = [];
+        $this->itemSearch = '';
+        $this->itemSearchResults = [];
+        $this->dispatch('focus-item-search');
+    }
+
     public function selectCustomerById(int $memberId): void
     {
         $this->clearMessages();

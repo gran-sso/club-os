@@ -295,9 +295,10 @@ class FinancialReportsPage extends Page
                 case 'sports':
                     $data = $service->getSportsFacilityIncomeReport($start, $end);
                     fputcsv($handle, ['SPORTS FACILITY INCOME & UTILIZATION']);
-                    fputcsv($handle, ['Facility', 'Subscriptions Count', 'Monthly Plans', 'Annual Plans', 'Total Revenue (₹)']);
-                    fputcsv($handle, ['Gymnasium & Health Club', $data['gym']['subscriptions_count'], $data['gym']['monthly_count'], $data['gym']['annual_count'], number_format($data['gym']['revenue_paise'] / 100, 2)]);
-                    fputcsv($handle, ['Badminton Court Subscriptions', $data['badminton']['subscriptions_count'], $data['badminton']['monthly_count'], $data['badminton']['annual_count'], number_format($data['badminton']['subscription_revenue_paise'] / 100, 2)]);
+                    fputcsv($handle, ['Facility', 'Subscriptions Count', 'Monthly Plans', '6-Month Plans', 'Annual / FY Plans', 'Total Revenue (₹)']);
+                    fputcsv($handle, ['Gymnasium & Health Club', $data['gym']['subscriptions_count'], $data['gym']['monthly_count'], $data['gym']['half_yearly_count'] ?? 0, $data['gym']['annual_count'], number_format($data['gym']['revenue_paise'] / 100, 2)]);
+                    fputcsv($handle, ['Badminton Court Subscriptions', $data['badminton']['subscriptions_count'], $data['badminton']['monthly_count'], $data['badminton']['half_yearly_count'] ?? 0, $data['badminton']['annual_count'], number_format($data['badminton']['subscription_revenue_paise'] / 100, 2)]);
+                    fputcsv($handle, ['Swimming Pool Subscriptions', $data['swimming_pool']['subscriptions_count'] ?? 0, $data['swimming_pool']['monthly_count'] ?? 0, $data['swimming_pool']['half_yearly_count'] ?? 0, $data['swimming_pool']['annual_count'] ?? 0, number_format(($data['swimming_pool']['revenue_paise'] ?? 0) / 100, 2)]);
                     fputcsv($handle, []);
                     fputcsv($handle, ['Badminton Court Booking Utilization']);
                     fputcsv($handle, ['Metric', 'Count / Value']);

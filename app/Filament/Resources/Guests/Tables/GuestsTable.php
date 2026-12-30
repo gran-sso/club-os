@@ -72,6 +72,7 @@ class GuestsTable
                             ->options([
                                 'bar_card_room' => 'Bar & Card Room (₹200 + 18% GST = ₹236)',
                                 'badminton' => 'Badminton Court Daily Access (₹100 + 18% GST = ₹118)',
+                                'swimming_pool' => 'Swimming Pool Daily Access (₹200 + 18% GST = ₹236)',
                                 'gym' => 'Gym Daily Access (₹150 + 18% GST = ₹177)',
                             ])
                             ->default('bar_card_room')
@@ -89,9 +90,13 @@ class GuestsTable
                         $facilityCode = $data['facility_code'];
                         $tariffCode = match ($facilityCode) {
                             'badminton' => 'GUEST-BADMINTON-ENTRY',
+                            'swimming_pool' => 'GUEST-POOL-ENTRY',
                             'gym' => 'GUEST-GYM-ENTRY',
                             default => 'GUEST-BAR-ENTRY',
                         };
+                        $departmentCode = in_array($facilityCode, ['badminton', 'swimming_pool', 'gym'], true)
+                            ? 'sports'
+                            : 'card_room';
 
                         $tariff = Tariff::where('code', $tariffCode)->first();
                         $ratePaise = $tariff ? $tariff->rate_paise : 20000;
@@ -115,7 +120,7 @@ class GuestsTable
                         $bill = $billingService->createDraftBill(
                             shift: $shift,
                             customer: $record,
-                            departmentCode: 'card_room',
+                            departmentCode: $departmentCode,
                             items: [
                                 [
                                     'item_name' => $tariff?->name ?? 'Guest Admission Pass',

@@ -91,7 +91,7 @@ class FacilityResource extends Resource
             ->columns(1)
             ->components([
                 \Filament\Schemas\Components\Section::make('Club Facility Details')
-                    ->description('Configure accommodation rooms, sports courts, gymnasiums, and clubhouse venues.')
+                    ->description('Configure accommodation rooms, sports courts, swimming pools, gymnasiums, and event halls.')
                     ->columnSpanFull()
                     ->schema([
                         \Filament\Schemas\Components\Grid::make(2)->schema([
@@ -100,38 +100,70 @@ class FacilityResource extends Resource
                                 ->required()
                                 ->maxLength(32)
                                 ->unique(ignoreRecord: true)
-                                ->placeholder('e.g. ROOM-101 or COURT-1')
-                                ->helperText('Unique reference identifier for booking and maintenance logs.'),
+                                ->placeholder('e.g. ROOM-101, COURT-1, POOL-1, HALL-MAIN')
+                                ->helperText('Unique reference identifier for booking, gate terminals, and maintenance logs.'),
 
                             \Filament\Forms\Components\TextInput::make('name')
                                 ->label('Facility Display Name')
                                 ->required()
                                 ->maxLength(100)
-                                ->placeholder('e.g. Deluxe Room 101 or Indoor Wooden Badminton Court'),
+                                ->placeholder('e.g. Main Swimming Pool, Banquet Hall, or Indoor Court 1'),
                         ]),
 
                         \Filament\Schemas\Components\Grid::make(2)->schema([
                             \Filament\Forms\Components\Select::make('type')
                                 ->label('Facility Classification')
                                 ->required()
+                                ->live()
                                 ->options([
                                     'room' => 'Accommodation Room (Nightly Stays)',
-                                    'court' => 'Badminton Court (Hourly 60-min Slots)',
-                                    'gym' => 'Gymnasium (Monthly / Annual Plans & Daily Access)',
+                                    'hall' => 'Hall / Event Venue (Birthdays, Weddings, Functions)',
+                                    'court' => 'Badminton Court (Hourly Slots)',
+                                    'swimming_pool' => 'Swimming Pool (Main / Kids / Heated Pool)',
+                                    'gym' => 'Gymnasium (Plans & Daily / Wallet Access)',
                                     'bar' => 'Bar & Lounge (Counter & Seating)',
                                     'card_room' => 'Card Room (Table Usage)',
                                     'general' => 'General Clubhouse Infrastructure',
                                 ])
                                 ->default('room')
+                                ->afterStateUpdated(function ($state, callable $set): void {
+                                    $defaultMode = match ($state) {
+                                        'room', 'hall' => Facility::BILLING_WALLET_PAY_PER_USE,
+                                        'court', 'gym', 'swimming_pool' => Facility::BILLING_HYBRID,
+                                        default => Facility::BILLING_FREE_WITH_MEMBERSHIP,
+                                    };
+                                    $set('billing_mode', $defaultMode);
+                                })
                                 ->helperText('Determines availability rules, booking intervals, and capacity checks.'),
 
                             \Filament\Forms\Components\TextInput::make('capacity')
-                                ->label('Maximum Guest / Player Capacity')
+                                ->label('Maximum Guest / Swimmer / Player Capacity')
                                 ->numeric()
                                 ->minValue(1)
                                 ->default(2)
                                 ->required()
-                                ->helperText('Max simultaneous occupants (e.g. 2 for standard room, 4 for badminton court).'),
+                                ->helperText('Max simultaneous occupants (e.g. 2 for room, 4 for court, 30 for pool, 250 for hall).'),
+                        ]),
+
+                        \Filament\Schemas\Components\Grid::make(2)->schema([
+                            \Filament\Forms\Components\Select::make('billing_mode')
+                                ->label('Member Billing & Access Mode')
+                                ->required()
+                                ->options(Facility::billingModeOptions())
+                                ->default(Facility::BILLING_HYBRID)
+                                ->live()
+                                ->helperText('Choose whether this facility uses Subscriptions, Prepaid Wallet Pay-Per-Use, or Hybrid.'),
+
+                            \Filament\Forms\Components\Select::make('default_tariff_id')
+                                ->label('Default Pay-Per-Use / Entry Tariff (Optional)')
+                                ->options(fn () => \App\Domain\Tariff\Models\Tariff::where('is_active', true)
+                                    ->orderBy('name')
+                                    ->get()
+                                    ->mapWithKeys(fn ($t) => [$t->id => "{$t->name} (₹" . number_format($t->rate_paise / 100, 2) . ")"]))
+                                ->searchable()
+                                ->preload()
+                                ->nullable()
+                                ->helperText('Tariff charged from Member Prepaid Wallet (or Cash/UPI) when not covered by a subscription.'),
                         ]),
 
                         \Filament\Schemas\Components\Grid::make(2)->schema([

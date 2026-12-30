@@ -820,6 +820,14 @@
                     </div>
 
                     <div class="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                        <span class="text-[11px] font-bold uppercase text-slate-400 block">Swimming Pool Plans</span>
+                        <span class="text-xl font-black text-slate-900 mt-1 block font-mono">
+                            ₹{{ number_format(($sportsReport['swimming_pool']['revenue_paise'] ?? 0) / 100, 2) }}
+                        </span>
+                        <span class="text-[11px] text-slate-500 mt-0.5 block">{{ $sportsReport['swimming_pool']['subscriptions_count'] ?? 0 }} pool plans</span>
+                    </div>
+
+                    <div class="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
                         <span class="text-[11px] font-bold uppercase text-slate-400 block">Pay-Per-Play Court Fees</span>
                         <span class="text-xl font-black text-slate-900 mt-1 block font-mono">
                             ₹{{ number_format(($sportsReport['badminton']['court_fees_collected_paise'] ?? 0) / 100, 2) }}
@@ -829,7 +837,7 @@
                 </div>
 
                 <!-- Sports Breakdown Table -->
-                <div class="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-6">
                     <!-- Gymnasium Breakdown -->
                     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 mb-3 flex items-center justify-between">
@@ -842,12 +850,34 @@
                                 <span class="font-mono font-bold text-slate-900">{{ $sportsReport['gym']['subscriptions_count'] ?? 0 }} members</span>
                             </div>
                             <div class="flex justify-between items-center py-2 border-b border-slate-100">
-                                <span class="text-slate-600">Monthly Subscriptions</span>
-                                <span class="font-mono text-slate-800">{{ $sportsReport['gym']['monthly_count'] ?? 0 }}</span>
+                                <span class="text-slate-600">Monthly / 6-Month Plans</span>
+                                <span class="font-mono text-slate-800">{{ $sportsReport['gym']['monthly_count'] ?? 0 }} / {{ $sportsReport['gym']['half_yearly_count'] ?? 0 }}</span>
                             </div>
                             <div class="flex justify-between items-center py-2">
-                                <span class="text-slate-600">Annual Subscriptions</span>
+                                <span class="text-slate-600">Annual / FY Subscriptions</span>
                                 <span class="font-mono text-slate-800">{{ $sportsReport['gym']['annual_count'] ?? 0 }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Swimming Pool Breakdown -->
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 mb-3 flex items-center justify-between">
+                            <span>🏊 Swimming Pool Subscriptions</span>
+                            <span class="font-mono font-bold text-slate-900">₹{{ number_format(($sportsReport['swimming_pool']['revenue_paise'] ?? 0) / 100, 2) }}</span>
+                        </h4>
+                        <div class="space-y-2.5 text-xs">
+                            <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                                <span class="text-slate-600 font-semibold">Total Pool Plans</span>
+                                <span class="font-mono font-bold text-slate-900">{{ $sportsReport['swimming_pool']['subscriptions_count'] ?? 0 }} members</span>
+                            </div>
+                            <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                                <span class="text-slate-600">Monthly / 6-Month Plans</span>
+                                <span class="font-mono text-slate-800">{{ $sportsReport['swimming_pool']['monthly_count'] ?? 0 }} / {{ $sportsReport['swimming_pool']['half_yearly_count'] ?? 0 }}</span>
+                            </div>
+                            <div class="flex justify-between items-center py-2">
+                                <span class="text-slate-600">Annual / FY Subscriptions</span>
+                                <span class="font-mono text-slate-800">{{ $sportsReport['swimming_pool']['annual_count'] ?? 0 }}</span>
                             </div>
                         </div>
                     </div>

@@ -41,7 +41,7 @@ class ProductionBootstrapSeeder extends Seeder
             ['code' => 'card_room', 'name' => 'Card Room'],
             ['code' => 'food', 'name' => 'Food & Restaurant'],
             ['code' => 'accommodation', 'name' => 'Rooms & Accommodation'],
-            ['code' => 'sports', 'name' => 'Gym & Badminton'],
+            ['code' => 'sports', 'name' => 'Gym, Badminton & Swimming Pool'],
         ];
         foreach ($depts as $dept) {
             Department::firstOrCreate(['code' => $dept['code']], $dept);
@@ -113,6 +113,22 @@ class ProductionBootstrapSeeder extends Seeder
                 'code' => 'BADMINTON-MONTHLY',
                 'department_code' => 'sports',
                 'name' => 'Badminton Court Monthly Subscription',
+                'rate_paise' => 200000,
+                'tax_percent' => 18.00,
+                'effective_from' => '2026-01-01',
+            ],
+            [
+                'code' => 'GUEST-POOL-ENTRY',
+                'department_code' => 'sports',
+                'name' => 'Swimming Pool Daily Guest Pass',
+                'rate_paise' => 20000,
+                'tax_percent' => 18.00,
+                'effective_from' => '2026-01-01',
+            ],
+            [
+                'code' => 'POOL-MONTHLY',
+                'department_code' => 'sports',
+                'name' => 'Swimming Pool Monthly Subscription',
                 'rate_paise' => 200000,
                 'tax_percent' => 18.00,
                 'effective_from' => '2026-01-01',

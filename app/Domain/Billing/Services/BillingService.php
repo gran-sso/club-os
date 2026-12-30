@@ -54,7 +54,7 @@ class BillingService
      * @param array{is_room_resident?: bool, is_guest_sale?: bool} $promotionContext
      */
     public function createDraftBill(
-        Shift $shift,
+        ?Shift $shift,
         Model $customer,
         string $departmentCode,
         array $items,
@@ -66,7 +66,7 @@ class BillingService
         ?string $tableNumber = null,
         ?string $accompanyingGuestName = null
     ): Bill {
-        if (!$shift->isOpen()) {
+        if ($shift !== null && !$shift->isOpen()) {
             throw new ShiftNotOpenException("Cannot create bills on a closed shift.");
         }
 
@@ -135,7 +135,7 @@ class BillingService
 
             $bill = Bill::create([
                 'bill_number' => $billNumber,
-                'shift_id' => $shift->id,
+                'shift_id' => $shift?->id,
                 'customer_type' => get_class($customer),
                 'customer_id' => $customer->getKey(),
                 'waiter_id' => $waiterId,
@@ -151,7 +151,7 @@ class BillingService
                 'idempotency_key' => $idempotencyKey,
                 'idempotency_hash' => $payloadHash,
                 'notes' => $notes,
-                'created_by_user_id' => $userId ?? auth()->id() ?? $shift->user_id ?? 1,
+                'created_by_user_id' => $userId ?? auth()->id() ?? $shift?->user_id ?? \App\Models\User::orderBy('id')->value('id'),
             ]);
 
             foreach ($lineItemsData as $lineData) {
@@ -218,6 +218,10 @@ class BillingService
                     : TenderType::from($tender['tender_type']);
                 $amount = (int) $tender['amount_paise'];
                 $walletTxId = null;
+
+                if ($tenderType !== TenderType::PREPAID && $bill->shift_id === null) {
+                    throw new ShiftNotOpenException("An open counter shift is required for {$tenderType->label()} collections.");
+                }
 
                 if ($tenderType === TenderType::PREPAID) {
                     // Resolve and validate wallet
@@ -288,7 +292,7 @@ class BillingService
                     'provider_status' => 'confirmed',
                     'idempotency_key' => $bill->idempotency_key . '_' . $tenderType->value . '_' . uniqid(),
                     'confirmed_at' => now(),
-                    'created_by_user_id' => $userId ?? auth()->id() ?? $bill->created_by_user_id ?? 1,
+                    'created_by_user_id' => $userId ?? auth()->id() ?? $bill->created_by_user_id ?? \App\Models\User::orderBy('id')->value('id'),
                 ]);
 
                 PaymentAllocation::create([
@@ -512,15 +516,20 @@ class BillingService
                 'idempotency_key' => $idempotencyKey,
             ]);
 
-            // If refunded to prepaid wallet, restore wallet balance
+            // If refunded to prepaid wallet, restore wallet balance atomically with lockForUpdate()
             if ($tenderType === TenderType::PREPAID && $bill->customer instanceof Member) {
                 $wallet = $bill->customer->wallet;
                 if ($wallet) {
-                    $wallet->increment('balance_paise', $amountPaise);
-                    $wallet->transactions()->create([
+                    /** @var WalletAccount $lockedWallet */
+                    $lockedWallet = WalletAccount::whereKey($wallet->id)->lockForUpdate()->firstOrFail();
+                    $lockedWallet->balance_paise += $amountPaise;
+                    $lockedWallet->version += 1;
+                    $lockedWallet->save();
+
+                    $lockedWallet->transactions()->create([
                         'type' => 'refund',
                         'amount_paise' => $amountPaise,
-                        'balance_after_paise' => $wallet->balance_paise,
+                        'balance_after_paise' => $lockedWallet->balance_paise,
                         'reference_type' => 'refund',
                         'reference_id' => $refund->id,
                         'notes' => "Refund for Bill {$bill->bill_number}: {$reason}",
@@ -529,31 +538,59 @@ class BillingService
                 }
             }
 
-            // Post reversing journal entry
-            // Debits: Revenue (4010/4020)
-            // Credits: Cash (1010) or Prepaid Liability (2010)
+            $businessDateStr = app(\App\Domain\Shared\Services\BusinessDateService::class)->getBusinessDate(now());
+            app(\App\Domain\Finance\Services\PeriodClosingService::class)->assertDateNotClosed($businessDateStr);
+
+            // Post reversing journal entry matching original department revenue & tax split
             $revenueCode = match ($bill->department_code) {
                 'bar' => '4020',
+                'accommodation' => '4030',
+                'sports' => '4040',
                 default => '4010',
             };
-            $assetOrLiabilityCode = $tenderType === TenderType::PREPAID ? '2010' : '1010';
+            $assetOrLiabilityCode = match ($tenderType) {
+                TenderType::PREPAID => '2010',
+                TenderType::DIGITAL, TenderType::BANK_TRANSFER, TenderType::CHEQUE => '1020',
+                default => '1010',
+            };
+
+            $taxReversalPaise = 0;
+            if ((int) $bill->tax_amount_paise > 0 && (int) $bill->paid_amount_paise > 0) {
+                $taxReversalPaise = min(
+                    (int) $bill->tax_amount_paise,
+                    (int) round(($amountPaise * (int) $bill->tax_amount_paise) / (int) $bill->paid_amount_paise)
+                );
+            }
+            $revenueReversalPaise = max(0, $amountPaise - $taxReversalPaise);
+
+            $journalLines = [];
+            if ($revenueReversalPaise > 0) {
+                $journalLines[] = [
+                    'account_code' => $revenueCode,
+                    'debit_paise' => $revenueReversalPaise,
+                    'department_code' => $bill->department_code,
+                    'narration' => "Sales reversal on {$bill->bill_number}",
+                ];
+            }
+            if ($taxReversalPaise > 0) {
+                $journalLines[] = [
+                    'account_code' => '2030',
+                    'debit_paise' => $taxReversalPaise,
+                    'narration' => "GST reversal on {$bill->bill_number}",
+                ];
+            }
+            $journalLines[] = [
+                'account_code' => $assetOrLiabilityCode,
+                'credit_paise' => $amountPaise,
+                'narration' => "Refund disbursed via {$tenderType->label()}",
+            ];
 
             $this->journalService->post(
                 sourceType: 'refund',
                 sourceId: $refund->id,
                 description: "Refund {$refund->refund_number} for {$bill->bill_number}",
-                lines: [
-                    [
-                        'account_code' => $revenueCode,
-                        'debit_paise' => $amountPaise,
-                        'narration' => "Sales reversal on {$bill->bill_number}",
-                    ],
-                    [
-                        'account_code' => $assetOrLiabilityCode,
-                        'credit_paise' => $amountPaise,
-                        'narration' => "Refund disbursed via {$tenderType->label()}",
-                    ],
-                ],
+                lines: $journalLines,
+                businessDate: \Carbon\Carbon::parse($businessDateStr),
                 userId: $approver->id
             );
 

@@ -163,6 +163,7 @@ class GuestForm
                                     ->options([
                                         'bar_card_room' => 'Bar & Card Room Entry (₹200 + 18% GST = ₹236)',
                                         'badminton' => 'Badminton Court Daily Access (₹100 + 18% GST = ₹118)',
+                                        'swimming_pool' => 'Swimming Pool Daily Access (₹200 + 18% GST = ₹236)',
                                         'gym' => 'Gym Daily Access (₹150 + 18% GST = ₹177)',
                                     ])
                                     ->default('bar_card_room'),

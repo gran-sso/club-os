@@ -93,6 +93,7 @@ class ViewMember extends ViewRecord
     public string $bookCourtStartTime = '06:00';
     public string $bookCourtEndTime = '07:00';
     public bool $courtIsPlanCovered = false;
+    public string $bookCourtTender = 'prepaid';
 
     // Direct Room Reservation Modal State
     public bool $showBookRoomModal = false;
@@ -635,21 +636,32 @@ class ViewMember extends ViewRecord
         }
 
         try {
-            $booking = $service->bookCourt(
+            $tender = TenderType::tryFrom($this->bookCourtTender) ?? TenderType::PREPAID;
+            $shift = $tender === TenderType::PREPAID
+                ? null
+                : Shift::where('status', 'open')->latest('id')->first();
+
+            $booking = $service->bookAndSettleCourt(
                 court: $court,
                 member: $member,
                 bookingDate: $this->bookCourtDate,
                 startTime: $this->bookCourtStartTime,
                 endTime: $this->bookCourtEndTime,
+                tenderType: $tender,
+                shift: $shift,
                 user: auth()->user()
             );
 
             $this->showBookCourtModal = false;
             $this->record = $member->fresh(['courtBookings.facility']);
 
+            $settlementNote = $booking->is_plan_covered
+                ? 'Plan Covered (₹0.00)'
+                : sprintf('Upfront Settled ₹%.2f via %s', $booking->fee_paise / 100, $tender->label());
+
             Notification::make()
                 ->title('Badminton Court Slot Confirmed')
-                ->body("Booking {$booking->booking_number} reserved for {$member->name} on " . Carbon::parse($this->bookCourtDate)->format('d M Y') . " ({$this->bookCourtStartTime} - {$this->bookCourtEndTime}).")
+                ->body("Booking {$booking->booking_number} reserved for {$member->name} on " . Carbon::parse($this->bookCourtDate)->format('d M Y') . " ({$this->bookCourtStartTime} - {$this->bookCourtEndTime}). {$settlementNote}.")
                 ->success()
                 ->send();
         } catch (\Exception $e) {
@@ -1130,7 +1142,8 @@ class ViewMember extends ViewRecord
         // Extend validity if annual dues were paid
         if ($annualPaise > 0) {
             $baseDate = ($member->valid_until && $member->valid_until->isFuture()) ? $member->valid_until : now();
-            $newValidUntil = $baseDate->copy()->addYears($this->renewalYears)->endOfDay();
+            $resolvedEnd = MemberService::resolveAnnualValidUntilDate($baseDate, $this->renewalYears);
+            $newValidUntil = Carbon::parse($resolvedEnd)->endOfDay();
 
             $member->valid_until = $newValidUntil;
             $member->fee_status = 'paid';
@@ -1139,7 +1152,7 @@ class ViewMember extends ViewRecord
                 $member->last_fee_receipt_number = $receiptNumber;
             }
         } elseif ($member->admission_fee_status === 'paid' && !$member->valid_until) {
-            $member->valid_until = now()->addYear()->endOfDay();
+            $member->valid_until = Carbon::parse(MemberService::resolveAnnualValidUntilDate(now(), 1))->endOfDay();
             $member->fee_status = 'paid';
         }
 

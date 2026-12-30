@@ -21,7 +21,7 @@ enum DepartmentCode: string
             self::CARD_ROOM => 'Card Room',
             self::FOOD => 'Food & Restaurant',
             self::ACCOMMODATION => 'Rooms & Accommodation',
-            self::SPORTS => 'Gym & Badminton',
+            self::SPORTS => 'Sports & Swimming Pool',
         };
     }
 }

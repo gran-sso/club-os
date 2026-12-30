@@ -361,6 +361,85 @@
                         </div>
                     </div>
                 @endif
+
+                <!-- LAN Access Bridge Registry & Biometric ID Mapping -->
+                <div class="pt-4 border-t border-slate-200 space-y-4">
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                        <div class="font-bold text-slate-900 flex items-center justify-between">
+                            <span>🔌 Local LAN Access Bridge Framework</span>
+                            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">
+                                {{ ($bridgeCompatibility['is_verified_hardware'] ?? false) ? 'Verified Hardware' : 'Hardware Compatibility Unverified' }}
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-600 leading-relaxed">
+                            {{ $bridgeCompatibility['compatibility_note'] ?? 'Physical hardware compatibility remains unverified until vendor controller model and SDK documentation are supplied.' }}
+                        </p>
+                    </div>
+
+                    @if ($generatedAccessBridgeToken)
+                        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1">
+                            <span class="font-bold block">One-Time Access Bridge Bearer Token (copy now):</span>
+                            <code class="block font-mono bg-white px-2.5 py-1.5 rounded border border-emerald-200 break-all">{{ $generatedAccessBridgeToken }}</code>
+                        </div>
+                    @endif
+
+                    @php
+                        $bridgesList = \App\Domain\Access\Models\AccessBridge::with('devices.facility')->orderBy('id')->get();
+                        $allFacilities = \App\Domain\Tariff\Models\Facility::where('is_active', true)->orderBy('name')->get();
+                        $allMembers = \App\Domain\Membership\Models\Member::with('person')->where('status', 'active')->orderBy('membership_number')->get();
+                    @endphp
+
+                    @if ($bridgesList->isNotEmpty())
+                        <div class="space-y-2">
+                            @foreach ($bridgesList as $b)
+                                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs flex items-center justify-between gap-2">
+                                    <div>
+                                        <span class="font-mono font-bold text-slate-900">{{ $b->bridge_code }}</span>
+                                        <span class="text-slate-600">&mdash; {{ $b->name }}</span>
+                                        <span class="block text-[10px] text-slate-500">
+                                            Devices: {{ $b->devices->count() }} &bull; Bridge Max Offline: {{ $b->offline_max_duration_minutes }}m (Effective Capped by Global Policy: {{ app(\App\Domain\Access\Services\AccessBridgeService::class)->resolveEffectiveOfflineMaxMinutes($b) }}m) &bull; Last Seen: {{ $b->last_seen_at?->diffForHumans() ?? 'Never' }}
+                                        </span>
+                                    </div>
+                                    <button type="button" wire:click="rotateAccessBridgeToken({{ $b->id }})" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                                        Rotate Token
+                                    </button>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                        <div class="p-3 rounded-xl border border-slate-200 space-y-2">
+                            <span class="font-bold text-slate-800 block">Provision LAN Access Bridge</span>
+                            <input type="text" wire:model="newBridgeCode" placeholder="Bridge Code (e.g. BRIDGE-REGENCY-01)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono">
+                            <input type="text" wire:model="newBridgeName" placeholder="Location Name (e.g. Sports Wing Controller)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+                            <input type="number" wire:model="newBridgeMaxOfflineMinutes" min="1" max="1440" placeholder="Max Offline Minutes (capped by global access_bridge_max_offline_minutes)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono">
+                            <select wire:model="newBridgeFacilityIds" multiple class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs h-20">
+                                @foreach ($allFacilities as $fac)
+                                    <option value="{{ $fac->id }}">{{ $fac->name }} ({{ $fac->code }})</option>
+                                @endforeach
+                            </select>
+                            <button type="button" wire:click="createAccessBridge" class="w-full py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs cursor-pointer">Create Bridge &amp; Issue Token</button>
+                        </div>
+
+                        <div class="p-3 rounded-xl border border-slate-200 space-y-2">
+                            <span class="font-bold text-slate-800 block">Map Biometric Device User ID (No Raw Templates)</span>
+                            <select wire:model="bioMemberId" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+                                <option value="">-- Select Club Member --</option>
+                                @foreach ($allMembers as $m)
+                                    <option value="{{ $m->id }}">{{ $m->membership_number }} — {{ $m->name }}</option>
+                                @endforeach
+                            </select>
+                            <input type="text" wire:model="bioDeviceUserId" placeholder="Controller User ID (e.g. 1001)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono">
+                            <select wire:model="bioAuthMethod" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+                                <option value="fingerprint">Thumb / Fingerprint</option>
+                                <option value="iris_retina">Iris / Retina Scanner</option>
+                                <option value="face_device_id">Device-Local Biometric ID</option>
+                            </select>
+                            <button type="button" wire:click="registerBiometricDeviceId" class="w-full py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs cursor-pointer">Save Device ID Mapping</button>
+                        </div>
+                    </div>
+                </div>
             </div>
             @endif
         </div>

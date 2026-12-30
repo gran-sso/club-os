@@ -2790,7 +2790,18 @@
                                 <svg class="w-3.5 h-3.5 shrink-0 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                 </svg>
-                                <span><strong>Pay-per-Play:</strong> No active badminton subscription. Hourly court tariff applies.</span>
+                                <span><strong>Pay-per-Play:</strong> No active badminton subscription. Upfront payment settles immediately upon confirmation.</span>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300 mb-1">
+                                    Settlement Tender <span class="text-rose-500">*</span>
+                                </label>
+                                <select wire:model="bookCourtTender" class="w-full px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
+                                    <option value="prepaid">Prepaid Member Wallet (Recommended)</option>
+                                    <option value="cash">Cash (Requires Open Shift)</option>
+                                    <option value="digital">Digital / UPI (Requires Open Shift)</option>
+                                </select>
                             </div>
                         @endif
 

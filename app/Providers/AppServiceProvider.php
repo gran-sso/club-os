@@ -41,6 +41,20 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(
+            \App\Domain\Integrations\Contracts\AccessBridgeAdapterInterface::class,
+            function () {
+                $driver = \App\Domain\Shared\Models\SystemSetting::get(
+                    'access_bridge_driver',
+                    app()->environment('production') ? 'http_lan_bridge' : 'simulator'
+                );
+
+                return $driver === 'http_lan_bridge'
+                    ? app(\App\Domain\Integrations\Adapters\VendorHttpLanBridgeAdapter::class)
+                    : app(\App\Domain\Integrations\Adapters\SimulatorAccessBridgeAdapter::class);
+            }
+        );
+
+        $this->app->bind(
             \App\Domain\Integrations\Contracts\CardReaderInterface::class,
             \App\Domain\Integrations\Adapters\KeyboardCardReader::class
         );

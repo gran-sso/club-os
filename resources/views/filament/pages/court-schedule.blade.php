@@ -50,11 +50,22 @@
                     </span>
                 </div>
 
-                <!-- Court Identity -->
+                <!-- Court Identity / Selector -->
+                @php
+                    $courtsList = \App\Domain\Tariff\Models\Facility::where('type', 'court')->where('is_active', true)->orderBy('id')->get();
+                @endphp
                 <div class="flex items-center gap-3 border-l border-slate-200 pl-3">
                     <div class="text-right hidden sm:block">
-                        <h4 class="font-bold text-xs text-slate-900 tracking-tight">{{ $courtName }}</h4>
-                        <span class="text-[10px] text-slate-500 font-medium">Wooden Surface • Max 4 Players</span>
+                        @if ($courtsList->count() > 1)
+                            <select wire:model.live="courtFacilityId" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900">
+                                @foreach ($courtsList as $c)
+                                    <option value="{{ $c->id }}">{{ $c->name }}</option>
+                                @endforeach
+                            </select>
+                        @else
+                            <h4 class="font-bold text-xs text-slate-900 tracking-tight">{{ $courtName }}</h4>
+                        @endif
+                        <span class="text-[10px] text-slate-500 font-medium block">Mode: {{ ucwords(str_replace('_', ' ', $courtBillingMode)) }}</span>
                     </div>
                     <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center font-bold text-base shadow-2xs shrink-0" style="width: 36px; height: 36px;">
                         🏸
@@ -124,13 +135,21 @@
                                 </div>
                                 <div class="pt-1 flex items-center justify-between text-[10px]">
                                     <span class="text-slate-400 font-mono">{{ $booking['booking_number'] }}</span>
-                                    @if ($booking['is_plan_covered'])
+                                    @if ($booking['status'] === 'no_show')
+                                        <span class="px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-800 font-bold border border-rose-200">
+                                            No-Show
+                                        </span>
+                                    @elseif ($booking['checked_in'])
+                                        <span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-bold border border-emerald-300">
+                                            ✓ Checked In {{ $booking['checked_in_at'] }}
+                                        </span>
+                                    @elseif ($booking['is_plan_covered'])
                                         <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
                                             Plan (₹0)
                                         </span>
                                     @else
                                         <span class="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold border border-amber-200">
-                                            Pay-Use (₹100)
+                                            Paid ₹{{ number_format(($booking['fee_paise'] ?? 0) / 100, 2) }}
                                         </span>
                                     @endif
                                 </div>
@@ -151,24 +170,43 @@
                     </div>
 
                     <!-- Slot Footer Button -->
-                    <div class="p-2.5 bg-slate-50 border-t border-slate-100">
+                    <div class="p-2.5 bg-slate-50 border-t border-slate-100 space-y-1.5">
                         @if ($isBooked)
-                            @if ($isPast)
-                                <button type="button" disabled
-                                    class="w-full py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-not-allowed">
-                                    <svg width="14" height="14" class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                    </svg>
-                                    <span>Play Concluded</span>
-                                </button>
+                            @if ($booking['status'] === 'no_show')
+                                <div class="w-full py-1.5 text-center bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold">
+                                    Marked No-Show
+                                </div>
+                            @elseif ($isPast)
+                                @if (! $booking['checked_in'] && $booking['status'] === 'confirmed')
+                                    <button wire:click="markSlotNoShow({{ $booking['id'] }})" type="button"
+                                        class="w-full py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition cursor-pointer">
+                                        Mark No-Show
+                                    </button>
+                                @else
+                                    <button type="button" disabled
+                                        class="w-full py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-not-allowed">
+                                        <span>{{ $booking['checked_in'] ? 'Played & Checked In' : 'Play Concluded' }}</span>
+                                    </button>
+                                @endif
                             @else
-                                <button wire:click="openCancelModal({{ $booking['id'] }}, '{{ $booking['booking_number'] }}')" type="button"
-                                    class="w-full py-1.5 bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-slate-200 hover:border-rose-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer">
-                                    <svg width="14" height="14" class="w-3.5 h-3.5 text-rose-600 shrink-0" style="width: 14px; height: 14px; min-width: 14px;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                                    </svg>
-                                    <span>Cancel Booking</span>
-                                </button>
+                                <div class="flex items-center gap-1.5">
+                                    @if (! $booking['checked_in'])
+                                        <button wire:click="checkInSlot({{ $booking['id'] }})" type="button"
+                                            class="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition cursor-pointer">
+                                            Check In (₹0)
+                                        </button>
+                                    @endif
+                                    @if (! $booking['checked_in'])
+                                        <button wire:click="openCancelModal({{ $booking['id'] }}, '{{ $booking['booking_number'] }}')" type="button"
+                                            class="flex-1 py-1.5 bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-slate-200 hover:border-rose-300 rounded-xl text-xs font-bold transition cursor-pointer">
+                                            Cancel
+                                        </button>
+                                    @else
+                                        <span class="w-full py-1.5 text-center bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold">
+                                            ✓ Court Occupied
+                                        </span>
+                                    @endif
+                                </div>
                             @endif
                         @elseif ($isPast)
                             <button type="button" disabled
@@ -250,29 +288,55 @@
 
                         <!-- Entitlement & Pricing Preview -->
                         @if (!empty($entitlementPreview))
-                            <div class="p-4 rounded-2xl border text-xs space-y-2 {{ $entitlementPreview['is_plan_covered'] ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-amber-50 border-amber-300 text-amber-950' }}">
+                            <div class="p-4 rounded-2xl border text-xs space-y-2 {{ $entitlementPreview['is_plan_covered'] ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : (!($entitlementPreview['allowed'] ?? true) ? 'bg-rose-50 border-rose-300 text-rose-950' : 'bg-amber-50 border-amber-300 text-amber-950') }}">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Sports Plan Entitlement</span>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Sports Plan &amp; Billing Policy</span>
                                     @if ($entitlementPreview['is_plan_covered'])
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-950 font-bold text-xs">
                                             ✓ Active Subscription (Free Entry)
                                         </span>
+                                    @elseif (!($entitlementPreview['allowed'] ?? true))
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-200 text-rose-950 font-bold text-xs">
+                                            Blocked
+                                        </span>
                                     @else
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-bold text-xs">
-                                            Pay-Per-Use Court Tariff
+                                            Upfront Settlement Required
                                         </span>
                                     @endif
                                 </div>
-                                <div class="text-xs text-slate-700">
-                                    Verified Plan: <strong>{{ $entitlementPreview['plan_name'] }}</strong>
+                                <div class="text-xs text-slate-700 flex items-center justify-between">
+                                    <span>Policy: <strong>{{ $entitlementPreview['plan_name'] }}</strong></span>
+                                    <span class="font-mono">Wallet: <strong>₹{{ number_format($entitlementPreview['wallet_balance_rupees'] ?? 0, 2) }}</strong></span>
                                 </div>
                                 <div class="pt-2 border-t border-slate-200/60 flex items-center justify-between">
-                                    <span class="font-bold text-slate-800">Applicable Slot Fee:</span>
+                                    <span class="font-bold text-slate-800">Applicable Slot Fee (incl. GST):</span>
                                     <span class="text-lg font-mono font-extrabold {{ $entitlementPreview['is_plan_covered'] ? 'text-emerald-700' : 'text-amber-900' }}">
                                         ₹{{ number_format($entitlementPreview['fee_rupees'], 2) }}
                                     </span>
                                 </div>
+                                @if (!($entitlementPreview['allowed'] ?? true))
+                                    <div class="text-xs font-semibold text-rose-700">{{ $entitlementPreview['reason'] }}</div>
+                                @endif
                             </div>
+
+                            @if (! $entitlementPreview['is_plan_covered'] && ($entitlementPreview['fee_paise'] ?? 0) > 0 && ($entitlementPreview['allowed'] ?? true))
+                                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                                        Upfront Payment Mode (Zero-Credit Policy)
+                                    </label>
+                                    <select wire:model.live="bookTenderType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900">
+                                        <option value="prepaid">Prepaid Member Wallet / Card (₹{{ number_format($entitlementPreview['wallet_balance_rupees'] ?? 0, 2) }})</option>
+                                        <option value="cash">Cash at Counter (Requires Open Shift)</option>
+                                        <option value="digital">Digital UPI / Card Machine (Requires Open Shift)</option>
+                                    </select>
+                                    @if ($bookTenderType === 'prepaid' && ! ($entitlementPreview['has_sufficient_wallet'] ?? false))
+                                        <p class="text-[11px] font-bold text-rose-700">
+                                            Insufficient Prepaid Wallet balance. Top up member card or collect Cash/UPI at an attended counter.
+                                        </p>
+                                    @endif
+                                </div>
+                            @endif
                         @endif
 
                         <!-- Court Operating Etiquette -->
@@ -320,6 +384,20 @@
                     <p class="text-xs text-slate-600 leading-relaxed">
                         Are you sure you want to release this badminton court reservation? The slot will immediately become available for other members.
                     </p>
+
+                    @if ($cancelCanRefund)
+                        <label class="flex items-start gap-2 text-left p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 cursor-pointer">
+                            <input type="checkbox" wire:model="cancelIssueRefund" class="mt-0.5 rounded border-emerald-400 text-emerald-600">
+                            <span>
+                                <strong>Refund Paid Fee (₹{{ number_format($cancelFeePaise / 100, 2) }})</strong>
+                                <span class="block text-[11px] text-emerald-800">Pre-slot cancellation approved under refunds.approve policy.</span>
+                            </span>
+                        </label>
+                    @elseif ($cancelFeePaise > 0)
+                        <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                            Fee reversal requires Manager/Admin approval before slot start time.
+                        </p>
+                    @endif
 
                     <div class="flex items-center justify-center gap-3 pt-2">
                         <button wire:click="$set('showCancelModal', false)" type="button"
