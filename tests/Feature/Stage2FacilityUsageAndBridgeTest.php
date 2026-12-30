@@ -640,6 +640,19 @@ class Stage2FacilityUsageAndBridgeTest extends TestCase
             ->assertSet('errorBanner', null);
 
         $this->assertEquals(26400, $this->member->wallet->fresh()->balance_paise);
+
+        // Zero-balance member denied entry on FacilityCheckInPage MUST keep denial errorBanner visible on screen
+        $zeroWalletMember = Member::where('membership_number', 'MC-002')->firstOrFail();
+        $zeroWalletMember->wallet?->update(['balance_paise' => 0]);
+
+        Livewire::actingAs($this->admin)
+            ->test(FacilityCheckInPage::class)
+            ->set('selectedFacilityId', $pool->id)
+            ->set('selectedMemberId', $zeroWalletMember->id)
+            ->set('tenderMode', 'prepaid')
+            ->call('admitEntry')
+            ->assertSet('errorBanner', 'Insufficient wallet balance. Available: ₹0.00, Required: ₹236.00.')
+            ->assertSee('Insufficient wallet balance. Available: ₹0.00, Required: ₹236.00.');
     }
 
     public function test_closed_financial_period_blocks_chargeable_facility_usage_and_reversal(): void

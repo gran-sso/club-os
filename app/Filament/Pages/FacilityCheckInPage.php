@@ -191,8 +191,9 @@ class FacilityCheckInPage extends Page
             );
 
             if (! ($authResult['authorized'] ?? false)) {
-                $this->errorBanner = $authResult['reason'] ?? 'Access denied.';
                 $this->refreshPreview();
+                $this->lastActionResult = null;
+                $this->errorBanner = $authResult['reason'] ?? 'Access denied.';
 
                 return;
             }
