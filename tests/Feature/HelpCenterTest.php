@@ -111,7 +111,7 @@ class HelpCenterTest extends TestCase
             ->set('searchQuery', 'f8')
             ->assertSee('High-Speed Keyboard Shortcuts')
             ->assertSee('Search Results for:')
-            ->assertCount('filteredArticles', 2) // cashier-shortcuts and cashier-recharge have f8 tag
+            ->assertCount('filteredArticles', 4) // cashier-shift, cashier-shortcuts, cashier-table-grid, cashier-recharge reference F8
             ->call('clearSearch')
             ->assertSet('searchQuery', '')
             ->assertCount('filteredArticles', 0);
@@ -216,11 +216,19 @@ class HelpCenterTest extends TestCase
         $this->actingAs($this->admin);
 
         Livewire::test(HelpPage::class)
-            ->assertSee('24 operational guides')
+            ->assertSee('29 operational guides')
             ->assertSeeHtml('aria-label="Help Topics"')
             ->assertSeeHtml('<label for="help-topic-search"')
             ->assertSeeHtml('[F6] HOLD RUNNING BAR TAB')
+            ->assertSeeHtml('[F7] TABLE CHECK (PRE-BILL)')
             ->assertSeeHtml('[P] PRINT RECEIPT')
+            ->call('selectTopic', 'cashier-table-grid')
+            ->assertSee('Bar Table Grid Mode, Order Tickets (OT) &amp; Table Check', false)
+            ->assertSee('Print Incremental Order Ticket')
+            ->call('selectTopic', 'cashier-petty-cash')
+            ->assertSee('Shift-Linked Counter Petty-Cash Expenses')
+            ->call('selectTopic', 'reception-facility-checkin')
+            ->assertSee('Facility Check-In Desk, Wallet Tap Entry &amp; Gate Exception Recovery', false)
             ->call('selectTopic', 'cashier-recharge')
             ->assertDontSee('Alt+R')
             ->call('selectTopic', 'cashier-running-tabs')
@@ -252,6 +260,10 @@ class HelpCenterTest extends TestCase
             ->call('selectTopic', 'executive-staff')
             ->assertSee('Roles & Form Access')
             ->assertSee('Restore Role Defaults')
+            ->call('selectTopic', 'executive-licensing')
+            ->assertSee('Product Licensing, Skysys Hub Sync &amp; Module Visibility', false)
+            ->call('selectTopic', 'executive-access-bridge')
+            ->assertSee('LAN Access Bridges, Biometric User IDs &amp; Offline Outage Rules', false)
             ->call('selectTopic', 'executive-settings')
             ->assertSee('Fiscal Periods & Locks');
     }

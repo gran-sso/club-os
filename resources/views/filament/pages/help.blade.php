@@ -373,8 +373,8 @@
 
             <div class="grid grid-cols-2 gap-3.5 text-xs font-mono">
                 <div class="border border-slate-400 p-3 rounded space-y-1">
-                    <p class="font-bold text-sm">[F2] MEMBER / ROOM / RFID</p>
-                    <p class="text-slate-700 font-sans">Tap RFID smartcard or search member, phone, or checked-in room #.</p>
+                    <p class="font-bold text-sm">[F2 / Alt+W] MEMBER / WALK-UP / RFID</p>
+                    <p class="text-slate-700 font-sans">Tap RFID smartcard or search member, saved guest, room #, or Walk-Up sale.</p>
                 </div>
                 <div class="border border-slate-400 p-3 rounded space-y-1">
                     <p class="font-bold text-sm">[F3] ITEM / BARCODE</p>
@@ -390,11 +390,15 @@
                 </div>
                 <div class="border border-slate-400 p-3 rounded space-y-1">
                     <p class="font-bold text-sm">[F6] HOLD RUNNING BAR TAB</p>
-                    <p class="text-slate-700 font-sans">Park open member tab with optional table note (settle before shift close).</p>
+                    <p class="text-slate-700 font-sans">Park open member tab or print incremental Desk Order Ticket (OT) &amp; return.</p>
                 </div>
                 <div class="border border-slate-400 p-3 rounded space-y-1">
-                    <p class="font-bold text-sm">[F8] PREPAID WALLET</p>
-                    <p class="text-slate-700 font-sans">Debit member server wallet balance (Zero credit enforced).</p>
+                    <p class="font-bold text-sm">[F7] TABLE CHECK (PRE-BILL)</p>
+                    <p class="text-slate-700 font-sans">Print interim bearer Table Check before collecting final payment.</p>
+                </div>
+                <div class="border border-slate-400 p-3 rounded space-y-1">
+                    <p class="font-bold text-sm">[F8] SETTLE BILL / PREPAID</p>
+                    <p class="text-slate-700 font-sans">Open Settle Bill tender selector or debit member server wallet balance.</p>
                 </div>
                 <div class="border border-slate-400 p-3 rounded space-y-1">
                     <p class="font-bold text-sm">[F9] CASH PAYMENT</p>
