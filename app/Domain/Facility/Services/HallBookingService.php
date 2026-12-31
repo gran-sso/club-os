@@ -12,6 +12,7 @@ use App\Domain\Facility\Exceptions\SlotUnavailableException;
 use App\Domain\Facility\Models\FacilityMaintenanceBlock;
 use App\Domain\Facility\Models\HallBooking;
 use App\Domain\Finance\Services\PeriodClosingService;
+use App\Domain\Membership\Models\AffiliatedMember;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Prepaid\Models\WalletAccount;
 use App\Domain\Shared\Enums\TenderType;
@@ -90,7 +91,9 @@ class HallBookingService
         ?User $user = null,
         ?string $idempotencyKey = null,
         bool $allowPast = false,
-        ?string $notes = null
+        ?string $notes = null,
+        ?AffiliatedMember $affiliatedMember = null,
+        ?string $tariffTier = null
     ): HallBooking {
         if ($hall->type !== 'hall') {
             throw new InvalidArgumentException("Facility {$hall->code} is not a hall / event venue.");
@@ -114,8 +117,8 @@ class HallBookingService
             throw new InvalidArgumentException('Expected guest count must be greater than zero.');
         }
 
-        if (! $member && ! $guest) {
-            throw new InvalidArgumentException('A club member or sponsored guest must be attached to the hall booking.');
+        if (! $member && ! $guest && ! $affiliatedMember) {
+            throw new InvalidArgumentException('A club member, affiliated club member, or sponsored guest must be attached to the hall booking.');
         }
 
         $key = $idempotencyKey ?: ('hb_' . $hall->id . '_' . $dateStr . '_' . $window['session_type'] . '_' . Str::uuid());
@@ -128,6 +131,7 @@ class HallBookingService
             $cleanTitle,
             $member,
             $guest,
+            $affiliatedMember,
             $sponsorMember,
             $expectedGuests,
             $overrideBaseTariffPaise,
@@ -138,15 +142,16 @@ class HallBookingService
             $shift,
             $user,
             $key,
-            $notes
+            $notes,
+            $tariffTier
         ) {
             $existing = HallBooking::where('idempotency_key', $key)->lockForUpdate()->first();
             if ($existing) {
-                return $existing->fresh(['facility', 'member.person', 'guest.person', 'sponsorMember.person', 'bill', 'balanceBill']);
+                return $existing->fresh(['facility', 'member.person', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'bill', 'balanceBill']);
             }
 
             /** @var Facility $lockedHall */
-            $lockedHall = Facility::with('defaultTariff')->whereKey($hall->id)->lockForUpdate()->firstOrFail();
+            $lockedHall = Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])->whereKey($hall->id)->lockForUpdate()->firstOrFail();
             if (! $lockedHall->is_active) {
                 throw new FacilityNotReadyException("Hall {$lockedHall->name} is currently inactive.");
             }
@@ -155,10 +160,15 @@ class HallBookingService
                 throw new InvalidArgumentException("Expected guests ({$expectedGuests}) exceeds {$lockedHall->name} capacity ({$lockedHall->capacity}).");
             }
 
-            // Validate member / sponsor standing
+            // Validate member / affiliated member / sponsor standing
             $lockedMember = $member ? Member::with('wallet')->whereKey($member->id)->lockForUpdate()->firstOrFail() : null;
             if ($lockedMember && ! $lockedMember->isActive($date)) {
                 throw new UnauthorizedActionException("Member #{$lockedMember->membership_number} club membership is inactive or expired for {$dateStr}.");
+            }
+
+            $lockedAffiliated = $affiliatedMember ? AffiliatedMember::with(['person', 'club'])->whereKey($affiliatedMember->id)->lockForUpdate()->firstOrFail() : null;
+            if ($lockedAffiliated && (! $lockedAffiliated->is_verified || ($lockedAffiliated->valid_until !== null && $lockedAffiliated->valid_until->lt($date)))) {
+                throw new UnauthorizedActionException("Affiliated member #{$lockedAffiliated->home_membership_number} verification has expired or is pending for {$dateStr}.");
             }
 
             $lockedSponsor = $sponsorMember
@@ -197,8 +207,18 @@ class HallBookingService
                 throw new SlotUnavailableException("Hall {$lockedHall->name} already has a conflicting booking on {$dateStr} during {$window['start_time']}–{$window['end_time']}.");
             }
 
-            // Compute authoritative pricing
-            $tariff = $lockedHall->defaultTariff ?? Tariff::where('code', 'HALL-FULL-DAY')->where('is_active', true)->first();
+            // Compute authoritative tier pricing (Member / Affiliated Member / Sponsored Guest)
+            $resolvedTier = in_array($tariffTier ?? '', [
+                Facility::TIER_MEMBER,
+                Facility::TIER_AFFILIATED_MEMBER,
+                Facility::TIER_GUEST,
+            ], true)
+                ? (string) $tariffTier
+                : ($lockedAffiliated
+                    ? Facility::TIER_AFFILIATED_MEMBER
+                    : ($lockedMember ? Facility::TIER_MEMBER : Facility::TIER_GUEST));
+
+            $tariff = $lockedHall->resolveTariffForTier($resolvedTier);
             $basePaise = $lockedHall->billing_mode === Facility::BILLING_FREE_WITH_MEMBERSHIP
                 ? 0
                 : max(0, $overrideBaseTariffPaise ?? (int) ($tariff?->rate_paise ?? 1500000));
@@ -243,7 +263,7 @@ class HallBookingService
 
             $billId = null;
             if ($effectiveDepositPaise > 0) {
-                $payer = $lockedMember ?? $lockedSponsor ?? $guest;
+                $payer = $lockedMember ?? $lockedAffiliated ?? $lockedSponsor ?? $guest;
                 $bill = $this->settleHallPayment(
                     hall: $lockedHall,
                     customer: $payer,
@@ -257,6 +277,7 @@ class HallBookingService
                     label: $effectiveDepositPaise === $totalChargePaise
                         ? "Hall Booking Full Settlement — {$lockedHall->name} ({$dateStr})"
                         : "Hall Booking Advance Deposit — {$lockedHall->name} ({$dateStr})",
+                    tariffId: $tariff?->id,
                 );
                 $billId = $bill->id;
             }
@@ -266,7 +287,10 @@ class HallBookingService
                 'facility_id' => $lockedHall->id,
                 'member_id' => $lockedMember?->id,
                 'guest_id' => $guest?->id,
+                'affiliated_member_id' => $lockedAffiliated?->id,
                 'sponsor_member_id' => $lockedSponsor?->id,
+                'tariff_tier' => $resolvedTier,
+                'applied_tariff_id' => $tariff?->id,
                 'event_date' => $dateStr,
                 'session_type' => $window['session_type'],
                 'start_time' => $window['start_time'],
@@ -291,11 +315,11 @@ class HallBookingService
             $this->auditLogService->log(
                 category: 'facilities',
                 action: 'hall.booked',
-                description: "Booked {$lockedHall->name} ({$booking->booking_number}) on {$dateStr} ({$window['session_type']}) — Total ₹" . number_format($totalChargePaise / 100, 2) . ', Paid ₹' . number_format($effectiveDepositPaise / 100, 2),
+                description: "Booked {$lockedHall->name} ({$booking->booking_number}, {$booking->tariffTierLabel()}) on {$dateStr} ({$window['session_type']}) — Total ₹" . number_format($totalChargePaise / 100, 2) . ', Paid ₹' . number_format($effectiveDepositPaise / 100, 2),
                 auditable: $booking
             );
 
-            return $booking->fresh(['facility', 'member.person', 'guest.person', 'sponsorMember.person', 'bill']);
+            return $booking->fresh(['facility', 'member.person', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'bill']);
         });
     }
 
@@ -312,7 +336,7 @@ class HallBookingService
     ): HallBooking {
         return DB::transaction(function () use ($booking, $amountPaise, $tenderType, $shift, $user, $idempotencyKey) {
             /** @var HallBooking $locked */
-            $locked = HallBooking::with(['facility', 'member.wallet', 'guest.sponsor', 'sponsorMember.wallet'])
+            $locked = HallBooking::with(['facility', 'member.wallet', 'affiliatedMember.club', 'guest.sponsor', 'sponsorMember.wallet'])
                 ->whereKey($booking->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -333,7 +357,7 @@ class HallBookingService
                 ));
             }
 
-            $payer = $locked->member ?? $locked->sponsorMember ?? $locked->guest;
+            $payer = $locked->member ?? $locked->affiliatedMember ?? $locked->sponsorMember ?? $locked->guest;
             $key = $idempotencyKey ?: ("hb_bal_{$locked->id}_" . Str::uuid());
 
             $bill = $this->settleHallPayment(
@@ -347,6 +371,7 @@ class HallBookingService
                 user: $user,
                 idempotencyKey: $key,
                 label: "Hall Balance Settlement — {$locked->facility->name} ({$locked->booking_number})",
+                tariffId: $locked->applied_tariff_id,
             );
 
             $locked->update([
@@ -354,7 +379,7 @@ class HallBookingService
                 'balance_bill_id' => $bill->id,
             ]);
 
-            return $locked->fresh(['facility', 'member.person', 'guest.person', 'sponsorMember.person', 'bill', 'balanceBill']);
+            return $locked->fresh(['facility', 'member.person', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'bill', 'balanceBill']);
         });
     }
 
@@ -612,7 +637,7 @@ class HallBookingService
 
     private function settleHallPayment(
         Facility $hall,
-        Member|Guest $customer,
+        Member|Guest|AffiliatedMember $customer,
         int $amountPaise,
         ?int $taxableFullPaise,
         float $taxPercent,
@@ -620,7 +645,8 @@ class HallBookingService
         ?Shift $shift,
         ?User $user,
         string $idempotencyKey,
-        string $label
+        string $label,
+        ?int $tariffId = null
     ): Bill {
         $businessDateStr = app(BusinessDateService::class)->getBusinessDate(now());
         app(PeriodClosingService::class)->assertDateNotClosed($businessDateStr);
@@ -656,7 +682,7 @@ class HallBookingService
             items: [[
                 'department_code' => 'accommodation',
                 'item_type' => 'hall_booking',
-                'item_id' => $hall->default_tariff_id,
+                'item_id' => $tariffId ?? $hall->default_tariff_id,
                 'item_name' => $label,
                 'quantity' => 1,
                 'unit_price_paise' => $unitPrice,

@@ -350,6 +350,25 @@
                             'label' => "{$m->membership_number} — {$m->name}",
                             'subtext' => $m->phone ? "Mobile: {$m->phone}" : null,
                         ])->toArray();
+
+                        $rackAffiliatedOptions = App\Domain\Membership\Models\AffiliatedMember::with(['person', 'club'])
+                            ->where('is_verified', true)
+                            ->orderBy('home_membership_number')
+                            ->get()
+                            ->map(fn ($a) => [
+                                'id' => $a->id,
+                                'label' => "{$a->home_membership_number} — {$a->name}",
+                                'subtext' => ($a->club?->name ?? 'Affiliated Club') . ($a->valid_until ? ' • Valid till ' . $a->valid_until->format('d M Y') : ''),
+                            ])->toArray();
+
+                        $roomTier = match ($newBooking['guest_type'] ?? 'guest') {
+                            'member' => App\Domain\Tariff\Models\Facility::TIER_MEMBER,
+                            'affiliated_member' => App\Domain\Tariff\Models\Facility::TIER_AFFILIATED_MEMBER,
+                            default => App\Domain\Tariff\Models\Facility::TIER_GUEST,
+                        };
+                        $roomResolvedTariff = $targetRoomFacility?->resolveTariffForTier($roomTier);
+                        $canOverrideRoomRate = App\Domain\Tariff\Models\Facility::canUserOverrideTariff(auth()->user());
+                        $lockRoomRate = $roomResolvedTariff && ! $canOverrideRoomRate;
                     @endphp
                     <div class="space-y-4">
                         <!-- Section 1: Room & Occupant -->
@@ -370,16 +389,17 @@
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label for="new-booking-occupant-type" class="block text-xs font-bold text-slate-700 mb-1">Occupant Type</label>
+                                    <label for="new-booking-occupant-type" class="block text-xs font-bold text-slate-700 mb-1">Occupant &amp; Tariff Tier</label>
                                     <select id="new-booking-occupant-type" wire:model.live="newBooking.guest_type"
                                         class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                                        <option value="guest">Registered Guest</option>
+                                        <option value="guest">Sponsored Guest</option>
+                                        <option value="affiliated_member">Affiliated Club Member</option>
                                         <option value="member">Club Member</option>
                                     </select>
                                 </div>
 
                                 <div>
-                                    @if ($newBooking['guest_type'] === 'guest')
+                                    @if (($newBooking['guest_type'] ?? 'guest') === 'guest')
                                         <label for="new-booking-guest-id" class="block text-xs font-bold text-slate-700 mb-1">Select Guest</label>
                                         <x-searchable-combobox
                                             id="new-booking-guest-id"
@@ -387,6 +407,15 @@
                                             placeholder="-- Choose Guest --"
                                             searchPlaceholder="Type guest name or phone to search..."
                                             :options="$rackGuestOptions"
+                                        />
+                                    @elseif (($newBooking['guest_type'] ?? 'guest') === 'affiliated_member')
+                                        <label for="new-booking-affiliated-id" class="block text-xs font-bold text-slate-700 mb-1">Select Affiliated Member</label>
+                                        <x-searchable-combobox
+                                            id="new-booking-affiliated-id"
+                                            wireModel="newBooking.affiliated_member_id"
+                                            placeholder="-- Choose Affiliated Member --"
+                                            searchPlaceholder="Type home club ID or name..."
+                                            :options="$rackAffiliatedOptions"
                                         />
                                     @else
                                         <label for="new-booking-member-id" class="block text-xs font-bold text-slate-700 mb-1">Select Member</label>
@@ -415,7 +444,12 @@
 
                         <!-- Section 2: Dates & Financial Tariff -->
                         <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">2. Stay Dates &amp; Room Charges</span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">2. Stay Dates &amp; Room Charges</span>
+                                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                                    {{ App\Domain\Tariff\Models\Facility::tariffTierLabel($roomTier) }} Tariff{{ $roomResolvedTariff ? ": {$roomResolvedTariff->name}" : '' }}
+                                </span>
+                            </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
@@ -435,9 +469,12 @@
                                     <label for="new-booking-rate" class="block text-xs font-bold text-slate-700 mb-1">Rate Per Night (₹)</label>
                                     <div class="relative">
                                         <span class="absolute left-3.5 top-2 font-mono text-slate-400 font-bold">₹</span>
-                                        <input type="number" id="new-booking-rate" wire:model="newBooking.rate_per_night_rupees" min="0"
-                                            class="w-full pl-8 pr-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                        <input type="number" id="new-booking-rate" wire:model="newBooking.rate_per_night_rupees" min="0" @if($lockRoomRate) readonly @endif
+                                            class="w-full pl-8 pr-3.5 py-2 {{ $lockRoomRate ? 'bg-slate-100 text-slate-600' : 'bg-white text-slate-900' }} border border-slate-300 rounded-xl text-xs font-mono font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none">
                                     </div>
+                                    @if ($lockRoomRate)
+                                        <span class="text-[10px] text-slate-500 block mt-0.5">Auto-filled from tier tariff (Manager override required to edit).</span>
+                                    @endif
                                 </div>
                                 <div>
                                     <label for="new-booking-paid" class="block text-xs font-bold text-slate-700 mb-1">Advance Collected (₹)</label>

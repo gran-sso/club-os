@@ -78,7 +78,7 @@
                             @if ($b)
                                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs">
                                     <div class="font-bold text-slate-900">{{ $b->event_title }}</div>
-                                    <div class="text-[11px] text-slate-600 font-mono">{{ $b->booking_number }} &bull; {{ $b->customerDisplayName() }}</div>
+                                    <div class="text-[11px] text-slate-600 font-mono">{{ $b->booking_number }} &bull; {{ $b->customerDisplayName() }} ({{ $b->tariffTierLabel() }})</div>
                                     <div class="text-[11px] text-slate-500">Session: {{ $b->sessionLabel() }} &bull; Guests: {{ $b->expected_guests }}</div>
                                     <div class="pt-1 border-t border-slate-200 flex justify-between font-mono text-[11px]">
                                         <span>Total: ₹{{ number_format($b->total_charge_paise / 100, 2) }}</span>
@@ -150,7 +150,7 @@
                                         <td class="px-3 py-2 font-mono font-bold">{{ $u->booking_number }}</td>
                                         <td class="px-3 py-2">{{ $u->event_date->format('d M Y') }} &bull; {{ $u->sessionLabel() }}</td>
                                         <td class="px-3 py-2 font-semibold">{{ $u->event_title }}</td>
-                                        <td class="px-3 py-2">{{ $u->customerDisplayName() }}</td>
+                                        <td class="px-3 py-2">{{ $u->customerDisplayName() }} <span class="text-[10px] text-slate-500">({{ $u->tariffTierLabel() }})</span></td>
                                         <td class="px-3 py-2 text-right font-mono">₹{{ number_format($u->total_charge_paise / 100, 2) }}</td>
                                         <td class="px-3 py-2 text-right font-mono text-emerald-700">₹{{ number_format($u->paid_amount_paise / 100, 2) }}</td>
                                         <td class="px-3 py-2 text-right font-mono font-bold {{ $u->isFullyPaid() ? 'text-emerald-700' : 'text-rose-700' }}">₹{{ number_format($u->remainingBalancePaise() / 100, 2) }}</td>
@@ -183,9 +183,10 @@
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block font-bold text-slate-700 mb-1">Booking Party</label>
+                        <label class="block font-bold text-slate-700 mb-1">Booking Party &amp; Tariff Tier</label>
                         <select wire:model.live="customerMode" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
                             <option value="member">Club Member</option>
+                            <option value="affiliated_member">Affiliated Club Member</option>
                             <option value="guest">Sponsored External Guest</option>
                         </select>
                     </div>
@@ -220,6 +221,16 @@
                             <option value="">-- Select Active Member --</option>
                             @foreach ($members as $m)
                                 <option value="{{ $m->id }}">{{ $m->membership_number }} — {{ $m->name }} (Wallet ₹{{ number_format(($m->wallet?->balance_paise ?? 0) / 100, 2) }})</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @elseif ($customerMode === 'affiliated_member')
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Verified Affiliated Club Member *</label>
+                        <select wire:model="bookAffiliatedMemberId" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+                            <option value="">-- Select Affiliated Member --</option>
+                            @foreach ($affiliatedMembers as $a)
+                                <option value="{{ $a->id }}">{{ $a->home_membership_number }} — {{ $a->name }} ({{ $a->club?->name ?? 'Affiliated Club' }})</option>
                             @endforeach
                         </select>
                     </div>
@@ -259,8 +270,9 @@
 
                 <div class="grid grid-cols-3 gap-3">
                     <div>
-                        <label class="block font-bold text-slate-700 mb-1">Hall Tariff (₹)</label>
-                        <input type="number" wire:model.live="bookBaseRupees" min="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+                        <label class="block font-bold text-slate-700 mb-1">Hall Tariff (₹) <span class="text-[10px] text-amber-800">({{ $resolvedTierLabel }})</span></label>
+                        <input type="number" wire:model.live="bookBaseRupees" min="0" @if(! $canOverrideTariff) readonly @endif
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold {{ ! $canOverrideTariff ? 'bg-slate-100 text-slate-600' : '' }}" />
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Add-Ons Label</label>
@@ -273,7 +285,7 @@
                 </div>
 
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                    <span>Total Incl. {{ $bookTaxPercent }}% GST:</span>
+                    <span>Total Incl. {{ $bookTaxPercent }}% GST{{ $resolvedTariffName ? " ({$resolvedTariffName})" : '' }}:</span>
                     <span class="font-mono font-extrabold text-sm text-slate-900">₹{{ number_format($totalInclTaxRupees, 2) }}</span>
                 </div>
 
@@ -285,7 +297,9 @@
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Payment Tender</label>
                         <select wire:model="bookTenderType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-                            <option value="prepaid">Prepaid Member Wallet</option>
+                            @if ($customerMode !== 'affiliated_member')
+                                <option value="prepaid">Prepaid Member Wallet</option>
+                            @endif
                             <option value="cash">Cash (Open Shift)</option>
                             <option value="digital">Digital / UPI (Open Shift)</option>
                         </select>

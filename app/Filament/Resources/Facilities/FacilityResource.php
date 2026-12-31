@@ -154,8 +154,15 @@ class FacilityResource extends Resource
                                 ->live()
                                 ->helperText('Choose whether this facility uses Subscriptions, Prepaid Wallet Pay-Per-Use, or Hybrid.'),
 
+                            \Filament\Forms\Components\Toggle::make('is_active')
+                                ->label('Operational & Available for Bookings')
+                                ->default(true)
+                                ->helperText('When disabled, this facility is removed from reservation schedules and front-desk booking.'),
+                        ]),
+
+                        \Filament\Schemas\Components\Grid::make(3)->schema([
                             \Filament\Forms\Components\Select::make('default_tariff_id')
-                                ->label('Default Pay-Per-Use / Entry Tariff (Optional)')
+                                ->label('Club Member Tariff (Default)')
                                 ->options(fn () => \App\Domain\Tariff\Models\Tariff::where('is_active', true)
                                     ->orderBy('name')
                                     ->get()
@@ -163,15 +170,32 @@ class FacilityResource extends Resource
                                 ->searchable()
                                 ->preload()
                                 ->nullable()
-                                ->helperText('Tariff charged from Member Prepaid Wallet (or Cash/UPI) when not covered by a subscription.'),
+                                ->helperText('Standard rate applied to Club Members (and fallback if guest/affiliated rates are blank).'),
+
+                            \Filament\Forms\Components\Select::make('affiliated_tariff_id')
+                                ->label('Affiliated Member Tariff (Optional)')
+                                ->options(fn () => \App\Domain\Tariff\Models\Tariff::where('is_active', true)
+                                    ->orderBy('name')
+                                    ->get()
+                                    ->mapWithKeys(fn ($t) => [$t->id => "{$t->name} (₹" . number_format($t->rate_paise / 100, 2) . ")"]))
+                                ->searchable()
+                                ->preload()
+                                ->nullable()
+                                ->helperText('Rate for visiting Affiliated Club Members (falls back to Guest / Member tariff if blank).'),
+
+                            \Filament\Forms\Components\Select::make('guest_tariff_id')
+                                ->label('Sponsored Guest Tariff (Optional)')
+                                ->options(fn () => \App\Domain\Tariff\Models\Tariff::where('is_active', true)
+                                    ->orderBy('name')
+                                    ->get()
+                                    ->mapWithKeys(fn ($t) => [$t->id => "{$t->name} (₹" . number_format($t->rate_paise / 100, 2) . ")"]))
+                                ->searchable()
+                                ->preload()
+                                ->nullable()
+                                ->helperText('Non-member / Sponsored Guest rate (falls back to Member tariff if blank).'),
                         ]),
 
                         \Filament\Schemas\Components\Grid::make(2)->schema([
-                            \Filament\Forms\Components\Toggle::make('is_active')
-                                ->label('Operational & Available for Bookings')
-                                ->default(true)
-                                ->helperText('When disabled, this facility is removed from reservation schedules and front-desk booking.'),
-
                             \Filament\Forms\Components\Select::make('housekeeping_status')
                                 ->label('Room Cleaning Status')
                                 ->options([

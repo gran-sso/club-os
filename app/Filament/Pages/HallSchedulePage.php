@@ -9,6 +9,7 @@ use App\Domain\Billing\Services\ShiftService;
 use App\Domain\Facility\Models\FacilityMaintenanceBlock;
 use App\Domain\Facility\Models\HallBooking;
 use App\Domain\Facility\Services\HallBookingService;
+use App\Domain\Membership\Models\AffiliatedMember;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Shared\Enums\ShiftStatus;
 use App\Domain\Shared\Enums\TenderType;
@@ -42,8 +43,9 @@ class HallSchedulePage extends Page
 
     // Booking modal
     public bool $showBookModal = false;
-    public string $customerMode = 'member'; // member | guest
+    public string $customerMode = 'member'; // member | affiliated_member | guest
     public ?int $bookMemberId = null;
+    public ?int $bookAffiliatedMemberId = null;
     public ?int $bookGuestId = null;
     public ?int $bookSponsorMemberId = null;
     public string $bookSessionType = HallBooking::SESSION_FULL_DAY;
@@ -101,6 +103,16 @@ class HallSchedulePage extends Page
         $this->syncHallTariffDefaults();
     }
 
+    public function updatedCustomerMode(): void
+    {
+        if ($this->customerMode === 'member') {
+            $this->bookTenderType = 'prepaid';
+        } elseif ($this->bookTenderType === 'prepaid') {
+            $this->bookTenderType = 'cash';
+        }
+        $this->syncHallTariffDefaults();
+    }
+
     public function updatedBookSessionType(): void
     {
         $window = app(HallBookingService::class)->resolveSessionWindow($this->bookSessionType, '09:00', '14:00');
@@ -133,6 +145,7 @@ class HallSchedulePage extends Page
         $this->bookNotes = '';
         $this->customerMode = 'member';
         $this->bookMemberId = null;
+        $this->bookAffiliatedMemberId = null;
         $this->bookGuestId = null;
         $this->bookSponsorMemberId = null;
         $this->bookTenderType = 'prepaid';
@@ -144,8 +157,31 @@ class HallSchedulePage extends Page
     {
         abort_unless((bool) auth()->user()?->hasAnyClubPermission(['halls.manage_bookings', 'rooms.manage_reservations']), 403);
 
-        $hall = Facility::where('type', 'hall')->findOrFail($this->selectedHallId);
+        $hall = Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])
+            ->where('type', 'hall')
+            ->findOrFail($this->selectedHallId);
+
+        $tier = $this->resolvedHallTier();
+        $resolvedTariff = $hall->resolveTariffForTier($tier);
+        $expectedBaseRupees = $hall->billing_mode === Facility::BILLING_FREE_WITH_MEMBERSHIP
+            ? 0
+            : (int) round(($resolvedTariff?->rate_paise ?? 1500000) / 100);
+        $submittedBaseRupees = max(0, (int) $this->bookBaseRupees);
+
+        if ($submittedBaseRupees !== $expectedBaseRupees && ! Facility::canUserOverrideTariff(auth()->user())) {
+            Notification::make()
+                ->title('Hall Tariff Override Blocked')
+                ->body('Manual hall tariff override requires Manager or Tariff Management permission.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $member = $this->customerMode === 'member' && $this->bookMemberId ? Member::find($this->bookMemberId) : null;
+        $affiliated = $this->customerMode === 'affiliated_member' && $this->bookAffiliatedMemberId
+            ? AffiliatedMember::find($this->bookAffiliatedMemberId)
+            : null;
         $guest = $this->customerMode === 'guest' && $this->bookGuestId ? Guest::find($this->bookGuestId) : null;
         $sponsor = $this->customerMode === 'guest' && $this->bookSponsorMemberId ? Member::find($this->bookSponsorMemberId) : null;
 
@@ -172,7 +208,7 @@ class HallSchedulePage extends Page
                 customStart: $this->bookStartTime,
                 customEnd: $this->bookEndTime,
                 expectedGuests: max(1, (int) $this->bookExpectedGuests),
-                overrideBaseTariffPaise: max(0, (int) $this->bookBaseRupees) * 100,
+                overrideBaseTariffPaise: $submittedBaseRupees * 100,
                 extrasItems: $extras,
                 overrideTaxPercent: max(0, (float) $this->bookTaxPercent),
                 depositPaise: max(0, (int) $this->bookDepositRupees) * 100,
@@ -180,6 +216,8 @@ class HallSchedulePage extends Page
                 shift: $shift,
                 user: auth()->user(),
                 notes: $this->bookNotes ?: null,
+                affiliatedMember: $affiliated,
+                tariffTier: $tier,
             );
 
             Notification::make()
@@ -352,12 +390,16 @@ class HallSchedulePage extends Page
 
     public function getViewData(): array
     {
-        $halls = Facility::with('defaultTariff')->where('type', 'hall')->where('is_active', true)->orderBy('id')->get();
+        $halls = Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])
+            ->where('type', 'hall')
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get();
         $selectedHall = $halls->firstWhere('id', $this->selectedHallId) ?? $halls->first();
         $dateStr = Carbon::parse($this->selectedDate ?: now()->toDateString())->toDateString();
 
         $dayBookings = $selectedHall
-            ? HallBooking::with(['member.person', 'guest.person', 'sponsorMember.person'])
+            ? HallBooking::with(['member.person', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person'])
                 ->where('facility_id', $selectedHall->id)
                 ->where('event_date', $dateStr)
                 ->whereIn('status', ['confirmed', 'completed', 'no_show'])
@@ -366,7 +408,7 @@ class HallSchedulePage extends Page
             : collect();
 
         $upcomingBookings = $selectedHall
-            ? HallBooking::with(['member.person', 'guest.person'])
+            ? HallBooking::with(['member.person', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club'])
                 ->where('facility_id', $selectedHall->id)
                 ->where('event_date', '>=', now()->toDateString())
                 ->where('status', 'confirmed')
@@ -431,6 +473,10 @@ class HallSchedulePage extends Page
         $minAdvancePct = max(1, min(100, (int) SystemSetting::get('hall_min_advance_percent', 25)));
         $minAdvanceRupees = $totalInclTax > 0 ? (int) ceil(($totalInclTax * $minAdvancePct) / 100) : 0;
 
+        $resolvedTier = $this->resolvedHallTier();
+        $resolvedTariff = $selectedHall?->resolveTariffForTier($resolvedTier);
+        $canOverrideTariff = Facility::canUserOverrideTariff(auth()->user());
+
         return [
             'halls' => $halls,
             'selectedHall' => $selectedHall,
@@ -440,19 +486,37 @@ class HallSchedulePage extends Page
             'weekForecast' => $weekForecast,
             'maintenanceBlock' => $hasMaintenanceOnDate,
             'members' => Member::with(['person', 'wallet'])->where('status', 'active')->orderBy('membership_number')->get(),
+            'affiliatedMembers' => AffiliatedMember::with(['person', 'club'])->where('is_verified', true)->orderBy('home_membership_number')->get(),
             'guests' => Guest::with(['person', 'sponsor'])->orderByDesc('id')->limit(50)->get(),
             'totalInclTaxRupees' => $totalInclTax,
             'minAdvancePct' => $minAdvancePct,
             'minAdvanceRupees' => $minAdvanceRupees,
+            'resolvedTierLabel' => Facility::tariffTierLabel($resolvedTier),
+            'resolvedTariffName' => $resolvedTariff?->name,
+            'canOverrideTariff' => $canOverrideTariff,
         ];
+    }
+
+    private function resolvedHallTier(): string
+    {
+        return match ($this->customerMode) {
+            Facility::TIER_AFFILIATED_MEMBER => Facility::TIER_AFFILIATED_MEMBER,
+            Facility::TIER_GUEST => Facility::TIER_GUEST,
+            default => Facility::TIER_MEMBER,
+        };
     }
 
     private function syncHallTariffDefaults(): void
     {
-        $hall = $this->selectedHallId ? Facility::with('defaultTariff')->find($this->selectedHallId) : null;
+        $hall = $this->selectedHallId
+            ? Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])->find($this->selectedHallId)
+            : null;
         if ($hall) {
-            $this->bookBaseRupees = (int) round(($hall->defaultTariff?->rate_paise ?? 1500000) / 100);
-            $this->bookTaxPercent = (float) ($hall->defaultTariff?->tax_percent ?? SystemSetting::get('hall_default_tax_percent', 18.0));
+            $tariff = $hall->resolveTariffForTier($this->resolvedHallTier());
+            $this->bookBaseRupees = $hall->billing_mode === Facility::BILLING_FREE_WITH_MEMBERSHIP
+                ? 0
+                : (int) round(($tariff?->rate_paise ?? 1500000) / 100);
+            $this->bookTaxPercent = (float) ($tariff?->tax_percent ?? SystemSetting::get('hall_default_tax_percent', 18.0));
             $this->bookExpectedGuests = min(100, max(1, (int) $hall->capacity));
         }
         $this->recalculateTotalAndSuggestedDeposit();

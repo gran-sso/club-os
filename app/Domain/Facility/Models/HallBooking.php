@@ -5,8 +5,10 @@ namespace App\Domain\Facility\Models;
 use App\Domain\Access\Models\Guest;
 use App\Domain\Billing\Models\Bill;
 use App\Domain\Billing\Models\Refund;
+use App\Domain\Membership\Models\AffiliatedMember;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Tariff\Models\Facility;
+use App\Domain\Tariff\Models\Tariff;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,7 +28,10 @@ class HallBooking extends Model
         'facility_id',
         'member_id',
         'guest_id',
+        'affiliated_member_id',
         'sponsor_member_id',
+        'tariff_tier',
+        'applied_tariff_id',
         'event_date',
         'session_type',
         'start_time',
@@ -55,6 +60,8 @@ class HallBooking extends Model
     ];
 
     protected $casts = [
+        'affiliated_member_id' => 'integer',
+        'applied_tariff_id' => 'integer',
         'event_date' => 'date',
         'expected_guests' => 'integer',
         'base_tariff_paise' => 'integer',
@@ -85,9 +92,19 @@ class HallBooking extends Model
         return $this->belongsTo(Guest::class);
     }
 
+    public function affiliatedMember(): BelongsTo
+    {
+        return $this->belongsTo(AffiliatedMember::class, 'affiliated_member_id');
+    }
+
     public function sponsorMember(): BelongsTo
     {
         return $this->belongsTo(Member::class, 'sponsor_member_id');
+    }
+
+    public function appliedTariff(): BelongsTo
+    {
+        return $this->belongsTo(Tariff::class, 'applied_tariff_id');
     }
 
     public function bill(): BelongsTo
@@ -136,6 +153,13 @@ class HallBooking extends Model
             return $this->guest->name;
         }
 
+        if ($this->affiliatedMember) {
+            $clubCode = $this->affiliatedMember->club?->short_code ?: $this->affiliatedMember->club?->name;
+            $suffix = $clubCode ? " ({$clubCode})" : ' (Affiliated)';
+
+            return $this->affiliatedMember->name . $suffix;
+        }
+
         if ($this->member) {
             return $this->member->name;
         }
@@ -145,5 +169,10 @@ class HallBooking extends Model
         }
 
         return 'Host #' . $this->id;
+    }
+
+    public function tariffTierLabel(): string
+    {
+        return Facility::tariffTierLabel($this->tariff_tier);
     }
 }

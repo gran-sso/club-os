@@ -7,6 +7,9 @@ use App\Domain\Facility\Exceptions\PaymentRequiredException;
 use App\Domain\Facility\Exceptions\RoomUnavailableException;
 use App\Domain\Facility\Models\FacilityMaintenanceBlock;
 use App\Domain\Facility\Models\RoomReservation;
+use App\Domain\Membership\Models\AffiliatedMember;
+use App\Domain\Membership\Models\Member;
+use App\Domain\Shared\Exceptions\UnauthorizedActionException;
 use App\Domain\Tariff\Models\Facility;
 use App\Models\User;
 use Carbon\Carbon;
@@ -62,7 +65,34 @@ class RoomReservationService
             }
 
             $nights = $checkIn->diffInDays($checkOut);
-            $ratePerNightPaise = (int) ($data['rate_per_night_paise'] ?? 150000);
+            $affiliatedMemberId = ! empty($data['affiliated_member_id']) ? (int) $data['affiliated_member_id'] : null;
+
+            if ($affiliatedMemberId) {
+                $aff = AffiliatedMember::findOrFail($affiliatedMemberId);
+                if (! $aff->is_verified || ($aff->valid_until !== null && $aff->valid_until->lt($checkIn))) {
+                    throw new UnauthorizedActionException("Affiliated member #{$aff->home_membership_number} is not verified or has expired before check-in.");
+                }
+            }
+
+            $tier = in_array($data['tariff_tier'] ?? '', [
+                Facility::TIER_MEMBER,
+                Facility::TIER_AFFILIATED_MEMBER,
+                Facility::TIER_GUEST,
+            ], true)
+                ? $data['tariff_tier']
+                : ($affiliatedMemberId
+                    ? Facility::TIER_AFFILIATED_MEMBER
+                    : (! empty($data['guest_id'])
+                        ? Facility::TIER_GUEST
+                        : ((! empty($data['sponsor_member_id']) || ($data['payer_type'] ?? null) === Member::class)
+                            ? Facility::TIER_MEMBER
+                            : Facility::TIER_GUEST)));
+
+            $facility->loadMissing(['defaultTariff', 'affiliatedTariff', 'guestTariff']);
+            $appliedTariff = $facility->resolveTariffForTier($tier);
+            $ratePerNightPaise = array_key_exists('rate_per_night_paise', $data) && $data['rate_per_night_paise'] !== null
+                ? (int) $data['rate_per_night_paise']
+                : (int) ($appliedTariff?->rate_paise ?? 150000);
             $totalChargePaise = $ratePerNightPaise * $nights;
             $paidAmountPaise = (int) ($data['paid_amount_paise'] ?? 0);
 
@@ -71,8 +101,11 @@ class RoomReservationService
                 'facility_id' => $facilityId,
                 'guest_id' => $data['guest_id'] ?? null,
                 'sponsor_member_id' => $data['sponsor_member_id'] ?? null,
+                'affiliated_member_id' => $affiliatedMemberId,
                 'payer_type' => $data['payer_type'] ?? null,
                 'payer_id' => $data['payer_id'] ?? null,
+                'tariff_tier' => $tier,
+                'applied_tariff_id' => $appliedTariff?->id,
                 'check_in_date' => $checkInStr,
                 'check_out_date' => $checkOutStr,
                 'rate_per_night_paise' => $ratePerNightPaise,

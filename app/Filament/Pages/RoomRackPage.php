@@ -15,6 +15,7 @@ use App\Domain\Facility\Exceptions\RoomUnavailableException;
 use App\Domain\Facility\Models\FacilityMaintenanceBlock;
 use App\Domain\Facility\Models\RoomReservation;
 use App\Domain\Facility\Services\RoomReservationService;
+use App\Domain\Membership\Models\AffiliatedMember;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Shared\Enums\ShiftStatus;
 use App\Domain\Shared\Enums\TenderType;
@@ -81,9 +82,10 @@ class RoomRackPage extends Page
     // New Booking form state
     public array $newBooking = [
         'facility_id' => null,
-        'guest_type' => 'guest', // 'guest' or 'member'
+        'guest_type' => 'guest', // 'guest', 'member', or 'affiliated_member'
         'guest_id' => null,
         'member_id' => null,
+        'affiliated_member_id' => null,
         'sponsor_member_id' => null,
         'check_in_date' => '',
         'check_out_date' => '',
@@ -161,7 +163,7 @@ class RoomRackPage extends Page
                     ->where('check_in_date', '<=', $dateStr)
                     ->orderByDesc('check_in_date')
                     ->orderByDesc('id')
-                    ->with(['guest.person', 'sponsorMember.person', 'payer'])
+                    ->with(['guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'payer'])
                     ->first();
             }
 
@@ -171,7 +173,7 @@ class RoomRackPage extends Page
                 ->where('check_out_date', '>', $dateStr)
                 ->orderByRaw("CASE WHEN status = 'checked_in' THEN 0 ELSE 1 END")
                 ->orderBy('check_in_date')
-                ->with(['guest.person', 'sponsorMember.person', 'payer'])
+                ->with(['guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'payer'])
                 ->first();
 
             // Next arriving/upcoming reserved booking (including back-to-back check-ins on check-out day)
@@ -181,7 +183,7 @@ class RoomRackPage extends Page
                     ->where('status', 'reserved')
                     ->where('check_out_date', '>', $dateStr)
                     ->orderBy('check_in_date')
-                    ->with(['guest.person', 'sponsorMember.person', 'payer']);
+                    ->with(['guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'payer']);
 
                 if ($activeReservation) {
                     $upcomingQuery->where('id', '!=', $activeReservation->id);
@@ -326,7 +328,7 @@ class RoomRackPage extends Page
     public function openCheckIn(int $reservationId): void
     {
         abort_unless((bool) auth()->user()?->hasClubPermission('rooms.manage_reservations'), 403);
-        $res = RoomReservation::with(['facility', 'guest.person', 'sponsorMember.person', 'payer'])->findOrFail($reservationId);
+        $res = RoomReservation::with(['facility', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'payer'])->findOrFail($reservationId);
         $this->activeReservationId = $res->id;
         $unpaidPaise = max(0, $res->total_charge_paise - $res->paid_amount_paise);
         $this->paymentAmountRupees = (int) ($unpaidPaise / 100);
@@ -467,7 +469,7 @@ class RoomRackPage extends Page
     public function openCheckOut(int $reservationId): void
     {
         abort_unless((bool) auth()->user()?->hasClubPermission('rooms.manage_reservations'), 403);
-        $res = RoomReservation::with(['facility', 'guest.person', 'sponsorMember.person', 'payer'])->findOrFail($reservationId);
+        $res = RoomReservation::with(['facility', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'payer'])->findOrFail($reservationId);
         $this->activeReservationId = $res->id;
         $this->activeReservationData = [
             'id' => $res->id,
@@ -658,37 +660,61 @@ class RoomRackPage extends Page
 
     public function updatedNewBookingFacilityId($facilityId): void
     {
-        $facility = Facility::find($facilityId);
-        if ($facility) {
-            $tariff = \App\Domain\Tariff\Models\Tariff::where('code', 'ROOM-' . strtoupper($facility->code))->first()
-                ?? \App\Domain\Tariff\Models\Tariff::where('department_code', 'accommodation')->first();
-            if ($tariff) {
-                $rate = (int) ($tariff->rate_paise / 100);
-                $this->newBooking['rate_per_night_rupees'] = $rate;
-                $this->newBooking['paid_amount_rupees'] = $rate;
-            }
+        $this->syncNewBookingTierTariff();
+    }
+
+    public function updatedNewBookingGuestType($guestType): void
+    {
+        if ($guestType !== 'member' && ($this->newBooking['payment_mode'] ?? '') === 'wallet') {
+            $this->newBooking['payment_mode'] = 'cash';
         }
+        $this->syncNewBookingTierTariff();
+    }
+
+    protected function syncNewBookingTierTariff(): void
+    {
+        $facilityId = $this->newBooking['facility_id'] ?? null;
+        $facility = $facilityId
+            ? Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])->find($facilityId)
+            : null;
+
+        if (! $facility) {
+            return;
+        }
+
+        $tier = $this->resolveRoomBookingTier();
+        $tariff = $facility->resolveTariffForTier($tier);
+        $rate = $tariff ? (int) round($tariff->rate_paise / 100) : 2500;
+
+        $this->newBooking['rate_per_night_rupees'] = $rate;
+        $this->newBooking['paid_amount_rupees'] = $rate;
+    }
+
+    protected function resolveRoomBookingTier(): string
+    {
+        return match ($this->newBooking['guest_type'] ?? 'guest') {
+            'member' => Facility::TIER_MEMBER,
+            'affiliated_member' => Facility::TIER_AFFILIATED_MEMBER,
+            default => Facility::TIER_GUEST,
+        };
     }
 
     public function openNewBookingModal(?int $facilityId = null): void
     {
         abort_unless((bool) auth()->user()?->hasClubPermission('rooms.manage_reservations'), 403);
-        $selectedFacility = $facilityId 
-            ? Facility::find($facilityId) 
-            : Facility::where('type', 'room')->where('is_active', true)->first();
+        $selectedFacility = $facilityId
+            ? Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])->find($facilityId)
+            : Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])->where('type', 'room')->where('is_active', true)->first();
 
-        $tariff = null;
-        if ($selectedFacility) {
-            $tariff = \App\Domain\Tariff\Models\Tariff::where('code', 'ROOM-' . strtoupper($selectedFacility->code))->first()
-                ?? \App\Domain\Tariff\Models\Tariff::where('department_code', 'accommodation')->first();
-        }
-        $rateRupees = $tariff ? (int) ($tariff->rate_paise / 100) : 2500;
+        $tariff = $selectedFacility?->resolveTariffForTier(Facility::TIER_GUEST);
+        $rateRupees = $tariff ? (int) round($tariff->rate_paise / 100) : 2500;
 
         $this->newBooking = [
             'facility_id' => $selectedFacility?->id,
             'guest_type' => 'guest',
             'guest_id' => null,
             'member_id' => null,
+            'affiliated_member_id' => null,
             'sponsor_member_id' => null,
             'check_in_date' => $this->selectedDate,
             'check_out_date' => Carbon::parse($this->selectedDate)->addDay()->toDateString(),
@@ -706,14 +732,18 @@ class RoomRackPage extends Page
         abort_unless((bool) auth()->user()?->hasClubPermission('rooms.manage_reservations'), 403);
         $rules = [
             'newBooking.facility_id' => 'required|exists:facilities,id',
+            'newBooking.guest_type' => 'required|in:guest,member,affiliated_member',
             'newBooking.check_in_date' => 'required|date',
             'newBooking.check_out_date' => 'required|date|after:newBooking.check_in_date',
             'newBooking.rate_per_night_rupees' => 'required|numeric|min:0',
             'newBooking.paid_amount_rupees' => 'required|numeric|min:0',
         ];
 
-        if (($this->newBooking['guest_type'] ?? '') === 'guest') {
+        $guestType = $this->newBooking['guest_type'] ?? 'guest';
+        if ($guestType === 'guest') {
             $rules['newBooking.guest_id'] = 'required|exists:guests,id';
+        } elseif ($guestType === 'affiliated_member') {
+            $rules['newBooking.affiliated_member_id'] = 'required|exists:affiliated_members,id';
         } else {
             $rules['newBooking.member_id'] = 'required|exists:members,id';
         }
@@ -722,24 +752,53 @@ class RoomRackPage extends Page
 
         try {
             $service = app(RoomReservationService::class);
+            $facility = Facility::with(['defaultTariff', 'affiliatedTariff', 'guestTariff'])->findOrFail($this->newBooking['facility_id']);
+            $tier = $this->resolveRoomBookingTier();
+            $resolvedTariff = $facility->resolveTariffForTier($tier);
+            $submittedRatePaise = (int) round(((float) $this->newBooking['rate_per_night_rupees']) * 100);
 
-            $isMemberBooking = ($this->newBooking['guest_type'] ?? '') === 'member';
-            $guestId = $isMemberBooking ? null : ($this->newBooking['guest_id'] ?? null);
+            if ($resolvedTariff && $submittedRatePaise !== (int) $resolvedTariff->rate_paise && ! Facility::canUserOverrideTariff(auth()->user())) {
+                throw new \App\Domain\Shared\Exceptions\UnauthorizedActionException(
+                    'Manual room rate override requires Manager or Tariff Management permission.'
+                );
+            }
+
+            $isMemberBooking = $guestType === 'member';
+            $isAffiliatedBooking = $guestType === 'affiliated_member';
+            $guestId = $guestType === 'guest' ? ($this->newBooking['guest_id'] ?? null) : null;
+            $affiliatedMemberId = $isAffiliatedBooking ? ($this->newBooking['affiliated_member_id'] ?? null) : null;
             $sponsorMemberId = $isMemberBooking
                 ? ($this->newBooking['member_id'] ?? null)
                 : ($this->newBooking['sponsor_member_id'] ?? null);
 
-            $paidAmountPaise = (int) ($this->newBooking['paid_amount_rupees'] * 100);
+            if ($isAffiliatedBooking && in_array($this->newBooking['payment_mode'] ?? 'cash', ['wallet', 'prepaid'], true) && ! $sponsorMemberId) {
+                throw new \InvalidArgumentException('Affiliated member room bookings require Cash/UPI unless sponsored by a Club Member.');
+            }
+
+            $payerType = match (true) {
+                $isMemberBooking => Member::class,
+                $isAffiliatedBooking => AffiliatedMember::class,
+                default => Guest::class,
+            };
+            $payerId = match (true) {
+                $isMemberBooking => $this->newBooking['member_id'],
+                $isAffiliatedBooking => $affiliatedMemberId,
+                default => $guestId,
+            };
+
+            $paidAmountPaise = (int) round(((float) $this->newBooking['paid_amount_rupees']) * 100);
 
             $reservation = $service->createReservation([
                 'facility_id' => $this->newBooking['facility_id'],
                 'guest_id' => $guestId,
+                'affiliated_member_id' => $affiliatedMemberId,
                 'sponsor_member_id' => $sponsorMemberId,
-                'payer_type' => $isMemberBooking ? Member::class : Guest::class,
-                'payer_id' => $isMemberBooking ? $this->newBooking['member_id'] : $guestId,
+                'payer_type' => $payerType,
+                'payer_id' => $payerId,
+                'tariff_tier' => $tier,
                 'check_in_date' => $this->newBooking['check_in_date'],
                 'check_out_date' => $this->newBooking['check_out_date'],
-                'rate_per_night_paise' => (int) ($this->newBooking['rate_per_night_rupees'] * 100),
+                'rate_per_night_paise' => $submittedRatePaise,
                 'paid_amount_paise' => $paidAmountPaise,
                 'housekeeping_status' => 'clean',
                 'notes' => $this->newBooking['notes'],
@@ -824,7 +883,7 @@ class RoomRackPage extends Page
             $customer = app($reservation->payer_type)->find($reservation->payer_id);
         }
         if (!$customer) {
-            $customer = $reservation->guest ?? $reservation->sponsorMember;
+            $customer = $reservation->guest ?? $reservation->affiliatedMember ?? $reservation->sponsorMember;
         }
         if (!$customer) {
             $customer = Member::first() ?? Guest::first();

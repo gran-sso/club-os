@@ -44,6 +44,22 @@ class FacilitiesTable
                         'hybrid' => 'success',
                         default => 'gray',
                     }),
+                TextColumn::make('tier_tariffs')
+                    ->label('Tariffs (Mem / Aff / Guest)')
+                    ->state(function ($record): string {
+                        $m = $record->defaultTariff?->rate_paise;
+                        $a = $record->affiliatedTariff?->rate_paise;
+                        $g = $record->guestTariff?->rate_paise;
+
+                        if ($m === null && $a === null && $g === null) {
+                            return '—';
+                        }
+
+                        $fmt = fn (?int $p): string => $p !== null ? '₹' . number_format($p / 100, 0) : '—';
+
+                        return "{$fmt($m)} / {$fmt($a)} / {$fmt($g)}";
+                    })
+                    ->toggleable(),
                 TextColumn::make('capacity')
                     ->label('Capacity')
                     ->numeric(),
