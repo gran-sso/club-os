@@ -77,7 +77,7 @@ class SwimmingPoolAndSubscriptionCycleTest extends TestCase
             ])
             ->assertHasNoActionErrors()
             ->callAction('create', [
-                'code' => 'HALL-MAIN',
+                'code' => 'HALL-GRAND',
                 'name' => 'Grand Malabar Banquet Hall',
                 'type' => 'hall',
                 'billing_mode' => Facility::BILLING_WALLET_PAY_PER_USE,
@@ -94,7 +94,7 @@ class SwimmingPoolAndSubscriptionCycleTest extends TestCase
             'default_tariff_id' => $poolTariff->id,
         ]);
         $this->assertDatabaseHas('facilities', [
-            'code' => 'HALL-MAIN',
+            'code' => 'HALL-GRAND',
             'type' => 'hall',
             'capacity' => 300,
         ]);

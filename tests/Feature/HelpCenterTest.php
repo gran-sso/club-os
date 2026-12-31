@@ -216,7 +216,7 @@ class HelpCenterTest extends TestCase
         $this->actingAs($this->admin);
 
         Livewire::test(HelpPage::class)
-            ->assertSee('29 operational guides')
+            ->assertSee('30 operational guides')
             ->assertSeeHtml('aria-label="Help Topics"')
             ->assertSeeHtml('<label for="help-topic-search"')
             ->assertSeeHtml('[F6] HOLD RUNNING BAR TAB')
@@ -227,6 +227,8 @@ class HelpCenterTest extends TestCase
             ->assertSee('Print Incremental Order Ticket')
             ->call('selectTopic', 'cashier-petty-cash')
             ->assertSee('Shift-Linked Counter Petty-Cash Expenses')
+            ->call('selectTopic', 'reception-halls')
+            ->assertSee('Banquet Hall &amp; Event Venue Bookings', false)
             ->call('selectTopic', 'reception-facility-checkin')
             ->assertSee('Facility Check-In Desk, Wallet Tap Entry &amp; Gate Exception Recovery', false)
             ->call('selectTopic', 'cashier-recharge')

@@ -1075,6 +1075,42 @@ class HelpPage extends Page
                 'policy_note' => 'Paid subscription bills post directly to Sports Income (4040) without double-counting against Prepaid Member Liability (2010). Guest Swimming Pool daily passes use GUEST-POOL-ENTRY under the sports department.',
             ],
 
+            'reception-halls' => [
+                'tab' => 'reception',
+                'tab_label' => 'Front Desk, Sports & Members',
+                'icon' => '🏛️',
+                'title' => 'Banquet Hall & Event Venue Bookings (Parties, Weddings & Functions)',
+                'summary' => 'Operating the Halls & Event Venues calendar (/admin/hall-schedule): Morning/Evening/Full-Day/Custom sessions, overlap & maintenance locks, minimum upfront advance deposit, balance settlement before handover, and cancellations/no-shows.',
+                'target_role' => 'Front Desk Reception, Event Coordinators & Managers',
+                'estimated_time' => '3 mins read',
+                'tags' => ['hall', 'banquet', 'event venue', 'wedding', 'birthday', 'party', 'advance deposit', 'sessions', 'maintenance', 'handover', 'refund'],
+                'steps' => [
+                    [
+                        'number' => 1,
+                        'title' => 'Inspect 7-Day Hall Calendar & Sessions (/admin/hall-schedule)',
+                        'instruction' => 'Open Operations & Front Desk -> Halls & Event Venues, choose the Event Hall (such as Main Banquet Hall), and pick a date on the 7-day availability strip. Review the three session slots: Morning (09:00–14:00), Evening (16:00–22:00), and Full Day (09:00–22:00), or click "+ Custom Slot".',
+                        'result' => 'Shows Open, Booked, or Maintenance status per day and prevents conflicting bookings (e.g., Full Day blocks Morning/Evening, while Morning + Evening can run independently on the same day).',
+                        'tip' => 'Multiple event halls/lawns can be added anytime under Operations & Front Desk -> Facilities.',
+                    ],
+                    [
+                        'number' => 2,
+                        'title' => 'Attach Host, Optional Add-Ons & Collect Minimum Upfront Advance',
+                        'instruction' => 'Click a free session, choose Club Member or Sponsored External Guest + Sponsor Member, enter Event Title and Expected Guests, adjust Hall Tariff / Optional Add-Ons (AC, Audio, Stage), and collect at least the configured Minimum Hall Advance Deposit (default 25%, configurable up to 100% in System Settings) via Prepaid Wallet, Cash, or Digital UPI.',
+                        'result' => 'Creates a confirmed HallBooking (`HB-...`), posts an immutable Bill and Receipt (`4030` + `2030` GST), and locks the hall interval atomically.',
+                        'tip' => 'Unpaid reservations cannot be confirmed under strict Zero-Credit policy.',
+                    ],
+                    [
+                        'number' => 3,
+                        'title' => 'Collect Full Balance Before Hall Handover & Completion',
+                        'instruction' => 'On event day, click "Collect Balance" for any remaining balance via Prepaid Wallet, Cash, or UPI, then click "Handover Hall" to release keys and "Complete Event" once finished.',
+                        'result' => 'Key handover is automatically blocked whenever any rupee balance remains due; completing transitions the event cleanly to `completed`.',
+                        'tip' => 'Pre-event cancellations may be refunded by Managers with `refunds.approve`, while post-start cancellations and No-Shows retain paid fees under provisional default policy.',
+                    ],
+                ],
+                'formula' => 'Upfront Advance (>= Min %) + 100% Balance Before Handover → Confirmed Zero-Credit Function Settlement',
+                'policy_note' => 'Requires Guest Rooms & Event Halls (`lodging`) module; active Facility Maintenance Blocks prevent conflicting bookings and vice versa.',
+            ],
+
             'reception-facility-checkin' => [
                 'tab' => 'reception',
                 'tab_label' => 'Front Desk, Sports & Members',

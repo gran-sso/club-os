@@ -65,6 +65,7 @@ class ProductionBootstrapSeeder extends Seeder
             ['code' => 'ROOM-104', 'name' => 'Suite Room 104', 'type' => 'room', 'capacity' => 4],
             ['code' => 'ROOM-105', 'name' => 'Standard Room 105', 'type' => 'room', 'capacity' => 2],
             ['code' => 'COURT-1', 'name' => 'Indoor Wooden Badminton Court', 'type' => 'court', 'capacity' => 4],
+            ['code' => 'HALL-MAIN', 'name' => 'Main Banquet Hall', 'type' => 'hall', 'billing_mode' => 'wallet_pay_per_use', 'capacity' => 250],
         ];
         foreach ($facilities as $fac) {
             Facility::firstOrCreate(['code' => $fac['code']], $fac);
@@ -130,6 +131,14 @@ class ProductionBootstrapSeeder extends Seeder
                 'department_code' => 'sports',
                 'name' => 'Swimming Pool Monthly Subscription',
                 'rate_paise' => 200000,
+                'tax_percent' => 18.00,
+                'effective_from' => '2026-01-01',
+            ],
+            [
+                'code' => 'HALL-FULL-DAY',
+                'department_code' => 'accommodation',
+                'name' => 'Main Banquet Hall Full-Day Package',
+                'rate_paise' => 1500000,
                 'tax_percent' => 18.00,
                 'effective_from' => '2026-01-01',
             ],

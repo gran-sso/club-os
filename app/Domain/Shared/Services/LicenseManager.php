@@ -74,9 +74,9 @@ class LicenseManager
         ],
         'lodging' => [
             'id' => 'lodging',
-            'name' => 'Guest Rooms & Accommodation',
+            'name' => 'Guest Rooms & Event Halls',
             'category' => 'Hospitality & Lodging',
-            'description' => 'Visual room rack matrix (Rooms 101–105), guest reservations, check-in/out workflows, and folio billing to bar or room.',
+            'description' => 'Visual room rack matrix (Rooms 101–105), event/banquet hall bookings, advance deposits, check-in/out workflows, and folio billing.',
             'icon' => 'heroicon-o-home-modern',
             'tier' => 'Club Lodging',
             'is_core' => false,

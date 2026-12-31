@@ -472,4 +472,64 @@ class MySQLMultiConnectionConcurrencyTest extends TestCase
         $this->assertStringContainsString('has no remaining capacity', $auth2['reason']);
         $this->assertEquals(1, \App\Domain\Access\Models\AccessAuthorization::where('guest_pass_id', $pass->id)->where('outcome', 'issued')->count());
     }
+
+    /**
+     * Stage 3: Simultaneous banquet hall reservations across separate MySQL connections
+     * lock the hall facility row so overlapping sessions cannot both confirm.
+     */
+    public function test_concurrent_hall_booking_overlap_serialization_on_separate_mysql_connections(): void
+    {
+        $hall = Facility::where('code', 'HALL-MAIN')->firstOrFail();
+        $eventDate = now()->addDays(5)->toDateString();
+
+        WalletAccount::create([
+            'walletable_type' => Member::class,
+            'walletable_id' => $this->member->id,
+            'balance_paise' => 5000000, // ₹50,000
+            'reserved_paise' => 0,
+            'currency' => 'INR',
+            'status' => 'active',
+            'version' => 1,
+        ]);
+
+        // Connection 1 locks the hall row to confirm Full Day
+        DB::connection('mysql')->beginTransaction();
+        DB::connection('mysql')->table('facilities')->where('id', $hall->id)->lockForUpdate()->first();
+
+        // Connection 2 simultaneously attempts to lock the same hall -> must wait and time out while Connection 1 owns lock
+        DB::connection('mysql_second')->beginTransaction();
+        $lockTimedOut = false;
+        try {
+            DB::connection('mysql_second')->table('facilities')->where('id', $hall->id)->lockForUpdate()->first();
+        } catch (\Throwable) {
+            $lockTimedOut = true;
+        }
+        $this->assertTrue($lockTimedOut, 'Second MySQL connection must serialize on facilities row lock for hall booking.');
+        DB::connection('mysql_second')->rollBack();
+        DB::connection('mysql')->commit();
+
+        // Connection 1 confirms Morning session
+        $booking1 = app(\App\Domain\Facility\Services\HallBookingService::class)->bookHall(
+            hall: $hall,
+            eventDate: $eventDate,
+            sessionType: 'morning',
+            eventTitle: 'Morning Engagement',
+            member: $this->member->fresh(),
+            tenderType: \App\Domain\Shared\Enums\TenderType::PREPAID,
+            user: $this->staff,
+        );
+        $this->assertEquals('confirmed', $booking1->status);
+
+        // Concurrent/overlapping Full Day request MUST be denied
+        $this->expectException(\App\Domain\Facility\Exceptions\SlotUnavailableException::class);
+        app(\App\Domain\Facility\Services\HallBookingService::class)->bookHall(
+            hall: $hall,
+            eventDate: $eventDate,
+            sessionType: 'full_day',
+            eventTitle: 'Competing Full-Day Reception',
+            member: $this->member->fresh(),
+            tenderType: \App\Domain\Shared\Enums\TenderType::PREPAID,
+            user: $this->staff,
+        );
+    }
 }

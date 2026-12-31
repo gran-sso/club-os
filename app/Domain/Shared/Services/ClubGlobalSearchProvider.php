@@ -97,6 +97,14 @@ class ClubGlobalSearchProvider implements GlobalSearchProvider
                     && (bool) auth()->user()?->hasClubPermission('rooms.view_rack'),
             ],
             [
+                'title' => '🏛️ Halls & Event Venues (Banquet & Party Bookings)',
+                'url' => url('/admin/hall-schedule'),
+                'details' => ['Section' => 'Operations & Front Desk', 'Action' => 'Manage Hall & Function Bookings'],
+                'keywords' => ['hall', 'banquet', 'party', 'wedding', 'event', 'venue', 'function', 'hall booking', 'auditorium'],
+                'visible' => fn (): bool => LicenseManager::isActive('lodging')
+                    && (bool) auth()->user()?->hasAnyClubPermission(['halls.view_schedule', 'rooms.view_rack']),
+            ],
+            [
                 'title' => '🏸 Badminton Court Schedule (Hourly Slots & Matrix)',
                 'url' => url('/admin/court-schedule'),
                 'details' => ['Section' => 'Operations & Front Desk', 'Action' => 'View Court Schedule'],

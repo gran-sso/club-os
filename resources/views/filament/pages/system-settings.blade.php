@@ -533,6 +533,25 @@
 
                 <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
                     <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Banquet Hall &amp; Event Venue Advance Policy</h3>
+                        <p class="text-xs text-slate-500">Enforces minimum upfront deposit when booking event halls (Zero-Credit: 100% balance due before event handover).</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                        <div>
+                            <label for="setting-hall-min-adv" class="block text-xs font-bold text-slate-700 mb-1">Minimum Hall Advance Deposit (%)</label>
+                            <input type="number" id="setting-hall-min-adv" wire:model="hallMinAdvancePercent" min="1" max="100"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="setting-hall-tax" class="block text-xs font-bold text-slate-700 mb-1">Default Event Hall GST (%)</label>
+                            <input type="number" id="setting-hall-tax" wire:model="hallDefaultTaxPercent" min="0" max="28" step="0.5"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
+                    <div>
                         <h3 class="text-sm font-extrabold text-slate-900">Baseline Guest Daily Entry Pass Rates (₹ Excl. GST)</h3>
                         <p class="text-xs text-slate-500">Initial base tariff rates for guest passes issued at reception.</p>
                     </div>

@@ -224,6 +224,18 @@ final class ClubPermissionRegistry
                 'description' => 'Create, collect, complete, or cancel badminton court slot reservations.',
                 'default_roles' => ['manager', 'reception', 'cashier'],
             ],
+            'halls.view_schedule' => [
+                'group' => 'frontdesk',
+                'label' => 'View Halls & Event Venue Calendar',
+                'description' => 'Open the Halls & Event Venues booking calendar and inspect function reservations.',
+                'default_roles' => ['manager', 'reception', 'cashier'],
+            ],
+            'halls.manage_bookings' => [
+                'group' => 'frontdesk',
+                'label' => 'Manage Hall Bookings, Advances & Event Handovers',
+                'description' => 'Create banquet/hall reservations, collect advances/balances, hand over keys, mark no-shows, or block hall maintenance.',
+                'default_roles' => ['manager', 'reception', 'cashier'],
+            ],
 
             // --- Membership, Guests & Notices ---
             'members.view' => [
@@ -520,6 +532,8 @@ final class ClubPermissionRegistry
         'rooms.manage_reservations' => ['lodging'],
         'courts.view_schedule' => ['sports'],
         'courts.manage_bookings' => ['sports'],
+        'halls.view_schedule' => ['lodging'],
+        'halls.manage_bookings' => ['lodging'],
 
         'members.view' => ['membership'],
         'members.manage' => ['membership'],

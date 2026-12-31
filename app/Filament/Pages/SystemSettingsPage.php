@@ -66,6 +66,8 @@ class SystemSettingsPage extends Page
     public string $subscriptionStartMode = 'purchase_date';
     public string $subscriptionEndMode = 'fixed_tenure';
     public string $membershipCycleMode = 'rolling';
+    public int $hallMinAdvancePercent = 25;
+    public float $hallDefaultTaxPercent = 18.0;
 
     // Tab 4: Tally Prime & Local Integrations
     public string $tallyDriver = 'simulator';
@@ -153,6 +155,8 @@ class SystemSettingsPage extends Page
         $this->subscriptionStartMode = (string) SystemSetting::get('subscription_start_mode', 'purchase_date');
         $this->subscriptionEndMode = (string) SystemSetting::get('subscription_end_mode', 'fixed_tenure');
         $this->membershipCycleMode = (string) SystemSetting::get('membership_cycle_mode', 'rolling');
+        $this->hallMinAdvancePercent = (int) SystemSetting::get('hall_min_advance_percent', 25);
+        $this->hallDefaultTaxPercent = (float) SystemSetting::get('hall_default_tax_percent', 18.0);
 
         // Tab 4
         $this->tallyDriver = (string) SystemSetting::get('tally_driver', config('services.tally.driver', 'simulator'));
@@ -279,6 +283,8 @@ class SystemSettingsPage extends Page
         SystemSetting::set('subscription_start_mode', $this->subscriptionStartMode, 'facilities');
         SystemSetting::set('subscription_end_mode', $this->subscriptionEndMode, 'facilities');
         SystemSetting::set('membership_cycle_mode', $this->membershipCycleMode, 'facilities');
+        SystemSetting::set('hall_min_advance_percent', max(1, min(100, (int) $this->hallMinAdvancePercent)), 'facilities');
+        SystemSetting::set('hall_default_tax_percent', max(0, (float) $this->hallDefaultTaxPercent), 'facilities');
 
         $cleanHost = $this->sanitizeTallyHost($this->tallyHost);
         $this->tallyHost = $cleanHost;
