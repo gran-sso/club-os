@@ -89,8 +89,8 @@ final class ClubPermissionRegistry
                 'icon' => 'heroicon-o-bolt',
             ],
             'frontdesk' => [
-                'title' => 'Front Desk, Rooms & Courts',
-                'description' => 'Guest Rooms (101–105), room check-in/out & bookings, Badminton Court schedule, and court slot bookings.',
+                'title' => 'Front Desk, Rooms, Courts & Venues',
+                'description' => 'Guest Rooms (101–105), Halls & Event Venues, Badminton Courts, Facility Check-In & Webcam QR Desk, and bookings.',
                 'icon' => 'heroicon-o-home-modern',
             ],
             'membership' => [
@@ -236,6 +236,12 @@ final class ClubPermissionRegistry
                 'description' => 'Create banquet/hall reservations, collect advances/balances, hand over keys, mark no-shows, or block hall maintenance.',
                 'default_roles' => ['manager', 'reception', 'cashier'],
             ],
+            'facilities.check_in' => [
+                'group' => 'frontdesk',
+                'label' => 'Facility Check-In, Card & Webcam QR Desk',
+                'description' => 'Open Facility Check-In (/admin/facility-check-in) to admit members via RFID card, Webcam QR pass, or guest pass across pools, courts, gym, and card room.',
+                'default_roles' => ['manager', 'reception', 'cashier'],
+            ],
 
             // --- Membership, Guests & Notices ---
             'members.view' => [
@@ -283,14 +289,14 @@ final class ClubPermissionRegistry
             ],
             'subscriptions.view' => [
                 'group' => 'membership',
-                'label' => 'View Facility Plans & Subscriptions (Read-Only)',
-                'description' => 'View Gym and Badminton recurring plan entitlements and validity dates.',
+                'label' => 'View Pool, Gym & Sports Plans (Read-Only)',
+                'description' => 'View Swimming Pool, Badminton, and Gym plan entitlements, financial-year cycles, and validity dates.',
                 'default_roles' => ['manager', 'reception', 'accountant', 'auditor'],
             ],
             'subscriptions.manage' => [
                 'group' => 'membership',
-                'label' => 'Create & Edit Facility Subscriptions',
-                'description' => 'Subscribe members to Gym/Badminton plans and modify or cancel active plans.',
+                'label' => 'Create & Edit Pool, Gym & Sports Plans',
+                'description' => 'Subscribe members to Swimming Pool, Badminton, or Gym plans (Monthly / Half-Yearly / Annual / FY) and renew or cancel plans.',
                 'default_roles' => ['manager', 'reception'],
             ],
             'notices.manage' => [
@@ -463,26 +469,26 @@ final class ClubPermissionRegistry
             // --- Facilities, Integrations & Access Control ---
             'facilities.view' => [
                 'group' => 'system',
-                'label' => 'View Rooms & Facilities Master (Read-Only)',
-                'description' => 'Inspect configured club guest rooms, badminton courts, and gym capacity settings.',
+                'label' => 'View Rooms, Halls, Pools & Facilities Master (Read-Only)',
+                'description' => 'Inspect guest rooms, banquet halls, swimming pools, courts, gym capacity, billing modes, and 3-tier Member/Affiliated/Guest tariffs.',
                 'default_roles' => ['manager'],
             ],
             'facilities.manage' => [
                 'group' => 'system',
-                'label' => 'Create & Edit Rooms & Facilities',
-                'description' => 'Add or modify guest rooms, badminton courts, maintenance blocks, and facility status.',
+                'label' => 'Create & Edit Facilities, Modes & 3-Tier Tariffs',
+                'description' => 'Add or modify guest rooms, halls, pools, courts, billing modes, Member/Affiliated/Guest tariffs, maintenance blocks, and rate overrides.',
                 'default_roles' => ['manager'],
             ],
             'integrations.view' => [
                 'group' => 'system',
-                'label' => 'View Integrations & Sync Status (Read-Only)',
-                'description' => 'Inspect Tally outbox status, access-control logs, and payment gateway health.',
+                'label' => 'View Tally & Hardware Integrations (Read-Only)',
+                'description' => 'Inspect Tally outbox status, XML export readiness, access bridges, and biometric/reader controller health.',
                 'default_roles' => ['manager', 'accountant'],
             ],
             'integrations.manage' => [
                 'group' => 'system',
-                'label' => 'Manage Tally Sync & Gate Devices',
-                'description' => 'Retry failed Tally sync entries and run device sync tasks.',
+                'label' => 'Manage Tally XML/Bridge & Gate Hardware',
+                'description' => 'Download/mark Tally XML batches, manage Tally & Access Bridge API tokens, retry failed vouchers, and test gate simulators.',
                 'default_roles' => ['manager', 'accountant'],
                 'sensitive' => true,
             ],
@@ -534,6 +540,7 @@ final class ClubPermissionRegistry
         'courts.manage_bookings' => ['sports'],
         'halls.view_schedule' => ['lodging'],
         'halls.manage_bookings' => ['lodging'],
+        'facilities.check_in' => ['sports', 'hardware_access'],
 
         'members.view' => ['membership'],
         'members.manage' => ['membership'],

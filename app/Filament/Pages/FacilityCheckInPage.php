@@ -55,7 +55,7 @@ class FacilityCheckInPage extends Page
 
         $user = auth()->user();
 
-        return (bool) ($user && $user->hasAnyClubPermission(['courts.view_schedule', 'courts.manage_bookings', 'facilities.view', 'counter.operate']));
+        return (bool) ($user && $user->hasClubPermission('facilities.check_in'));
     }
 
     public function mount(): void
@@ -158,6 +158,7 @@ class FacilityCheckInPage extends Page
 
     public function admitEntry(): void
     {
+        abort_unless((bool) auth()->user()?->hasClubPermission('facilities.check_in'), 403);
         $this->errorBanner = null;
         $this->lastActionResult = null;
 
@@ -222,6 +223,7 @@ class FacilityCheckInPage extends Page
 
     public function retryFailedAuth(int $authId): void
     {
+        abort_unless((bool) auth()->user()?->hasClubPermission('facilities.check_in'), 403);
         try {
             $auth = AccessAuthorization::findOrFail($authId);
             $usageService = app(FacilityUsageService::class);
@@ -240,6 +242,7 @@ class FacilityCheckInPage extends Page
 
     public function reverseFailedAuth(int $authId): void
     {
+        abort_unless((bool) auth()->user()?->hasClubPermission('facilities.check_in'), 403);
         try {
             $auth = AccessAuthorization::findOrFail($authId);
             $reversed = app(FacilityUsageService::class)->reverseFailedAuthorization(
@@ -260,6 +263,7 @@ class FacilityCheckInPage extends Page
 
     public function resolveUnknownAuth(int $authId, string $resolution): void
     {
+        abort_unless((bool) auth()->user()?->hasClubPermission('facilities.check_in'), 403);
         try {
             $auth = AccessAuthorization::findOrFail($authId);
             app(FacilityUsageService::class)->resolveUnknownOutcome(

@@ -545,5 +545,38 @@ class RoleAndFormAccessControlTest extends TestCase
         $adminRole = Role::where('name', 'admin')->firstOrFail();
         $this->assertCount(count(ClubPermissionRegistry::permissionNames()), $adminRole->permissions);
     }
+
+    public function test_roles_and_form_access_covers_facility_check_in_hall_venues_and_pool_subscriptions(): void
+    {
+        $this->asStaff($this->reception)->get('/admin/facility-check-in')->assertSuccessful();
+        $this->asStaff($this->reception)->get('/admin/hall-schedule')->assertSuccessful();
+
+        $receptionRole = Role::where('name', 'reception')->firstOrFail();
+
+        // Admin views updated Role Matrix labels and grants ONLY facilities.check_in in frontdesk
+        $this->asStaff($this->admin);
+        Livewire::test(EditRole::class, ['record' => $receptionRole->getRouteKey()])
+            ->assertSee('Facility Check-In, Card & Webcam QR Desk')
+            ->assertSee('View Halls & Event Venue Calendar')
+            ->assertSee('View Pool, Gym & Sports Plans (Read-Only)')
+            ->fillForm([
+                'permission_groups' => [
+                    'pos' => [],
+                    'frontdesk' => ['facilities.check_in'],
+                    'membership' => [],
+                    'inventory' => [],
+                    'procurement' => [],
+                    'finance' => [],
+                    'system' => [],
+                ],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $freshReception = $this->reception->fresh(['roles', 'permissions']);
+        $this->asStaff($freshReception)->get('/admin/facility-check-in')->assertSuccessful();
+        $this->asStaff($freshReception)->get('/admin/hall-schedule')->assertForbidden();
+        $this->asStaff($freshReception)->get('/admin/court-schedule')->assertForbidden();
+    }
 }
 
