@@ -675,7 +675,7 @@ class FacilityUsageService
                 memberId: $lockedMember->id,
                 guestPassId: null,
                 device: $device,
-                cardNumber: $resolved['card']?->card_number ?? ($cardOrPassToken ? trim($cardOrPassToken) : null),
+                cardNumber: $resolved['card']?->card_number ?? $this->normalizeTokenForAudit($cardOrPassToken),
                 biometricUserId: $resolved['biometric']?->device_user_id ?? $biometricUserId,
                 idempotencyKey: $key,
             );
@@ -1183,7 +1183,7 @@ class FacilityUsageService
             'member_id' => $memberId,
             'guest_pass_id' => $guestPassId,
             'device_mapping_id' => $device?->id,
-            'card_number' => $cardNumber,
+            'card_number' => $this->normalizeTokenForAudit($cardNumber),
             'biometric_user_id' => $biometricUserId,
             'outcome' => AccessAuthorization::OUTCOME_ISSUED,
             'expires_at' => now()->addSeconds(self::DEFAULT_AUTH_TTL_SECONDS),
@@ -1238,7 +1238,7 @@ class FacilityUsageService
             'person_id' => $personId,
             'guest_pass_id' => $pass?->id,
             'facility_id' => $facility->id,
-            'card_number' => $token,
+            'card_number' => $this->normalizeTokenForAudit($token),
             'facility_code' => $this->normalizeFacilityCode($facility),
             'event_type' => 'denied',
             'reason' => $reason,
@@ -1246,6 +1246,18 @@ class FacilityUsageService
             'sync_source' => 'online',
             'recorded_at' => now(),
         ]);
+    }
+
+    private function normalizeTokenForAudit(?string $rawToken): ?string
+    {
+        $trimmed = trim((string) $rawToken);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $qrToken = app(MemberGateTokenService::class)->extractToken($trimmed);
+
+        return Str::limit($qrToken ?? $trimmed, 64, '');
     }
 
     private function nextUsageNumber(): string

@@ -118,4 +118,32 @@ class MemberGateQrPassTest extends TestCase
             ->assertSet('selectedMember.id', $this->member->id)
             ->assertSet('errorMessage', null);
     }
+
+    public function test_facility_check_in_authorization_and_denied_log_handle_long_qr_urls_without_column_truncation(): void
+    {
+        // Member with NO RFID card (CARD-PENDING) and ₹0 wallet balance scanned via long HTTPS QR URL
+        Card::where('cardable_type', Member::class)->where('cardable_id', $this->member->id)->delete();
+        $this->member->wallet?->update(['balance_paise' => 0]);
+
+        $service = app(MemberGateTokenService::class);
+        $generated = $service->generateToken($this->member);
+        $longUrl = 'https://malabar.skysysonline.com/gate-pass/' . $generated['token'];
+
+        $facility = Facility::where('type', 'court')->where('is_active', true)->first()
+            ?? Facility::where('is_active', true)->firstOrFail();
+
+        // Authorize & Log Check-In handles insufficient balance denial cleanly without SQL 1406 truncation
+        Livewire::actingAs($this->reception)
+            ->test(FacilityCheckInPage::class)
+            ->set('selectedFacilityId', $facility->id)
+            ->set('scanInput', $longUrl)
+            ->call('admitEntry')
+            ->assertSet('lastActionResult', null);
+
+        $event = \App\Domain\Access\Models\AccessEvent::latest('id')->firstOrFail();
+        $this->assertEquals('denied', $event->event_type);
+        $this->assertEquals($generated['token'], $event->card_number);
+        $this->assertLessThanOrEqual(64, strlen((string) $event->card_number));
+        $this->assertStringContainsString('Insufficient wallet balance', (string) $event->reason);
+    }
 }

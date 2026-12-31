@@ -79,7 +79,8 @@ class FacilityCheckInPage extends Page
 
     public function scanCardToken(string $rawToken): void
     {
-        $this->scanInput = trim($rawToken);
+        $extracted = app(\App\Domain\Access\Services\MemberGateTokenService::class)->extractToken($rawToken);
+        $this->scanInput = $extracted ?? trim($rawToken);
         $this->lookupToken();
     }
 
