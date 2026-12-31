@@ -310,4 +310,30 @@ class HallBookingAndVenueTest extends TestCase
         $this->actingAs($this->admin)->get('/admin/hall-schedule')->assertStatus(403);
         LicenseManager::removeInstalledLicenseKey();
     }
+
+    public function test_hall_seven_day_strip_remains_anchored_when_clicking_dates_inside_window(): void
+    {
+        $today = now()->toDateString();
+        $dayThree = now()->addDays(2)->toDateString();
+        $daySix = now()->addDays(5)->toDateString();
+        $outside = now()->addDays(12)->toDateString();
+
+        Livewire::actingAs($this->reception)
+            ->test(HallSchedulePage::class)
+            ->assertSet('selectedDate', $today)
+            ->assertSet('stripStartDate', $today)
+            ->call('selectStripDate', $dayThree)
+            ->assertSet('selectedDate', $dayThree)
+            ->assertSet('stripStartDate', $today)
+            ->call('selectStripDate', $daySix)
+            ->assertSet('selectedDate', $daySix)
+            ->assertSet('stripStartDate', $today)
+            ->set('selectedDate', $outside)
+            ->assertSet('stripStartDate', $outside)
+            ->call('previousWeek')
+            ->assertSet('stripStartDate', now()->addDays(5)->toDateString())
+            ->call('todayWindow')
+            ->assertSet('stripStartDate', $today)
+            ->assertSet('selectedDate', $today);
+    }
 }

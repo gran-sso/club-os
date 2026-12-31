@@ -3683,3 +3683,7 @@ For environments where full browser automation is unavailable, operators should 
   - `php -l` passed across all 11 modified/new PHP files and `npm run build` (`870ms`) succeeded.
   - Targeted suite (`TieredFacilityTariffTest`, `HallBookingAndVenueTest`, `RoomRackCheckInWorkflowTest`): **17 passed, 169 assertions, 0 failures**.
   - Full PHPUnit regression suite (`php artisan test`): **564 passed, 4,267 assertions, 0 failures** (`191.8s`).
+
+### 2026-12-31: Fix Hall Schedule 7-Day Availability Strip Shifting
+- Anchored [`HallSchedulePage.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Filament/Pages/HallSchedulePage.php) & [`hall-schedule.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/pages/hall-schedule.blade.php) 7-day forecast strip to `$stripStartDate` (with `Prev 7d`, `Today`, and `Next 7d` buttons), so clicking dates inside the current 7-day window highlights the selected day without shifting the strip. Picking a date outside the window via the date picker shifts the strip to keep it visible.
+- **Verification:** Added `test_hall_seven_day_strip_remains_anchored_when_clicking_dates_inside_window` in [`HallBookingAndVenueTest.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/tests/Feature/HallBookingAndVenueTest.php); `php -l`, `npm run build` (`668ms`), and `HallBookingAndVenueTest` + `TieredFacilityTariffTest` (**7 passed, 82 assertions, 0 failures**) passed. Pushed to `main` (no database migrations required).

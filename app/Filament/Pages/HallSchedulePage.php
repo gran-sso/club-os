@@ -40,6 +40,7 @@ class HallSchedulePage extends Page
 
     public ?int $selectedHallId = null;
     public string $selectedDate = '';
+    public string $stripStartDate = '';
 
     // Booking modal
     public bool $showBookModal = false;
@@ -93,9 +94,51 @@ class HallSchedulePage extends Page
     public function mount(): void
     {
         $this->selectedDate = now()->toDateString();
+        $this->stripStartDate = $this->selectedDate;
         $firstHall = Facility::where('type', 'hall')->where('is_active', true)->orderBy('id')->first();
         $this->selectedHallId = $firstHall?->id;
         $this->syncHallTariffDefaults();
+    }
+
+    public function updatedSelectedDate(string $value): void
+    {
+        if (trim($value) === '') {
+            return;
+        }
+
+        $picked = Carbon::parse($value)->startOfDay();
+        $stripStart = Carbon::parse($this->stripStartDate ?: now()->toDateString())->startOfDay();
+        $stripEnd = $stripStart->copy()->addDays(6);
+
+        if ($picked->lt($stripStart) || $picked->gt($stripEnd)) {
+            $this->stripStartDate = $picked->toDateString();
+        }
+    }
+
+    public function selectStripDate(string $date): void
+    {
+        $this->selectedDate = Carbon::parse($date)->toDateString();
+    }
+
+    public function previousWeek(): void
+    {
+        $newStart = Carbon::parse($this->stripStartDate ?: now()->toDateString())->subDays(7);
+        $this->stripStartDate = $newStart->toDateString();
+        $this->selectedDate = $this->stripStartDate;
+    }
+
+    public function nextWeek(): void
+    {
+        $newStart = Carbon::parse($this->stripStartDate ?: now()->toDateString())->addDays(7);
+        $this->stripStartDate = $newStart->toDateString();
+        $this->selectedDate = $this->stripStartDate;
+    }
+
+    public function todayWindow(): void
+    {
+        $today = now()->toDateString();
+        $this->stripStartDate = $today;
+        $this->selectedDate = $today;
     }
 
     public function updatedSelectedHallId(): void
@@ -428,7 +471,7 @@ class HallSchedulePage extends Page
 
         $weekForecast = [];
         if ($selectedHall) {
-            $startDay = Carbon::parse($dateStr);
+            $startDay = Carbon::parse($this->stripStartDate ?: now()->toDateString())->startOfDay();
             for ($i = 0; $i < 7; $i++) {
                 $d = $startDay->copy()->addDays($i)->toDateString();
                 $dayCount = HallBooking::where('facility_id', $selectedHall->id)

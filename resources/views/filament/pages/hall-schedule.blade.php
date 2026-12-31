@@ -41,16 +41,32 @@
                     </div>
                 @endif
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-1">
-                    @foreach ($weekForecast as $day)
-                        <button type="button" wire:click="$set('selectedDate', '{{ $day['date'] }}')"
-                            class="p-2.5 rounded-xl border text-left transition cursor-pointer {{ $selectedDate === $day['date'] ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800' }}">
-                            <div class="text-[11px] font-bold">{{ $day['label'] }}</div>
-                            <div class="text-[10px] uppercase font-extrabold mt-0.5 {{ $selectedDate === $day['date'] ? 'text-amber-300' : ($day['status'] === 'open' ? 'text-emerald-700' : ($day['status'] === 'maintenance' ? 'text-rose-700' : 'text-amber-700')) }}">
-                                {{ $day['status'] === 'booked' ? "{$day['count']} Event(s)" : strtoupper($day['status']) }}
-                            </div>
-                        </button>
-                    @endforeach
+                <div class="space-y-2 pt-1">
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                        <span class="font-bold text-slate-600 uppercase tracking-wider">7-Day Availability</span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" wire:click="previousWeek" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer">
+                                &larr; Prev 7d
+                            </button>
+                            <button type="button" wire:click="todayWindow" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer">
+                                Today
+                            </button>
+                            <button type="button" wire:click="nextWeek" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer">
+                                Next 7d &rarr;
+                            </button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                        @foreach ($weekForecast as $day)
+                            <button type="button" wire:click="selectStripDate('{{ $day['date'] }}')"
+                                class="p-2.5 rounded-xl border text-left transition cursor-pointer {{ $selectedDate === $day['date'] ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800' }}">
+                                <div class="text-[11px] font-bold">{{ $day['label'] }}</div>
+                                <div class="text-[10px] uppercase font-extrabold mt-0.5 {{ $selectedDate === $day['date'] ? 'text-amber-300' : ($day['status'] === 'open' ? 'text-emerald-700' : ($day['status'] === 'maintenance' ? 'text-rose-700' : 'text-amber-700')) }}">
+                                    {{ $day['status'] === 'booked' ? "{$day['count']} Event(s)" : strtoupper($day['status']) }}
+                                </div>
+                            </button>
+                        @endforeach
+                    </div>
                 </div>
             </div>
 
