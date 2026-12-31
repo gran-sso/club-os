@@ -7,6 +7,7 @@ use App\Domain\Access\Models\AccessEvent;
 use App\Domain\Access\Models\BiometricEnrollment;
 use App\Domain\Access\Models\DeviceMapping;
 use App\Domain\Access\Models\GuestPass;
+use App\Domain\Access\Services\MemberGateTokenService;
 use App\Domain\Billing\Models\Shift;
 use App\Domain\Billing\Services\BillingService;
 use App\Domain\Facility\Models\CourtBooking;
@@ -192,6 +193,21 @@ class FacilityUsageService
         $token = trim((string) $cardOrPassToken);
         if ($token === '') {
             return ['type' => 'denied', 'reason' => 'Missing card UID, biometric user ID, or guest pass code.'];
+        }
+
+        $gateTokenService = app(MemberGateTokenService::class);
+        if ($gateTokenService->extractToken($token) !== null) {
+            $verified = $gateTokenService->verifyToken($token);
+            if (! $verified['valid'] || ! ($verified['member'] instanceof Member)) {
+                return ['type' => 'denied', 'reason' => $verified['reason'] ?? 'Invalid or expired digital gate pass.'];
+            }
+
+            return [
+                'type' => 'member',
+                'member' => $verified['member'],
+                'card' => $verified['card'],
+                'qr_gate_token' => true,
+            ];
         }
 
         $parsedCard = $this->cardService->findCard($token);

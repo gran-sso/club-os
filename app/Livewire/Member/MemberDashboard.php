@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Member;
 
+use App\Domain\Access\Services\MemberGateTokenService;
 use App\Domain\Billing\Models\Bill;
 use App\Domain\Communication\Services\NoticeService;
 use App\Domain\Membership\Models\Member;
@@ -18,6 +19,23 @@ class MemberDashboard extends Component
 
     public bool $showBillModal = false;
     public ?Bill $selectedBill = null;
+
+    public bool $showQrModal = false;
+
+    public function openQrModal(): void
+    {
+        $this->showQrModal = true;
+    }
+
+    public function closeQrModal(): void
+    {
+        $this->showQrModal = false;
+    }
+
+    public function refreshGateToken(): void
+    {
+        // Calling triggers Livewire re-render with a fresh timestamped HMAC token.
+    }
 
     public function setTab(string $tab): void
     {
@@ -130,6 +148,18 @@ class MemberDashboard extends Component
         $activeBanners = $noticeService->getProminentBannersForMember($member);
         $notices = $noticeService->getActiveNoticesForMember($member);
 
+        $gatePass = null;
+        $gateQrSmallSvg = null;
+        $gateQrLargeSvg = null;
+        if ($this->activeTab === 'card' || $this->showQrModal) {
+            $gateTokenService = app(MemberGateTokenService::class);
+            $gatePass = $gateTokenService->generateToken($member);
+            $gateQrSmallSvg = $gateTokenService->renderQrSvg($gatePass['url'], 140);
+            if ($this->showQrModal) {
+                $gateQrLargeSvg = $gateTokenService->renderQrSvg($gatePass['url'], 240);
+            }
+        }
+
         return view('livewire.member.member-dashboard', [
             'member' => $member,
             'wallet' => $wallet,
@@ -143,6 +173,9 @@ class MemberDashboard extends Component
             'unreadNoticesCount' => $unreadNoticesCount,
             'activeBanners' => $activeBanners,
             'notices' => $notices,
+            'gatePass' => $gatePass,
+            'gateQrSmallSvg' => $gateQrSmallSvg,
+            'gateQrLargeSvg' => $gateQrLargeSvg,
         ]);
     }
 }

@@ -96,6 +96,10 @@ Route::get('/icons/{icon}', function ($icon) {
     return response(file_get_contents($path), 200, ['Content-Type' => 'image/svg+xml']);
 });
 
+Route::get('/gate-pass/{token}', [\App\Http\Controllers\GatePassVerificationController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('gate-pass.verify');
+
 // Web Setup & Deployment Wizard
 Route::get('/setup-club', [\App\Http\Controllers\SetupController::class, 'index'])->name('setup.index');
 Route::post('/setup-club', [\App\Http\Controllers\SetupController::class, 'execute'])->name('setup.execute');

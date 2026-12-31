@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Domain\Access\Models\Guest;
 use App\Domain\Access\Services\GuestService;
+use App\Domain\Access\Services\MemberGateTokenService;
 use App\Domain\Billing\Models\Bill;
 use App\Domain\Billing\Models\Counter;
 use App\Domain\Billing\Models\PaymentReceipt;
@@ -664,6 +665,29 @@ class CounterPos extends Component
             return;
         }
 
+        $gateTokenService = app(MemberGateTokenService::class);
+        if ($gateTokenService->extractToken($trimmed) !== null) {
+            $verified = $gateTokenService->verifyToken($trimmed);
+            if (! $verified['valid'] || ! ($verified['member'] instanceof Member)) {
+                $this->errorMessage = $verified['reason'] ?? 'Invalid or expired digital gate QR pass.';
+
+                return;
+            }
+
+            $this->clearMessages();
+            $this->ensureBarOrderView();
+            $this->selectedRoomReservation = null;
+            $this->selectedGuest = null;
+            $this->customerType = 'member';
+            $this->selectMemberRecord($verified['member'], $verified['card']);
+            $this->customerSearchResults = [];
+            $this->itemSearch = '';
+            $this->itemSearchResults = [];
+            $this->dispatch('focus-item-search');
+
+            return;
+        }
+
         $card = $cardService->findCard($trimmed);
         if (! $card) {
             $this->errorMessage = "Scanned token '{$trimmed}' does not match any issued RFID card.";
@@ -763,7 +787,26 @@ class CounterPos extends Component
             return;
         }
 
-        // 1. Try find exact card first
+        // 1. Check signed Member Digital Gate QR pass or exact RFID card
+        $gateTokenService = app(MemberGateTokenService::class);
+        if ($gateTokenService->extractToken($query) !== null) {
+            $verified = $gateTokenService->verifyToken($query);
+            if (! $verified['valid'] || ! ($verified['member'] instanceof Member)) {
+                $this->errorMessage = $verified['reason'] ?? 'Invalid or expired digital gate QR pass.';
+
+                return;
+            }
+
+            $this->selectedRoomReservation = null;
+            $this->selectedGuest = null;
+            $this->customerType = 'member';
+            $this->selectMemberRecord($verified['member'], $verified['card']);
+            $this->customerSearchResults = [];
+            $this->dispatch('focus-item-search');
+
+            return;
+        }
+
         $card = $cardService->findCard($query);
         if ($card && $card->cardable instanceof Member) {
             $this->selectedRoomReservation = null;
