@@ -518,8 +518,11 @@
                 <div wire:poll.60s="refreshGateToken" class="mt-3 sm:mt-4 p-3.5 sm:p-4 bg-slate-900/90 border border-slate-800 rounded-2xl flex items-center justify-between gap-3">
                     <button type="button" wire:click="openQrModal"
                         class="flex items-center gap-3 min-w-0 text-left group cursor-pointer focus:outline-none">
-                        <div class="w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-xl p-1 shrink-0 flex items-center justify-center shadow-sm group-hover:ring-2 group-hover:ring-amber-400 transition">
-                            {!! $gateQrSmallSvg !!}
+                        <div wire:key="gate-qr-thumb-{{ $gatePass['expires_at_ts'] ?? 'none' }}"
+                            data-qr-payload="{{ $gatePass['url'] ?? '' }}"
+                            x-init="window.renderClubQr && window.renderClubQr($el, '{{ $gatePass['url'] ?? '' }}')"
+                            class="w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-xl p-1 shrink-0 flex items-center justify-center shadow-sm group-hover:ring-2 group-hover:ring-amber-400 transition">
+                            {!! $gateQrSmallSvg ?? '' !!}
                         </div>
                         <div class="min-w-0">
                             <h4 class="text-xs font-bold text-white tracking-tight flex items-center gap-1.5">
@@ -540,7 +543,7 @@
             </div>
         </div>
 
-        @if ($showQrModal && $gatePass && $gateQrLargeSvg)
+        @if ($showQrModal && $gatePass)
             <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
                 <div class="w-full max-w-xs rounded-3xl bg-slate-900 border border-amber-500/40 shadow-2xl p-5 text-center space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -552,8 +555,11 @@
                             class="w-7 h-7 rounded-full bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold cursor-pointer">&times;</button>
                     </div>
 
-                    <div class="mx-auto w-56 h-56 bg-white rounded-2xl p-3 shadow-lg flex items-center justify-center">
-                        {!! $gateQrLargeSvg !!}
+                    <div wire:key="gate-qr-large-{{ $gatePass['expires_at_ts'] }}"
+                        data-qr-payload="{{ $gatePass['url'] }}"
+                        x-init="window.renderClubQr && window.renderClubQr($el, '{{ $gatePass['url'] }}')"
+                        class="mx-auto w-56 h-56 bg-white rounded-2xl p-3 shadow-lg flex items-center justify-center">
+                        {!! $gateQrLargeSvg ?? '' !!}
                     </div>
 
                     <div class="space-y-1">

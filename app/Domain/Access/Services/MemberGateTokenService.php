@@ -38,9 +38,14 @@ class MemberGateTokenService
 
     /**
      * Render a crisp inline SVG QR code suitable for phones and optical gate scanners.
+     * Returns null safely if BaconQrCode is absent on a partial deploy so JS fallback renders it.
      */
-    public function renderQrSvg(string $payload, int $size = 180): string
+    public function renderQrSvg(string $payload, int $size = 180): ?string
     {
+        if (! class_exists(Writer::class) || ! class_exists(SvgImageBackEnd::class)) {
+            return null;
+        }
+
         $renderer = new ImageRenderer(
             new RendererStyle($size, 1),
             new SvgImageBackEnd()
@@ -52,7 +57,7 @@ class MemberGateTokenService
 
         return preg_replace(
             '/<svg\b/',
-            '<svg class="w-full h-full block" role="img" aria-label="Scannable Security Gate QR Code"',
+            '<svg data-qr-ssr="1" class="w-full h-full block" role="img" aria-label="Scannable Security Gate QR Code"',
             $clean,
             1
         ) ?? $clean;
