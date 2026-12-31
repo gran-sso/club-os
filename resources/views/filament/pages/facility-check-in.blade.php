@@ -44,15 +44,16 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Tap RFID Card or Enter Pass Code</label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Tap RFID Card, Scan QR, or Enter Pass Code</label>
                     <div class="flex gap-2">
                         <input type="text" wire:model="scanInput" wire:keydown.enter="lookupToken"
-                            placeholder="Scan card or enter PASS-..."
+                            placeholder="Scan card, QR, or PASS-..."
                             class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono font-semibold text-slate-900" />
                         <button type="button" wire:click="lookupToken"
                             class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer shrink-0">
                             Lookup
                         </button>
+                        <x-webcam-qr-scanner wireMethod="scanCardToken" label="Webcam QR" />
                     </div>
                 </div>
 

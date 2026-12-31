@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import jsQR from 'jsqr';
 
 /**
  * Render a scannable SVG QR code into an element when server-side SVG is unavailable
@@ -28,7 +29,7 @@ window.renderClubQr = async function (el, payload) {
         );
         el.dataset.qrRendered = payload;
     } catch (_) {
-        // Keep existing content safely on unexpected canvas/SVG error
+        // Keep existing content safely on unexpected SVG error
     }
 };
 
@@ -47,3 +48,35 @@ document.addEventListener('livewire:init', () => {
         });
     }
 });
+
+/**
+ * Universal client-side QR frame decoder (works across Safari, Chrome, Edge, Firefox).
+ */
+window.decodeClubQrFrame = function (imageData) {
+    if (!imageData) return null;
+    const hit = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: 'dontInvert',
+    });
+    return hit && hit.data ? String(hit.data).trim() : null;
+};
+
+/**
+ * Subtle Web Audio confirmation beep when a QR code is scanned.
+ */
+window.playClubQrBeep = function () {
+    try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.value = 0.06;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.09);
+        setTimeout(() => ctx.close().catch(() => {}), 200);
+    } catch (_) {}
+};

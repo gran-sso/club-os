@@ -1037,12 +1037,19 @@
                                 <kbd
                                     class="px-1.5 py-0.2 rounded bg-slate-100 text-amber-700 font-mono text-[10px] border border-slate-300 font-bold">F2</kbd>
                             </label>
-                            @if ($selectedMember || $selectedRoomReservation || $selectedGuest)
-                                <button wire:click="resetMember" type="button"
-                                    class="text-[11px] text-rose-600 hover:text-rose-800 font-semibold focus:outline-none cursor-pointer">
-                                    Change [Del]
-                                </button>
-                            @endif
+                            <div class="flex items-center gap-2">
+                                <x-webcam-qr-scanner
+                                    wireMethod="scanCardToken"
+                                    label="Webcam QR"
+                                    buttonClass="px-2 py-0.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-900 text-[10px] font-extrabold cursor-pointer inline-flex items-center gap-1 transition"
+                                />
+                                @if ($selectedMember || $selectedRoomReservation || $selectedGuest)
+                                    <button wire:click="resetMember" type="button"
+                                        class="text-[11px] text-rose-600 hover:text-rose-800 font-semibold focus:outline-none cursor-pointer">
+                                        Change [Del]
+                                    </button>
+                                @endif
+                            </div>
                         </div>
 
                         <!-- Live Search Input -->

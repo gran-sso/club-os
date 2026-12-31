@@ -97,21 +97,23 @@ class MemberGateQrPassTest extends TestCase
         $this->assertEquals('member', $resolved['type']);
         $this->assertEquals($this->member->id, $resolved['member']->id);
 
-        // FacilityCheckInPage live lookup via scanned QR URL
+        // FacilityCheckInPage live lookup via scanned QR URL (and webcam button rendered)
         $facility = Facility::where('is_active', true)->firstOrFail();
         Livewire::actingAs($this->reception)
             ->test(FacilityCheckInPage::class)
+            ->assertSee('Webcam QR')
             ->set('selectedFacilityId', $facility->id)
             ->call('scanCardToken', $generated['url'])
             ->assertSet('selectedMemberId', $this->member->id)
             ->assertSet('errorBanner', null);
 
-        // Counter POS resolves scanned QR URL on active shift
+        // Counter POS resolves scanned QR URL on active shift (and webcam button rendered)
         $counter = Counter::where('code', 'COUNTER-1')->firstOrFail();
         app(ShiftService::class)->openShift($counter->id, $this->cashier->id, 200000, 'QR POS shift');
 
         Livewire::actingAs($this->cashier)
             ->test(CounterPos::class)
+            ->assertSee('Webcam QR')
             ->call('scanCardToken', $generated['url'])
             ->assertSet('selectedMember.id', $this->member->id)
             ->assertSet('errorMessage', null);

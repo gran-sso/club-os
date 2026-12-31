@@ -3698,3 +3698,8 @@ For environments where full browser automation is unavailable, operators should 
 - **Verification:**
   - `php -l` passed across all modified/new PHP files and `npm run build` (`app-CPjll52l.css`, `1.22s`) succeeded.
   - Targeted suites: `MemberGateQrPassTest` + `Stage2FacilityUsageAndBridgeTest` (**16 passed, 180 assertions, 0 failures**) and `MemberPortalTest` + `MemberGateQrPassTest` (**17 passed, 112 assertions, 0 failures**).
+
+### 2026-12-31: Live Webcam QR Scanner (`jsQR`) on Facility Check-In & Counter POS
+- Added universal browser-side webcam QR scanning via `jsqr` in [`resources/js/app.js`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/js/app.js), loaded into Filament Admin via [`AdminPanelProvider.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/app/Providers/Filament/AdminPanelProvider.php).
+- Built shared [`webcam-qr-scanner.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/components/webcam-qr-scanner.blade.php) component (camera selector, live viewfinder reticle, soft beep feedback, clean track shutdown) and wired it into [`facility-check-in.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/filament/pages/facility-check-in.blade.php) and [`counter-pos.blade.php`](file:///Users/krishnadaspnair/Documents/Skysys/Products/malabar-club/resources/views/livewire/counter-pos.blade.php) (`scanCardToken`).
+- **Verification:** `npm run build` (`app-8YGmWwnu.css`, `app-BTOkhhoe.js`, `535ms`) and `MemberGateQrPassTest` + `Stage2FacilityUsageAndBridgeTest` (**16 passed, 182 assertions, 0 failures**) passed. Pushed to `main` (no database migrations needed).

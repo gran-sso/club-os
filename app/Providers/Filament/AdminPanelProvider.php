@@ -49,7 +49,7 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_END,
                 fn (): Htmlable => new \Illuminate\Support\HtmlString(
                     view('filament.components.pwa-head')->render() .
-                    app(Vite::class)(['resources/css/app.css'])->toHtml()
+                    app(Vite::class)(['resources/css/app.css', 'resources/js/app.js'])->toHtml()
                 ),
             )
             ->renderHook(
