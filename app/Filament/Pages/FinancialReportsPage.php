@@ -249,7 +249,7 @@ class FinancialReportsPage extends Page
                 case 'contractor':
                     $data = $service->getFoodContractorSettlementReport($start, $end);
                     fputcsv($handle, ['FOOD CONTRACTOR SETTLEMENT BATCHES']);
-                    fputcsv($handle, ['Batch #', 'Date', 'Contractor', 'Status', 'Food Gross (₹)', 'GST (₹)', 'Net Sales (₹)', 'Refund Adjustments (₹)', 'Net Payable (₹)', 'Paid (₹)', 'Residual Payable (₹)', 'Payment Ref / UTR', 'Approver']);
+                    fputcsv($handle, ['Batch #', 'Date', 'Contractor', 'Status', 'Food Pre-Tax (₹)', 'GST (₹)', 'Billed Total (₹)', 'Club Commission / Margin (₹)', 'Refund Adjustments (₹)', 'Net Payable (₹)', 'Paid (₹)', 'Residual Payable (₹)', 'Payment Ref / UTR', 'Approver']);
                     foreach ($data['batches'] as $b) {
                         fputcsv($handle, [
                             $b['batch_number'],
@@ -259,6 +259,7 @@ class FinancialReportsPage extends Page
                             number_format($b['gross_paise'] / 100, 2),
                             number_format($b['tax_paise'] / 100, 2),
                             number_format($b['net_paise'] / 100, 2),
+                            number_format(($b['commission_paise'] ?? 0) / 100, 2),
                             number_format($b['adjustments_paise'] / 100, 2),
                             number_format($b['net_payable_paise'] / 100, 2),
                             number_format($b['paid_amount_paise'] / 100, 2),

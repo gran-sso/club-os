@@ -212,10 +212,18 @@ class ContractorSettlementTest extends TestCase
         // Check contractor settlement preview
         $preview = $this->contractorService->previewDailySettlement($this->contractor, $today);
 
-        // Only the food line (15750 paise) must be allocated; the bar line must be excluded!
+        // Only the food line (₹150 pre-tax + ₹7.50 GST = ₹157.50) must be allocated; bar line excluded.
+        // With default exclude_tax_from_payout = true and 0% commission, GST stays in 2030 and pre-tax ₹150 is payable.
         $this->assertEquals(1, $preview['total_lines']);
+        $this->assertEquals(15000, $preview['total_gross_paise']);
+        $this->assertEquals(750, $preview['total_tax_paise']);
         $this->assertEquals(15750, $preview['total_net_paise']);
-        $this->assertEquals(15750, $preview['net_payable_paise']);
+        $this->assertEquals(15000, $preview['net_payable_paise']);
+
+        // When explicitly configured for tax-inclusive pass-through, full 15750 is payable
+        $this->contractor->update(['exclude_tax_from_payout' => false]);
+        $inclTaxPreview = $this->contractorService->previewDailySettlement($this->contractor->fresh(), $today);
+        $this->assertEquals(15750, $inclTaxPreview['net_payable_paise']);
     }
 
     /**
@@ -382,5 +390,172 @@ class ContractorSettlementTest extends TestCase
         $this->assertEquals(30000, $todayBatch->net_payable_paise);
         $this->assertTrue($adjustment->fresh()->is_applied);
         $this->assertEquals($todayBatch->id, $adjustment->fresh()->applied_batch_id);
+    }
+
+    /**
+     * Club Commission % Deduction + GST Exclusion:
+     * If Biriyani is charged ₹100 + 5% GST = ₹105 and Club Commission = 20%:
+     * - GST (₹5) stays with the club in Account 2030
+     * - Club Commission (20% of ₹100 = ₹20) is retained as club margin
+     * - Contractor Payable = ₹80 (posted to 5020 / 2020)
+     */
+    public function test_percentage_commission_and_gst_exclusion_reduces_contractor_payable_and_caps_refund_recovery(): void
+    {
+        $yesterday = now()->subDay()->toDateString();
+        $today = now()->toDateString();
+
+        $this->contractor->update([
+            'payout_model' => 'commission_percent',
+            'commission_rate_percent' => 20.00,
+            'exclude_tax_from_payout' => true,
+        ]);
+
+        // Bill 1 yesterday: Biriyani ₹100 + 5% GST = ₹105 (10,500 paise)
+        $bill = $this->billingService->createDraftBill(
+            shift: $this->shift,
+            customer: $this->member,
+            departmentCode: 'food',
+            items: [[
+                'department_code' => 'food',
+                'item_name' => 'Special Biriyani',
+                'quantity' => 1,
+                'unit_price_paise' => 10000,
+                'tax_percent' => 5.00,
+            ]],
+            idempotencyKey: 'bill_biriyani_comm_20',
+            userId: $this->cashier->id
+        );
+        $this->billingService->checkout($bill, [['tender_type' => TenderType::CASH, 'amount_paise' => 10500]], $this->cashier->id);
+
+        \Illuminate\Support\Facades\DB::table('bills')->where('id', $bill->id)->update(['created_at' => $yesterday . ' 13:00:00', 'shift_id' => null]);
+        \Illuminate\Support\Facades\DB::table('bill_lines')->where('bill_id', $bill->id)->update(['created_at' => $yesterday . ' 13:00:00']);
+
+        $preview = $this->contractorService->previewDailySettlement($this->contractor, $yesterday);
+        $this->assertEquals(10000, $preview['total_gross_paise']);
+        $this->assertEquals(500, $preview['total_tax_paise']);
+        $this->assertEquals(10500, $preview['total_net_paise']);
+        $this->assertEquals(2000, $preview['total_commission_deducted_paise']); // ₹20 kept by club
+        $this->assertEquals(8000, $preview['net_payable_paise']); // ₹80 payable to contractor
+
+        $batch = $this->contractorService->createSettlementBatch($this->contractor, $yesterday, $this->accountant->id);
+        $this->assertEquals(2000, $batch->total_commission_deducted_paise);
+        $this->assertEquals(8000, $batch->net_payable_paise);
+
+        $allocation = $batch->allocations()->firstOrFail();
+        $this->assertEquals(10500, $allocation->line_net_paise);
+        $this->assertEquals(8000, $allocation->line_payable_paise);
+
+        $this->contractorService->approveSettlementBatch($batch, $this->accountant);
+        $this->contractorService->confirmSettlementPayment($batch, 8000, 'NEFT-COMM-80', $this->accountant->id);
+
+        // Refund the ₹105 Biriyani after payout: must ONLY claw back ₹80 from contractor (not ₹105!)
+        $this->billingService->refund(
+            bill: $bill->fresh(['lines', 'receipts']),
+            amountPaise: 10500,
+            reason: 'Customer complaint refund',
+            approver: $this->manager,
+            idempotencyKey: 'refund_biriyani_comm_20',
+            returnStock: false
+        );
+
+        $adjustment = ContractorSettlementAdjustment::where('contractor_id', $this->contractor->id)
+            ->where('is_applied', false)
+            ->firstOrFail();
+        $this->assertEquals(-8000, $adjustment->amount_paise);
+
+        // Verify next day batch applies -₹80 recovery cleanly
+        $todayBill = $this->billingService->createDraftBill(
+            shift: $this->shift,
+            customer: $this->member,
+            departmentCode: 'food',
+            items: [[
+                'department_code' => 'food',
+                'item_name' => 'Executive Lunch',
+                'quantity' => 1,
+                'unit_price_paise' => 20000, // ₹200 pre-tax, 0 GST -> contractor 80% = ₹160
+                'tax_percent' => 0,
+            ]],
+            idempotencyKey: 'bill_biriyani_next_day',
+            userId: $this->cashier->id
+        );
+        $this->billingService->checkout($todayBill, [['tender_type' => TenderType::CASH, 'amount_paise' => 20000]], $this->cashier->id);
+
+        $todayBatch = $this->contractorService->createSettlementBatch($this->contractor, $today, $this->accountant->id);
+        $this->assertEquals(4000, $todayBatch->total_commission_deducted_paise);
+        $this->assertEquals(-8000, $todayBatch->total_adjustments_paise);
+        $this->assertEquals(8000, $todayBatch->net_payable_paise); // ₹160 - ₹80 = ₹80
+    }
+
+    /**
+     * Fixed Per-Item Contractor Rate Model:
+     * Menu selling price is ₹100 (plus 5% GST = ₹105), Tariff.contractor_rate_paise = ₹75.
+     * Fallback item without contractor_rate_paise uses Contractor.commission_rate_percent (10%).
+     */
+    public function test_fixed_item_cost_rate_model_pays_agreed_tariff_rate_and_falls_back_to_commission(): void
+    {
+        $today = now()->toDateString();
+
+        $this->contractor->update([
+            'payout_model' => 'item_cost_rate',
+            'commission_rate_percent' => 10.00,
+            'exclude_tax_from_payout' => true,
+        ]);
+
+        $biryani = Tariff::create([
+            'code' => 'TEST-BIR-RATE',
+            'department_code' => 'food',
+            'name' => 'Chicken Biriyani',
+            'rate_paise' => 10000, // Sells at ₹100
+            'contractor_rate_paise' => 7500, // Contractor gets ₹75/plate
+            'tax_percent' => 5.00,
+            'effective_from' => '2026-01-01',
+            'is_active' => true,
+        ]);
+
+        $tea = Tariff::create([
+            'code' => 'TEST-TEA-FALLBACK',
+            'department_code' => 'food',
+            'name' => 'Masala Tea',
+            'rate_paise' => 5000, // Sells at ₹50
+            'contractor_rate_paise' => null, // No item rate -> falls back to 10% commission (₹45 payable)
+            'tax_percent' => 0.00,
+            'effective_from' => '2026-01-01',
+            'is_active' => true,
+        ]);
+
+        $bill = $this->billingService->createDraftBill(
+            shift: $this->shift,
+            customer: $this->member,
+            departmentCode: 'food',
+            items: [
+                [
+                    'item_type' => 'tariff',
+                    'item_id' => $biryani->id,
+                    'department_code' => 'food',
+                    'item_name' => $biryani->name,
+                    'quantity' => 2, // 2 x ₹100 + 5% GST = ₹210 total; contractor rate 2 x ₹75 = ₹150; margin = ₹50
+                    'unit_price_paise' => 10000,
+                    'tax_percent' => 5.00,
+                ],
+                [
+                    'item_type' => 'tariff',
+                    'item_id' => $tea->id,
+                    'department_code' => 'food',
+                    'item_name' => $tea->name,
+                    'quantity' => 1, // 1 x ₹50, 10% comm = ₹5 margin, ₹45 payable
+                    'unit_price_paise' => 5000,
+                    'tax_percent' => 0.00,
+                ],
+            ],
+            idempotencyKey: 'bill_item_rate_mix',
+            userId: $this->cashier->id
+        );
+        $this->billingService->checkout($bill, [['tender_type' => TenderType::CASH, 'amount_paise' => 26000]], $this->cashier->id);
+
+        $preview = $this->contractorService->previewDailySettlement($this->contractor, $today);
+        $this->assertEquals(25000, $preview['total_gross_paise']);
+        $this->assertEquals(1000, $preview['total_tax_paise']);
+        $this->assertEquals(5500, $preview['total_commission_deducted_paise']); // ₹50 + ₹5 = ₹55 club margin
+        $this->assertEquals(19500, $preview['net_payable_paise']); // ₹150 + ₹45 = ₹195 contractor payable
     }
 }

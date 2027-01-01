@@ -64,6 +64,9 @@ class TariffsTable
                 \Filament\Tables\Columns\TextColumn::make('rate_paise')
                     ->label('Rate')
                     ->state(fn ($record) => '₹' . number_format($record->rate_paise / 100, 2))
+                    ->description(fn ($record): ?string => ($record->department_code === 'food' && $record->contractor_rate_paise !== null)
+                        ? 'Contractor: ₹' . number_format($record->contractor_rate_paise / 100, 2)
+                        : null)
                     ->sortable(),
                 \Filament\Tables\Columns\TextColumn::make('tax_percent')
                     ->label('GST %')

@@ -28,16 +28,24 @@ class ContractorSettlementBatchesTable
                     ->label('Business Date')
                     ->date('d M Y')
                     ->sortable(),
-                TextColumn::make('total_food_sales_net_paise')
-                    ->label('Net Food Sales')
-                    ->state(fn ($record) => '₹' . number_format($record->total_food_sales_net_paise / 100, 2))
+                TextColumn::make('total_food_sales_gross_paise')
+                    ->label('Food Sales (Pre-Tax)')
+                    ->state(fn ($record) => '₹' . number_format($record->total_food_sales_gross_paise / 100, 2))
+                    ->description(fn ($record): ?string => $record->total_food_sales_tax_paise > 0
+                        ? 'GST: ₹' . number_format($record->total_food_sales_tax_paise / 100, 2)
+                        : null)
+                    ->sortable(),
+                TextColumn::make('total_commission_deducted_paise')
+                    ->label('Club Margin / Comm.')
+                    ->state(fn ($record) => '₹' . number_format(($record->total_commission_deducted_paise ?? 0) / 100, 2))
+                    ->color(fn ($record) => ($record->total_commission_deducted_paise ?? 0) > 0 ? 'success' : 'gray')
                     ->sortable(),
                 TextColumn::make('total_adjustments_paise')
                     ->label('Adjustments')
                     ->state(fn ($record) => '₹' . number_format($record->total_adjustments_paise / 100, 2))
                     ->color(fn ($record) => $record->total_adjustments_paise < 0 ? 'danger' : 'gray'),
                 TextColumn::make('net_payable_paise')
-                    ->label('Net Payable')
+                    ->label('Contractor Payable')
                     ->state(fn ($record) => '₹' . number_format($record->net_payable_paise / 100, 2))
                     ->weight('bold')
                     ->sortable(),

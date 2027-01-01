@@ -21,11 +21,14 @@ class Contractor extends Model
         'bank_account_number',
         'bank_ifsc',
         'commission_rate_percent',
+        'payout_model',
+        'exclude_tax_from_payout',
         'is_active',
     ];
 
     protected $casts = [
         'commission_rate_percent' => 'float',
+        'exclude_tax_from_payout' => 'boolean',
         'is_active' => 'boolean',
     ];
 

@@ -642,7 +642,7 @@
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden print:overflow-visible">
                     <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Catering Contractor Settlement Batches</h4>
-                        <span class="text-[11px] text-slate-500">100% Pass-Through Policy</span>
+                        <span class="text-[11px] text-slate-500">Paid Food Sales Less GST &amp; Club Commission</span>
                     </div>
                     <div class="overflow-x-auto print:overflow-visible">
                         <table class="w-full text-left border-collapse text-xs print-report-table">
@@ -652,7 +652,8 @@
                                     <th class="py-2.5 px-4">Date</th>
                                     <th class="py-2.5 px-4">Contractor</th>
                                     <th class="py-2.5 px-4 text-center">Status</th>
-                                    <th class="py-2.5 px-4 text-right">Gross Sales (₹)</th>
+                                    <th class="py-2.5 px-4 text-right">Pre-Tax Food (₹)</th>
+                                    <th class="py-2.5 px-4 text-right">Club Margin (₹)</th>
                                     <th class="py-2.5 px-4 text-right">Net Payable (₹)</th>
                                     <th class="py-2.5 px-4 text-right">Paid (₹)</th>
                                     <th class="py-2.5 px-4 text-right">Residual (₹)</th>
@@ -671,6 +672,7 @@
                                             </span>
                                         </td>
                                         <td class="py-2.5 px-4 text-right font-mono">₹{{ number_format($b['gross_paise'] / 100, 2) }}</td>
+                                        <td class="py-2.5 px-4 text-right font-mono text-emerald-700">₹{{ number_format(($b['commission_paise'] ?? 0) / 100, 2) }}</td>
                                         <td class="py-2.5 px-4 text-right font-mono font-semibold text-slate-900">₹{{ number_format($b['net_payable_paise'] / 100, 2) }}</td>
                                         <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-700">₹{{ number_format($b['paid_amount_paise'] / 100, 2) }}</td>
                                         <td class="py-2.5 px-4 text-right font-mono font-bold {{ $b['residual_payable_paise'] > 0 ? 'text-amber-800' : 'text-slate-400' }}">
@@ -680,7 +682,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="9" class="py-6 text-center text-slate-400 italic">No contractor settlement batches found for this period.</td>
+                                        <td colspan="10" class="py-6 text-center text-slate-400 italic">No contractor settlement batches found for this period.</td>
                                     </tr>
                                 @endforelse
                             </tbody>

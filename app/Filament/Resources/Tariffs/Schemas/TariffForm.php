@@ -99,6 +99,16 @@ class TariffForm
                                 ->default('18.00')
                                 ->helperText('CGST & SGST are automatically split 50:50 on customer tax invoices.'),
                         ]),
+
+                        TextInput::make('contractor_rate_paise')
+                            ->label('Contractor Payout Rate per Unit (₹) — Optional')
+                            ->numeric()
+                            ->minValue(0)
+                            ->prefix('₹')
+                            ->visible(fn (Get $get): bool => $get('department_code') === 'food')
+                            ->formatStateUsing(fn ($state) => $state !== null ? $state / 100 : null)
+                            ->dehydrateStateUsing(fn ($state) => ($state !== null && $state !== '') ? (int) round(((float) $state) * 100) : null)
+                            ->helperText('For Food items settled on Fixed Per-Item Contractor Rate (e.g. Biriyani sells at ₹100, Contractor gets ₹80). Leave blank to use the contractor\'s default Commission %.'),
                     ]),
 
                 Section::make('Stock Deduction Link (Bar & Packaged Goods)')

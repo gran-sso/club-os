@@ -15,12 +15,14 @@ class ContractorSettlementAllocation extends Model
         'settlement_batch_id',
         'bill_line_id',
         'line_net_paise',
+        'line_payable_paise',
         'tender_type',
         'status',
     ];
 
     protected $casts = [
         'line_net_paise' => 'integer',
+        'line_payable_paise' => 'integer',
     ];
 
     public function batch(): BelongsTo

@@ -16,6 +16,7 @@ class Tariff extends Model
         'department_code',
         'name',
         'rate_paise',
+        'contractor_rate_paise',
         'tax_percent',
         'effective_from',
         'effective_to',
@@ -24,6 +25,7 @@ class Tariff extends Model
 
     protected $casts = [
         'rate_paise' => 'integer',
+        'contractor_rate_paise' => 'integer',
         'tax_percent' => 'decimal:2',
         'effective_from' => 'date',
         'effective_to' => 'date',

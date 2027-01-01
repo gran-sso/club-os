@@ -435,6 +435,7 @@ class FinancialReportService
         $totalGross = 0;
         $totalTax = 0;
         $totalNet = 0;
+        $totalCommissionDeducted = 0;
         $totalAdjustments = 0;
         $totalNetPayable = 0;
         $totalPaid = 0;
@@ -450,6 +451,7 @@ class FinancialReportService
                 'gross_paise' => (int) $b->total_food_sales_gross_paise,
                 'tax_paise' => (int) $b->total_food_sales_tax_paise,
                 'net_paise' => (int) $b->total_food_sales_net_paise,
+                'commission_paise' => (int) ($b->total_commission_deducted_paise ?? 0),
                 'adjustments_paise' => (int) $b->total_adjustments_paise,
                 'net_payable_paise' => (int) $b->net_payable_paise,
                 'paid_amount_paise' => (int) $b->paid_amount_paise,
@@ -461,6 +463,7 @@ class FinancialReportService
             $totalGross += (int) $b->total_food_sales_gross_paise;
             $totalTax += (int) $b->total_food_sales_tax_paise;
             $totalNet += (int) $b->total_food_sales_net_paise;
+            $totalCommissionDeducted += (int) ($b->total_commission_deducted_paise ?? 0);
             $totalAdjustments += (int) $b->total_adjustments_paise;
             $totalNetPayable += (int) $b->net_payable_paise;
             $totalPaid += (int) $b->paid_amount_paise;
@@ -475,6 +478,7 @@ class FinancialReportService
                 'total_food_gross_paise' => $totalGross,
                 'total_food_tax_paise' => $totalTax,
                 'total_food_net_paise' => $totalNet,
+                'total_commission_deducted_paise' => $totalCommissionDeducted,
                 'total_adjustments_paise' => $totalAdjustments,
                 'total_net_payable_paise' => $totalNetPayable,
                 'total_paid_paise' => $totalPaid,

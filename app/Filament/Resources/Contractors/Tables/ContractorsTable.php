@@ -66,8 +66,15 @@ class ContractorsTable
                     ->size('xs'),
 
                 TextColumn::make('commission_rate_percent')
-                    ->label('Commission')
-                    ->state(fn ($record) => number_format((float) $record->commission_rate_percent, 2) . '%')
+                    ->label('Payout Terms')
+                    ->state(function ($record): string {
+                        $modelLabel = ($record->payout_model ?? 'commission_percent') === 'item_cost_rate'
+                            ? 'Item Rate'
+                            : number_format((float) $record->commission_rate_percent, 2) . '% Comm';
+                        $taxLabel = ($record->exclude_tax_from_payout ?? true) ? 'Excl. GST' : 'Incl. GST';
+
+                        return "{$modelLabel} ({$taxLabel})";
+                    })
                     ->sortable(),
 
                 TextColumn::make('settlement_batches_count')
