@@ -464,7 +464,7 @@
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label for="new-booking-rate" class="block text-xs font-bold text-slate-700 mb-1">Rate Per Night (₹)</label>
                                     <div class="relative">
@@ -473,16 +473,25 @@
                                             class="w-full pl-8 pr-3.5 py-2 {{ $lockRoomRate ? 'bg-slate-100 text-slate-600' : 'bg-white text-slate-900' }} border border-slate-300 rounded-xl text-xs font-mono font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none">
                                     </div>
                                     @if ($lockRoomRate)
-                                        <span class="text-[10px] text-slate-500 block mt-0.5">Auto-filled from tier tariff (Manager override required to edit).</span>
+                                        <span class="text-[10px] text-slate-500 block mt-0.5">Auto-filled from tier tariff.</span>
                                     @endif
                                 </div>
                                 <div>
-                                    <label for="new-booking-paid" class="block text-xs font-bold text-slate-700 mb-1">Advance Collected (₹)</label>
+                                    <label for="new-booking-paid" class="block text-xs font-bold text-slate-700 mb-1">Room Advance Paid (₹)</label>
                                     <div class="relative">
                                         <span class="absolute left-3.5 top-2 font-mono text-slate-400 font-bold">₹</span>
                                         <input type="number" id="new-booking-paid" wire:model="newBooking.paid_amount_rupees" min="0"
                                             class="w-full pl-8 pr-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
                                     </div>
+                                </div>
+                                <div>
+                                    <label for="new-booking-deposit" class="block text-xs font-bold text-indigo-800 mb-1">Room Security Deposit (₹)</label>
+                                    <div class="relative">
+                                        <span class="absolute left-3.5 top-2 font-mono text-indigo-400 font-bold">₹</span>
+                                        <input type="number" id="new-booking-deposit" wire:model="newBooking.security_deposit_rupees" min="0"
+                                            class="w-full pl-8 pr-3.5 py-2 bg-white border border-indigo-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                    </div>
+                                    <span class="text-[10px] text-indigo-600 block mt-0.5">Enables Charge to Room Folio at Bar &amp; Kitchen.</span>
                                 </div>
                             </div>
 
@@ -567,6 +576,10 @@
                             <span class="text-slate-500">Advance Paid:</span>
                             <span class="font-mono font-bold text-emerald-700">₹{{ number_format($activeReservationData['paid_rupees'], 2) }}</span>
                         </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Security Deposit Held:</span>
+                            <span class="font-mono font-bold text-indigo-700">₹{{ number_format($activeReservationData['security_deposit_rupees'] ?? 0, 2) }}</span>
+                        </div>
                         <div class="flex justify-between border-t border-slate-200/70 pt-2 font-bold text-xs">
                             <span class="{{ $activeReservationData['is_fully_paid'] ? 'text-emerald-700' : 'text-amber-800' }}">Balance Status:</span>
                             @if ($activeReservationData['is_fully_paid'])
@@ -618,6 +631,24 @@
                         </div>
                     @endif
 
+                    @if ((float) ($activeReservationData['security_deposit_rupees'] ?? 0) <= 0)
+                        <div class="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-2xl grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div>
+                                <label class="block text-[11px] font-bold text-indigo-950 mb-1">Room Folio Security Deposit (₹)</label>
+                                <input type="number" wire:model="depositAmountRupees" min="0"
+                                    class="w-full px-3 py-1.5 bg-white border border-indigo-300 rounded-xl font-mono font-bold text-slate-900 text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-indigo-950 mb-1">Deposit Tender</label>
+                                <select wire:model="depositMode" class="w-full px-3 py-1.5 bg-white border border-indigo-300 rounded-xl font-semibold text-slate-900 text-xs">
+                                    <option value="cash">💵 Cash</option>
+                                    <option value="upi">📱 Digital UPI</option>
+                                    <option value="wallet">💳 Prepaid Wallet</option>
+                                </select>
+                            </div>
+                        </div>
+                    @endif
+
                     <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
                         <button wire:click="$set('showCheckInModal', false)" type="button"
                             class="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition cursor-pointer">
@@ -662,39 +693,89 @@
         @endif
 
         <!-- ========================================== -->
-        <!-- MODAL: Check-Out Guest                     -->
+        <!-- MODAL: Check-Out & Consolidated Folio Settlement -->
         <!-- ========================================== -->
         @if ($showCheckOutModal && $activeReservationData)
             <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
                 role="dialog" aria-modal="true" aria-labelledby="checkout-modal-title">
-                <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 p-6 space-y-4">
+                <div class="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 p-6 space-y-4 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-start justify-between border-b border-slate-100 pb-3">
                         <div>
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-rose-600">Front Desk Check-Out</span>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-rose-600">Front Desk Check-Out &amp; Room Folio</span>
                             <h3 id="checkout-modal-title" class="text-base font-extrabold text-slate-900">{{ $activeReservationData['room_name'] }}</h3>
-                            <p class="text-[11px] text-slate-500 font-mono">{{ $activeReservationData['reservation_number'] }}</p>
+                            <p class="text-[11px] text-slate-500 font-mono">{{ $activeReservationData['reservation_number'] }} • {{ $activeReservationData['guest_name'] }}</p>
                         </div>
                         <button wire:click="$set('showCheckOutModal', false)" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold p-1 cursor-pointer">&times;</button>
                     </div>
 
                     <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-2">
-                        <div class="flex justify-between items-center">
-                            <span class="text-slate-500">Occupant:</span>
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-[9px] font-extrabold uppercase tracking-wider {{ ($activeReservationData['occupant_type'] ?? '') === 'member' ? 'text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-amber-800 bg-amber-50 border-amber-200' }} px-1.5 py-0.5 rounded border">
-                                    {{ $activeReservationData['occupant_badge'] ?? (($activeReservationData['occupant_type'] ?? '') === 'member' ? 'Club Member' : 'Visiting Guest') }}
-                                </span>
-                                <span class="font-bold text-slate-900">{{ $activeReservationData['guest_name'] }}</span>
-                            </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-600">Room Accommodation Charge:</span>
+                            <span class="font-mono font-bold text-slate-900">₹{{ number_format($activeReservationData['total_rupees'], 2) }}</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-slate-500">Total Settled:</span>
-                            <span class="font-mono font-bold text-emerald-700">₹{{ number_format($activeReservationData['paid_rupees'], 2) }}</span>
+                            <span class="text-slate-600">Dining &amp; Bar Room Folio Orders:</span>
+                            <span class="font-mono font-bold text-indigo-700">₹{{ number_format($activeReservationData['folio_charges_rupees'] ?? 0, 2) }}</span>
                         </div>
-                        <p class="text-[11px] text-slate-500 pt-2 border-t border-slate-200 leading-relaxed">
-                            Completing check-out will release the room key and automatically mark the room as <strong>Dirty</strong> for the housekeeping team.
-                        </p>
+                        <div class="flex justify-between border-t border-slate-200 pt-2 font-bold">
+                            <span class="text-slate-900">Total Consolidated Stay Bill:</span>
+                            <span class="font-mono text-slate-900">₹{{ number_format($activeReservationData['total_bill_rupees'] ?? $activeReservationData['total_rupees'], 2) }}</span>
+                        </div>
+                        <div class="flex justify-between text-emerald-700">
+                            <span>(-) Room Advance + Security Deposit Paid:</span>
+                            <span class="font-mono font-bold">-₹{{ number_format($activeReservationData['total_advance_rupees'] ?? $activeReservationData['paid_rupees'], 2) }}</span>
+                        </div>
+                        <div class="flex justify-between border-t border-slate-200 pt-2 text-sm font-black">
+                            @if (($activeReservationData['balance_due_rupees'] ?? 0) > 0)
+                                <span class="text-rose-700">Balance Payable at Checkout:</span>
+                                <span class="font-mono text-rose-700">₹{{ number_format($activeReservationData['balance_due_rupees'], 2) }}</span>
+                            @elseif (($activeReservationData['refundable_deposit_rupees'] ?? 0) > 0)
+                                <span class="text-emerald-700">Unused Deposit Refundable:</span>
+                                <span class="font-mono text-emerald-700">₹{{ number_format($activeReservationData['refundable_deposit_rupees'], 2) }}</span>
+                            @else
+                                <span class="text-emerald-700">Account Settled:</span>
+                                <span class="font-mono text-emerald-700">₹0.00</span>
+                            @endif
+                        </div>
                     </div>
+
+                    @if (! empty($activeReservationData['folio_items']))
+                        <div class="rounded-2xl border border-slate-200 overflow-hidden">
+                            <div class="px-3.5 py-2 bg-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-600">
+                                Posted Bar &amp; Restaurant Room Folio Items
+                            </div>
+                            <div class="divide-y divide-slate-100 max-h-40 overflow-y-auto text-xs">
+                                @foreach ($activeReservationData['folio_items'] as $fItem)
+                                    <div class="px-3.5 py-2 flex items-center justify-between gap-2">
+                                        <div>
+                                            <div class="font-bold text-slate-900">{{ $fItem['bill_number'] }} • {{ $fItem['description'] }}</div>
+                                            <div class="text-[10px] text-slate-500">{{ $fItem['department'] }} • {{ $fItem['date_time'] }}</div>
+                                        </div>
+                                        <span class="font-mono font-bold text-slate-900 shrink-0">₹{{ number_format($fItem['amount_rupees'], 2) }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    @if (($activeReservationData['balance_due_rupees'] ?? 0) > 0)
+                        <div class="p-4 bg-rose-50/70 border border-rose-200 rounded-2xl grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div>
+                                <label class="block text-[11px] font-bold text-rose-950 mb-1">Collect Balance at Checkout (₹)</label>
+                                <input type="number" step="0.01" wire:model="checkoutAmountRupees" min="{{ $activeReservationData['balance_due_rupees'] }}"
+                                    class="w-full px-3 py-1.5 bg-white border border-rose-300 rounded-xl font-mono font-bold text-slate-900 text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-rose-950 mb-1">Settlement Method</label>
+                                <select wire:model="checkoutPaymentMode"
+                                    class="w-full px-3 py-1.5 bg-white border border-rose-300 rounded-xl font-semibold text-slate-900 text-xs">
+                                    <option value="cash">💵 Cash (Front Desk)</option>
+                                    <option value="upi">📱 Digital UPI / Card</option>
+                                    <option value="wallet">💳 Sponsor Member Wallet</option>
+                                </select>
+                            </div>
+                        </div>
+                    @endif
 
                     <div class="flex items-center justify-end gap-3 pt-2">
                         <button wire:click="$set('showCheckOutModal', false)" type="button"
@@ -703,7 +784,70 @@
                         </button>
                         <button wire:click="confirmCheckOut" type="button"
                             class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition shadow-xs cursor-pointer">
-                            Confirm Check-Out
+                            @if (($activeReservationData['balance_due_rupees'] ?? 0) > 0)
+                                Collect ₹{{ number_format($activeReservationData['balance_due_rupees'], 2) }} &amp; Check Out
+                            @else
+                                Confirm Check-Out &amp; Print Bill
+                            @endif
+                        </button>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        <!-- ========================================== -->
+        <!-- MODAL: Printable Consolidated Checkout Folio Bill -->
+        <!-- ========================================== -->
+        @if ($showCheckoutFolioModal && $checkoutFolioPrintData)
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+                role="dialog" aria-modal="true">
+                <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 p-6 space-y-4">
+                    <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+                        <div>
+                            <div class="text-[10px] font-black uppercase tracking-wider text-emerald-700">{{ config('club.name', 'Malabar Club') }} • Tax Invoice / Room Folio</div>
+                            <h3 class="text-base font-extrabold text-slate-900">{{ $checkoutFolioPrintData['room_name'] }} — {{ $checkoutFolioPrintData['guest_name'] }}</h3>
+                            <p class="text-[11px] font-mono text-slate-500">{{ $checkoutFolioPrintData['reservation_number'] }} • Checked Out: {{ $checkoutFolioPrintData['checked_out_at'] }}</p>
+                        </div>
+                        <button wire:click="$set('showCheckoutFolioModal', false)" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+                    </div>
+
+                    <div class="text-xs space-y-1.5 border border-slate-200 rounded-2xl p-4 bg-slate-50">
+                        <div class="flex justify-between">
+                            <span>Room Tariff ({{ $checkoutFolioPrintData['check_in_date'] }} → {{ $checkoutFolioPrintData['check_out_date'] }})</span>
+                            <span class="font-mono font-bold">₹{{ number_format($checkoutFolioPrintData['room_charge_rupees'], 2) }}</span>
+                        </div>
+                        @foreach ($checkoutFolioPrintData['items'] as $item)
+                            <div class="flex justify-between text-slate-700">
+                                <span>{{ $item['bill_number'] }} — {{ $item['description'] }}</span>
+                                <span class="font-mono">₹{{ number_format($item['amount_rupees'], 2) }}</span>
+                            </div>
+                        @endforeach
+                        <div class="flex justify-between border-t border-slate-200 pt-2 font-extrabold text-slate-900">
+                            <span>Total Stay &amp; Dining Bill</span>
+                            <span class="font-mono">₹{{ number_format($checkoutFolioPrintData['total_bill_rupees'], 2) }}</span>
+                        </div>
+                        <div class="flex justify-between text-emerald-700">
+                            <span>Room Advance + Security Deposit Applied</span>
+                            <span class="font-mono">-₹{{ number_format($checkoutFolioPrintData['room_paid_rupees'] + $checkoutFolioPrintData['security_deposit_rupees'], 2) }}</span>
+                        </div>
+                        <div class="flex justify-between font-bold text-slate-900">
+                            <span>Checkout Settlement ({{ $checkoutFolioPrintData['payment_mode'] }})</span>
+                            <span class="font-mono">₹{{ number_format($checkoutFolioPrintData['balance_paid_rupees'], 2) }}</span>
+                        </div>
+                        @if ($checkoutFolioPrintData['refundable_deposit_rupees'] > 0)
+                            <div class="flex justify-between text-emerald-700 font-bold">
+                                <span>Unused Deposit Refunded</span>
+                                <span class="font-mono">₹{{ number_format($checkoutFolioPrintData['refundable_deposit_rupees'], 2) }}</span>
+                            </div>
+                        @endif
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+                            🖨️ Print Folio Bill
+                        </button>
+                        <button wire:click="$set('showCheckoutFolioModal', false)" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">
+                            Close
                         </button>
                     </div>
                 </div>

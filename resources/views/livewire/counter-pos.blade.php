@@ -1969,6 +1969,33 @@
                                     </div>
                                 </button>
                             </div>
+
+                            @if ($selectedRoomReservation)
+                                @php
+                                    $folioSum = $selectedRoomReservation->getFolioSummary();
+                                    $hasDeposit = $folioSum['security_deposit_paise'] > 0;
+                                @endphp
+                                <div class="mt-2.5 p-3 rounded-xl border {{ $hasDeposit ? 'bg-indigo-50 border-indigo-200' : 'bg-amber-50 border-amber-200' }}">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div>
+                                            <div class="text-xs font-extrabold {{ $hasDeposit ? 'text-indigo-950' : 'text-amber-950' }}">
+                                                🛏️ Charge to Room Folio — {{ $selectedRoomReservation->facility->name }}
+                                            </div>
+                                            <div class="text-[11px] {{ $hasDeposit ? 'text-indigo-700' : 'text-amber-800' }}">
+                                                Deposit: ₹{{ number_format($folioSum['security_deposit_paise'] / 100, 2) }} • Folio Used: ₹{{ number_format($folioSum['folio_charges_paise'] / 100, 2) }}
+                                            </div>
+                                        </div>
+                                        @if ($hasDeposit)
+                                            <button type="button" wire:click="chargeToRoomFolio"
+                                                class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-xs cursor-pointer shrink-0">
+                                                Post ₹{{ number_format($cartNet, 2) }} to Folio →
+                                            </button>
+                                        @else
+                                            <span class="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-1 rounded">Requires Security Deposit</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
                         </div>
 
                         <!-- Customer Details -->
@@ -3016,10 +3043,13 @@
 
                     <!-- Department Splits & Waiter Tips -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        @php
+                            $foodLabel = $currentShiftDetails['contractor_turnover']['food_section_label'] ?? 'Food Contractor';
+                        @endphp
                         <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-                            <span class="text-[10px] uppercase font-bold text-slate-500 block">Contractor Food vs Bar Split</span>
+                            <span class="text-[10px] uppercase font-bold text-slate-500 block">{{ $foodLabel }} vs Bar Split</span>
                             <div class="flex items-center justify-between text-xs">
-                                <span class="text-slate-600">Contractor Food Turnover:</span>
+                                <span class="text-slate-600">{{ $foodLabel }} Turnover:</span>
                                 <span class="font-mono font-bold text-slate-900">₹{{ number_format($currentShiftDetails['contractor_turnover']['food_contractor_paise'] / 100, 2) }}</span>
                             </div>
                             <div class="flex items-center justify-between text-xs">

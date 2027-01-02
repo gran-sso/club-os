@@ -26,6 +26,8 @@ class InventoryMovement extends Model
         'reference_type',
         'reference_id',
         'notes',
+        'department_code',
+        'facility_id',
         'created_by_user_id',
         'created_at',
     ];
@@ -52,5 +54,10 @@ class InventoryMovement extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function facility(): BelongsTo
+    {
+        return $this->belongsTo(\App\Domain\Tariff\Models\Facility::class, 'facility_id');
     }
 }

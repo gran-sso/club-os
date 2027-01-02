@@ -554,6 +554,160 @@ class FinancialReportService
     }
 
     /**
+     * Report 9: Kerala Excise (FL-4 Club Bar) Liquor Stock & Consumption Register.
+     * Calculates Opening, Receipts (with KSBC Permit / Invoice #), Sales, Breakage/Wastage,
+     * and Closing Balances in Bottles + Loose ml and Bulk Litres (BL).
+     */
+    public function getKeralaExciseRegister(string $startDate, string $endDate, ?string $exciseCategory = null): array
+    {
+        $start = Carbon::parse($startDate)->startOfDay();
+        $end = Carbon::parse($endDate)->endOfDay();
+
+        $query = InventoryItem::query()
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereIn('category', ['liquor', 'beer_wine'])
+                    ->orWhereNotNull('excise_category');
+            })
+            ->with(['movements' => fn ($q) => $q->where('created_at', '>=', $start)->orderBy('created_at')])
+            ->orderBy('excise_category')
+            ->orderBy('name');
+
+        if ($exciseCategory !== null && $exciseCategory !== '') {
+            $query->where('excise_category', $exciseCategory);
+        }
+
+        $items = $query->get();
+
+        // Preload PurchaseReceipts referenced by in-period movements for KSBC Permit / Invoice audit refs
+        $receiptIds = $items->flatMap(fn ($item) => $item->movements
+            ->where('reference_type', 'purchase_receipt')
+            ->pluck('reference_id'))
+            ->filter()
+            ->unique()
+            ->all();
+
+        $receiptsById = ! empty($receiptIds)
+            ? \App\Domain\Inventory\Models\PurchaseReceipt::whereIn('id', $receiptIds)->get()->keyBy('id')
+            : collect();
+
+        $rows = [];
+        $totalsBl = [
+            'opening_bl' => 0.0,
+            'receipts_bl' => 0.0,
+            'sales_bl' => 0.0,
+            'wastage_bl' => 0.0,
+            'closing_bl' => 0.0,
+        ];
+
+        $formatBottles = function (float $ml, int $bottleMl): string {
+            $roundedMl = (int) round($ml);
+            if ($bottleMl <= 0) {
+                return "{$roundedMl} ml";
+            }
+            $bottles = intdiv($roundedMl, $bottleMl);
+            $loose = $roundedMl % $bottleMl;
+
+            return $loose > 0 ? "{$bottles} Btl + {$loose} ml" : "{$bottles} Btl";
+        };
+
+        foreach ($items as $item) {
+            $bottleSizeMl = max(1, (int) ($item->bottle_size_ml ?: ($item->base_unit === 'can' ? 330 : 750)));
+            $multiplierToMl = in_array($item->base_unit, ['bottle', 'can'], true) ? (float) $bottleSizeMl : 1.0;
+
+            $allFromStart = $item->movements;
+            $inPeriod = $allFromStart->filter(fn ($m) => $m->created_at && Carbon::parse($m->created_at)->lte($end));
+
+            $netFromStartQty = (float) $allFromStart->sum('quantity');
+            $openingQty = max(0.0, (float) $item->current_stock_qty - $netFromStartQty);
+
+            $receiptsQty = (float) $inPeriod->whereIn('type', ['purchase_receipt', 'receipt'])->sum('quantity');
+            $salesGrossQty = (float) $inPeriod->whereIn('type', ['sale_issue', 'sale'])->sum(fn ($m) => abs((float) $m->quantity));
+            $refundQty = (float) $inPeriod->where('type', 'refund_return')->sum('quantity');
+            $salesQty = max(0.0, $salesGrossQty - $refundQty);
+            $wastageQty = (float) $inPeriod->where('type', 'wastage')->sum(fn ($m) => abs((float) $m->quantity));
+            $adjQty = (float) $inPeriod->whereIn('type', ['adjustment', 'internal_issue'])->sum('quantity');
+            $closingQty = max(0.0, $openingQty + $receiptsQty - $salesQty - $wastageQty + $adjQty);
+
+            $openingMl = round($openingQty * $multiplierToMl, 2);
+            $receiptsMl = round($receiptsQty * $multiplierToMl, 2);
+            $salesMl = round($salesQty * $multiplierToMl, 2);
+            $wastageMl = round($wastageQty * $multiplierToMl, 2);
+            $closingMl = round($closingQty * $multiplierToMl, 2);
+
+            $openingBl = round($openingMl / 1000.0, 3);
+            $receiptsBl = round($receiptsMl / 1000.0, 3);
+            $salesBl = round($salesMl / 1000.0, 3);
+            $wastageBl = round($wastageMl / 1000.0, 3);
+            $closingBl = round($closingMl / 1000.0, 3);
+
+            $permitRefs = $inPeriod->where('reference_type', 'purchase_receipt')
+                ->pluck('reference_id')
+                ->filter()
+                ->unique()
+                ->map(function ($rid) use ($receiptsById) {
+                    $r = $receiptsById->get($rid);
+                    if (! $r) {
+                        return null;
+                    }
+
+                    return $r->permit_number
+                        ? "{$r->permit_number} (Inv {$r->invoice_number})"
+                        : "Inv {$r->invoice_number}";
+                })
+                ->filter()
+                ->values()
+                ->all();
+
+            $groupLabel = match ($item->excise_category ?: $item->category) {
+                'imfl', 'liquor' => 'IMFL Spirits',
+                'foreign_liquor' => 'Foreign Liquor (BIO)',
+                'beer' => 'Beer',
+                'wine' => 'Wine',
+                'beer_wine' => 'Beer / Wine',
+                default => strtoupper((string) ($item->excise_category ?: $item->category)),
+            };
+
+            $rows[] = [
+                'id' => $item->id,
+                'sku' => $item->sku,
+                'name' => $item->name,
+                'excise_group' => $groupLabel,
+                'bottle_size_ml' => $bottleSizeMl,
+                'opening_ml' => $openingMl,
+                'receipts_ml' => $receiptsMl,
+                'sales_ml' => $salesMl,
+                'wastage_ml' => $wastageMl,
+                'closing_ml' => $closingMl,
+                'opening_bottles_str' => $formatBottles($openingMl, $bottleSizeMl),
+                'receipts_bottles_str' => $formatBottles($receiptsMl, $bottleSizeMl),
+                'sales_bottles_str' => $formatBottles($salesMl, $bottleSizeMl),
+                'closing_bottles_str' => $formatBottles($closingMl, $bottleSizeMl),
+                'opening_bl' => $openingBl,
+                'receipts_bl' => $receiptsBl,
+                'sales_bl' => $salesBl,
+                'wastage_bl' => $wastageBl,
+                'closing_bl' => $closingBl,
+                'permit_refs' => empty($permitRefs) ? '—' : implode(', ', $permitRefs),
+            ];
+
+            $totalsBl['opening_bl'] = round($totalsBl['opening_bl'] + $openingBl, 3);
+            $totalsBl['receipts_bl'] = round($totalsBl['receipts_bl'] + $receiptsBl, 3);
+            $totalsBl['sales_bl'] = round($totalsBl['sales_bl'] + $salesBl, 3);
+            $totalsBl['wastage_bl'] = round($totalsBl['wastage_bl'] + $wastageBl, 3);
+            $totalsBl['closing_bl'] = round($totalsBl['closing_bl'] + $closingBl, 3);
+        }
+
+        return [
+            'period' => ['start_date' => $startDate, 'end_date' => $endDate],
+            'items' => $rows,
+            'summary' => array_merge([
+                'total_brands' => count($rows),
+            ], $totalsBl),
+        ];
+    }
+
+    /**
      * Report 6: Gym and Badminton Membership Income.
      */
     public function getSportsFacilityIncomeReport(string $startDate, string $endDate): array

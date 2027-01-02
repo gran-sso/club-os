@@ -5,12 +5,14 @@ namespace App\Filament\Resources\Inventory\Tables;
 use App\Domain\Inventory\Models\InventoryItem;
 use App\Domain\Inventory\Services\InventoryService;
 use App\Domain\Shared\Exceptions\UnauthorizedActionException;
+use App\Domain\Tariff\Models\Facility;
 use App\Domain\Tariff\Models\Tariff;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -101,14 +103,116 @@ class InventoryItemsTable
                         'liquor' => 'Spirits & Liquor',
                         'beer_wine' => 'Beer & Wine',
                         'beverages' => 'Beverages & Soft Drinks',
+                        'food' => 'Food & Kitchen Ingredients',
+                        'rooms' => 'Rooms & Linen Consumables',
+                        'sports' => 'Sports & Court Consumables',
+                        'halls' => 'Hall & Banquet Supplies',
                         'tobacco' => 'Tobacco',
-                        'consumables' => 'Consumables',
+                        'consumables' => 'General Consumables',
+                    ]),
+                SelectFilter::make('department_code')
+                    ->label('Store / Department')
+                    ->options([
+                        'bar' => 'Bar Store',
+                        'food' => 'In-House Kitchen Store',
+                        'accommodation' => 'Rooms & Housekeeping',
+                        'sports' => 'Sports & Courts',
+                        'hall' => 'Halls & Events',
+                        'card_room' => 'Card Room',
+                        'admin' => 'General / Admin',
                     ]),
                 Filter::make('unlinked_menu')
                     ->label('Unlinked (Not on Menu & Price List)')
                     ->query(fn (Builder $query): Builder => $query->doesntHave('servingMappings')),
             ])
             ->recordActions([
+                Action::make('issueConsumableOrWastage')
+                    ->label('Issue / Wastage')
+                    ->icon('heroicon-o-arrow-up-tray')
+                    ->color('warning')
+                    ->visible(fn (): bool => (bool) auth()->user()?->hasAnyClubPermission(['stock.issue_internal', 'stock.manage']))
+                    ->modalHeading(fn (InventoryItem $record): string => "Issue Stock / Record Wastage — {$record->name}")
+                    ->modalDescription('Deduct stock cleanly with COGS & departmental attribution (Rooms, Badminton Courts, Halls, Kitchen) or breakage/spoilage.')
+                    ->modalSubmitActionLabel('Post Stock Deduction')
+                    ->form(fn (InventoryItem $record): array => [
+                        Select::make('mode')
+                            ->label('Movement Type')
+                            ->options([
+                                'internal_issue' => 'Internal Consumable Issue (Rooms / Courts / Kitchen / Halls)',
+                                'wastage' => 'Breakage / Spoilage / Wastage',
+                            ])
+                            ->default('internal_issue')
+                            ->required()
+                            ->live(),
+                        Select::make('department_code')
+                            ->label('Target Department')
+                            ->options([
+                                'accommodation' => 'Rooms & Housekeeping',
+                                'sports' => 'Badminton / Sports Courts',
+                                'hall' => 'Halls & Events',
+                                'food' => 'In-House Kitchen',
+                                'bar' => 'Bar Operations',
+                                'card_room' => 'Card Room',
+                                'admin' => 'General / Admin',
+                            ])
+                            ->default(in_array($record->department_code, ['accommodation', 'sports', 'hall', 'food', 'bar', 'card_room', 'admin'], true) ? $record->department_code : 'accommodation')
+                            ->required()
+                            ->visible(fn (Get $get): bool => $get('mode') === 'internal_issue'),
+                        Select::make('facility_id')
+                            ->label('Specific Room / Court / Hall (Optional)')
+                            ->options(fn () => Facility::orderBy('name')->get()->mapWithKeys(fn (Facility $f) => [$f->id => "{$f->name} ({$f->type})"]))
+                            ->searchable()
+                            ->nullable()
+                            ->visible(fn (Get $get): bool => $get('mode') === 'internal_issue'),
+                        TextInput::make('qty')
+                            ->label("Quantity ({$record->base_unit})")
+                            ->numeric()
+                            ->required()
+                            ->minValue(0.001)
+                            ->maxValue(max(0.001, (float) $record->current_stock_qty))
+                            ->helperText("Available stock: " . number_format((float) $record->current_stock_qty, 3) . " {$record->base_unit}"),
+                        Textarea::make('reason')
+                            ->label('Reason / Slip Notes')
+                            ->required()
+                            ->rows(2)
+                            ->placeholder('e.g. Room 101 amenities, Court 2 shuttlecock tube, or broken bottle'),
+                    ])
+                    ->action(function (InventoryItem $record, array $data, Action $action): void {
+                        try {
+                            $service = app(InventoryService::class);
+                            if (($data['mode'] ?? 'internal_issue') === 'wastage') {
+                                $service->recordWastage(
+                                    item: $record,
+                                    qty: (float) $data['qty'],
+                                    reason: (string) $data['reason'],
+                                    userId: auth()->id(),
+                                );
+                            } else {
+                                $service->issueInternalConsumable(
+                                    item: $record,
+                                    qty: (float) $data['qty'],
+                                    departmentCode: (string) $data['department_code'],
+                                    reason: (string) $data['reason'],
+                                    facilityId: ! empty($data['facility_id']) ? (int) $data['facility_id'] : null,
+                                    actor: auth()->user(),
+                                );
+                            }
+
+                            Notification::make()
+                                ->title('Stock Deduction Recorded')
+                                ->body("Deducted {$data['qty']} {$record->base_unit} from {$record->name}.")
+                                ->success()
+                                ->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Could Not Deduct Stock')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                            $action->halt();
+                        }
+                    }),
+
                 Action::make('sellingPrices')
                     ->label('Selling Prices')
                     ->icon('heroicon-o-tag')

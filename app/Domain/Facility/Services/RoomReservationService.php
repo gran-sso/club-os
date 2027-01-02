@@ -2,14 +2,34 @@
 
 namespace App\Domain\Facility\Services;
 
+use App\Domain\Access\Models\Guest;
+use App\Domain\Billing\Models\Bill;
+use App\Domain\Billing\Models\Counter;
+use App\Domain\Billing\Models\PaymentAllocation;
+use App\Domain\Billing\Models\PaymentReceipt;
+use App\Domain\Billing\Models\Shift;
+use App\Domain\Billing\Services\ShiftService;
 use App\Domain\Facility\Exceptions\FacilityNotReadyException;
 use App\Domain\Facility\Exceptions\PaymentRequiredException;
 use App\Domain\Facility\Exceptions\RoomUnavailableException;
 use App\Domain\Facility\Models\FacilityMaintenanceBlock;
+use App\Domain\Facility\Models\HousekeepingLog;
+use App\Domain\Facility\Models\RoomFolioCharge;
 use App\Domain\Facility\Models\RoomReservation;
+use App\Domain\Finance\Models\Account;
+use App\Domain\Finance\Models\JournalHeader;
+use App\Domain\Finance\Services\JournalService;
+use App\Domain\Inventory\Models\InventoryMovement;
+use App\Domain\Inventory\Services\InventoryService;
 use App\Domain\Membership\Models\AffiliatedMember;
 use App\Domain\Membership\Models\Member;
+use App\Domain\Prepaid\Exceptions\InsufficientFundsException;
+use App\Domain\Prepaid\Services\WalletService;
+use App\Domain\Shared\Enums\BillStatus;
+use App\Domain\Shared\Enums\ShiftStatus;
+use App\Domain\Shared\Enums\TenderType;
 use App\Domain\Shared\Exceptions\UnauthorizedActionException;
+use App\Domain\Shared\Services\BusinessDateService;
 use App\Domain\Tariff\Models\Facility;
 use App\Models\User;
 use Carbon\Carbon;
@@ -95,6 +115,7 @@ class RoomReservationService
                 : (int) ($appliedTariff?->rate_paise ?? 150000);
             $totalChargePaise = $ratePerNightPaise * $nights;
             $paidAmountPaise = (int) ($data['paid_amount_paise'] ?? 0);
+            $securityDepositPaise = max(0, (int) ($data['security_deposit_paise'] ?? 0));
 
             return RoomReservation::create([
                 'reservation_number' => 'RES-' . date('Ymd') . '-' . strtoupper(Str::random(6)),
@@ -111,6 +132,8 @@ class RoomReservationService
                 'rate_per_night_paise' => $ratePerNightPaise,
                 'total_charge_paise' => $totalChargePaise,
                 'paid_amount_paise' => $paidAmountPaise,
+                'security_deposit_paise' => $securityDepositPaise,
+                'folio_charges_paise' => 0,
                 'status' => 'reserved',
                 'housekeeping_status' => $data['housekeeping_status'] ?? 'clean',
                 'notes' => $data['notes'] ?? null,
@@ -150,9 +173,9 @@ class RoomReservationService
                 throw new FacilityNotReadyException("Cannot check in: room {$facility->name} is currently inactive.");
             }
 
-            if (!$locked->isFullyPaid()) {
+            if (!$locked->isFullyPaid() && (int) ($locked->security_deposit_paise ?? 0) <= 0) {
                 $unpaid = $locked->total_charge_paise - $locked->paid_amount_paise;
-                throw new PaymentRequiredException("Cannot check in: reservation requires full payment of accommodation charge (unpaid: {$unpaid} paise).");
+                throw new PaymentRequiredException("Cannot check in: reservation requires full payment of accommodation charge or an upfront room security deposit (unpaid: {$unpaid} paise).");
             }
 
             $occupiedByOther = RoomReservation::where('facility_id', $locked->facility_id)
@@ -211,13 +234,399 @@ class RoomReservationService
     }
 
     /**
+     * Collect an upfront Room Security Deposit / Advance and record a ledger liability entry (2010).
+     */
+    public function collectSecurityDeposit(
+        RoomReservation $reservation,
+        int $amountPaise,
+        string $paymentMode = 'cash',
+        ?User $user = null
+    ): RoomReservation {
+        if ($amountPaise <= 0) {
+            throw new InvalidArgumentException('Security deposit amount must be greater than zero.');
+        }
+
+        return DB::transaction(function () use ($reservation, $amountPaise, $paymentMode, $user) {
+            $locked = RoomReservation::where('id', $reservation->id)->lockForUpdate()->firstOrFail();
+            $actor = $user ?? auth()->user() ?? User::first();
+            $shift = $this->resolveFrontDeskShift($actor);
+
+            $tenderType = match ($paymentMode) {
+                'upi', 'digital' => TenderType::DIGITAL,
+                'wallet', 'prepaid' => TenderType::PREPAID,
+                default => TenderType::CASH,
+            };
+
+            $customer = $this->resolvePayerCustomer($locked, $tenderType);
+            $walletTxId = null;
+
+            if ($tenderType === TenderType::PREPAID) {
+                $wallet = $customer instanceof Member ? $customer->wallet : null;
+                if (! $wallet || $wallet->balance_paise < $amountPaise) {
+                    throw new InsufficientFundsException('Insufficient member prepaid wallet balance for room security deposit.');
+                }
+                $walletTx = app(WalletService::class)->debit(
+                    wallet: $wallet,
+                    amountPaise: $amountPaise,
+                    referenceType: 'room_deposit',
+                    referenceId: $locked->id,
+                    notes: "Room Security Deposit for {$locked->reservation_number}",
+                    userId: $actor?->id
+                );
+                $walletTxId = $walletTx->id;
+            } else {
+                $yearMonth = now()->format('Ym');
+                $seq = PaymentReceipt::where('receipt_number', 'LIKE', "RCP-{$yearMonth}-%")->count() + 1;
+                $receiptNum = sprintf('RCP-%s-%05d', $yearMonth, $seq);
+                PaymentReceipt::create([
+                    'receipt_number' => $receiptNum,
+                    'shift_id' => $shift?->id,
+                    'bill_id' => null,
+                    'wallet_transaction_id' => $walletTxId,
+                    'customer_type' => get_class($customer),
+                    'customer_id' => $customer->getKey(),
+                    'tender_type' => $tenderType,
+                    'amount_paise' => $amountPaise,
+                    'provider_name' => $tenderType === TenderType::DIGITAL ? 'upi' : 'cashier_manual',
+                    'provider_reference' => "DEP-{$locked->reservation_number}-{$receiptNum}",
+                    'provider_status' => 'confirmed',
+                    'idempotency_key' => 'room_dep_' . $locked->id . '_' . uniqid(),
+                    'confirmed_at' => now(),
+                    'created_by_user_id' => $actor?->id ?? User::orderBy('id')->value('id'),
+                ]);
+
+                $debitAcct = $tenderType === TenderType::DIGITAL ? '1020' : '1010';
+                app(JournalService::class)->post(
+                    sourceType: 'room_deposit',
+                    sourceId: $locked->id,
+                    description: "Room Security Deposit collected for {$locked->reservation_number}",
+                    lines: [
+                        ['account_code' => $debitAcct, 'debit_paise' => $amountPaise, 'narration' => "Security deposit received ({$tenderType->label()})"],
+                        ['account_code' => '2010', 'credit_paise' => $amountPaise, 'narration' => "Room advance / deposit liability ({$locked->reservation_number})"],
+                    ],
+                    businessDate: Carbon::parse(app(BusinessDateService::class)->getBusinessDate()),
+                    userId: $actor?->id
+                );
+            }
+
+            $locked->security_deposit_paise = (int) ($locked->security_deposit_paise ?? 0) + $amountPaise;
+            $locked->save();
+
+            app(\App\Domain\Shared\Services\AuditLogService::class)->log(
+                category: 'facilities',
+                action: 'room.security_deposit_collected',
+                description: "Collected security deposit of ₹" . number_format($amountPaise / 100, 2) . " for {$locked->reservation_number}",
+                auditable: $locked
+            );
+
+            return $locked->fresh();
+        });
+    }
+
+    /**
+     * Post an active POS Bill onto a checked-in Room's Folio (deferred to Checkout).
+     * Requires a mandatory upfront Room Security Deposit and deducts stock immediately.
+     */
+    public function postRoomFolioCharge(
+        RoomReservation $reservation,
+        Bill $bill,
+        ?string $description = null,
+        ?User $actor = null
+    ): RoomFolioCharge {
+        return DB::transaction(function () use ($reservation, $bill, $description, $actor) {
+            $lockedRes = RoomReservation::with(['facility', 'guest', 'sponsorMember'])
+                ->where('id', $reservation->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedRes->status !== 'checked_in') {
+                throw new FacilityNotReadyException("Cannot charge to Room Folio: {$lockedRes->facility->name} is not currently checked in.");
+            }
+
+            if ((int) ($lockedRes->security_deposit_paise ?? 0) <= 0) {
+                throw new PaymentRequiredException('Zero-Credit Policy: Charge to Room Folio requires a confirmed upfront Room Security Deposit recorded on check-in.');
+            }
+
+            $lockedBill = Bill::with('lines')->where('id', $bill->id)->lockForUpdate()->firstOrFail();
+            if ($lockedBill->isPaid()) {
+                throw new InvalidArgumentException("Bill {$lockedBill->bill_number} is already paid.");
+            }
+
+            $lockedBill->update([
+                'status' => BillStatus::UNSETTLED,
+                'unsettled_at' => now(),
+                'unsettled_reason' => "Room Folio — {$lockedRes->facility->name} ({$lockedRes->reservation_number})",
+            ]);
+
+            $inventoryService = app(InventoryService::class);
+            foreach ($lockedBill->lines as $line) {
+                $alreadyIssued = InventoryMovement::where('reference_type', 'bill_line')
+                    ->where('reference_id', $line->id)
+                    ->where('type', 'sale_issue')
+                    ->exists();
+                if (! $alreadyIssued) {
+                    $inventoryService->issueStockForBillLine($line, $lockedBill->shift_id, $actor?->id);
+                }
+            }
+
+            $summaryDesc = $description ?: ($lockedBill->lines->map(fn ($l) => (int) $l->quantity . 'x ' . $l->item_name)->implode(', ') ?: "POS Order {$lockedBill->bill_number}");
+
+            $folioCharge = RoomFolioCharge::create([
+                'room_reservation_id' => $lockedRes->id,
+                'bill_id' => $lockedBill->id,
+                'department_code' => $lockedBill->department_code,
+                'description' => mb_strimwidth($summaryDesc, 0, 240, '...'),
+                'amount_paise' => (int) $lockedBill->net_amount_paise,
+                'status' => 'posted',
+                'posted_by_user_id' => $actor?->id ?? auth()->id(),
+            ]);
+
+            $lockedRes->folio_charges_paise = (int) ($lockedRes->folio_charges_paise ?? 0) + (int) $lockedBill->net_amount_paise;
+            $lockedRes->save();
+
+            app(\App\Domain\Shared\Services\AuditLogService::class)->log(
+                category: 'facilities',
+                action: 'room.folio_charged',
+                description: "Posted Bill {$lockedBill->bill_number} (₹" . number_format($lockedBill->net_amount_paise / 100, 2) . ") to {$lockedRes->facility->name} Folio",
+                auditable: $lockedRes
+            );
+
+            return $folioCharge;
+        });
+    }
+
+    /**
+     * Collect full remaining room + folio balance (even if exceeding upfront deposit) and check out the room.
+     */
+    public function collectCheckoutSettlement(
+        RoomReservation $reservation,
+        string $paymentMode = 'cash',
+        ?int $collectedPaise = null,
+        ?User $user = null
+    ): RoomReservation {
+        return DB::transaction(function () use ($reservation, $paymentMode, $collectedPaise, $user) {
+            $locked = RoomReservation::with(['facility', 'folioCharges.bill', 'guest', 'sponsorMember.wallet', 'affiliatedMember'])
+                ->where('id', $reservation->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== 'checked_in') {
+                throw new FacilityNotReadyException("Room {$locked->facility->name} is not currently checked in.");
+            }
+
+            $summary = $locked->getFolioSummary();
+            $balanceDuePaise = $summary['balance_due_paise'];
+            $refundablePaise = $summary['refundable_deposit_paise'];
+
+            $payAmountPaise = $collectedPaise ?? $balanceDuePaise;
+            if ($payAmountPaise < $balanceDuePaise) {
+                throw new PaymentRequiredException(sprintf(
+                    'Insufficient settlement at checkout (Balance due: ₹%.2f, Collected: ₹%.2f). Zero-Credit Policy requires full settlement before release.',
+                    $balanceDuePaise / 100.0,
+                    $payAmountPaise / 100.0
+                ));
+            }
+            $payAmountPaise = $balanceDuePaise;
+
+            $actor = $user ?? auth()->user() ?? User::first();
+            $shift = $this->resolveFrontDeskShift($actor);
+            $tenderType = match ($paymentMode) {
+                'upi', 'digital' => TenderType::DIGITAL,
+                'wallet', 'prepaid' => TenderType::PREPAID,
+                default => TenderType::CASH,
+            };
+
+            $unpaidRoomRentPaise = max(0, (int) $locked->total_charge_paise - (int) $locked->paid_amount_paise);
+            $postedCharges = $locked->folioCharges->where('status', 'posted');
+            $unsettledFolioTotalPaise = (int) $postedCharges->sum('amount_paise');
+            $totalGrossDueBeforeDeposit = $unpaidRoomRentPaise + $unsettledFolioTotalPaise;
+
+            if ($totalGrossDueBeforeDeposit > 0) {
+                $customer = $this->resolvePayerCustomer($locked, $tenderType);
+                $walletTxId = null;
+
+                if ($payAmountPaise > 0) {
+                    if ($tenderType === TenderType::PREPAID) {
+                        $wallet = $customer instanceof Member ? $customer->wallet : null;
+                        if (! $wallet || $wallet->balance_paise < $payAmountPaise) {
+                            throw new InsufficientFundsException('Insufficient prepaid wallet balance to settle room checkout balance.');
+                        }
+                        $walletTx = app(WalletService::class)->debit(
+                            wallet: $wallet,
+                            amountPaise: $payAmountPaise,
+                            referenceType: 'room_checkout',
+                            referenceId: $locked->id,
+                            notes: "Room Checkout Balance Settlement for {$locked->reservation_number}",
+                            userId: $actor?->id
+                        );
+                        $walletTxId = $walletTx->id;
+                    }
+
+                    $yearMonth = now()->format('Ym');
+                    $seq = PaymentReceipt::where('receipt_number', 'LIKE', "RCP-{$yearMonth}-%")->count() + 1;
+                    $receiptNum = sprintf('RCP-%s-%05d', $yearMonth, $seq);
+                    $firstBillId = $postedCharges->first()?->bill_id;
+
+                    $receipt = PaymentReceipt::create([
+                        'receipt_number' => $receiptNum,
+                        'shift_id' => $shift?->id,
+                        'bill_id' => $firstBillId,
+                        'wallet_transaction_id' => $walletTxId,
+                        'customer_type' => get_class($customer),
+                        'customer_id' => $customer->getKey(),
+                        'tender_type' => $tenderType,
+                        'amount_paise' => $payAmountPaise,
+                        'provider_name' => $tenderType === TenderType::DIGITAL ? 'upi' : 'cashier_manual',
+                        'provider_reference' => "CHK-{$locked->reservation_number}-{$receiptNum}",
+                        'provider_status' => 'confirmed',
+                        'idempotency_key' => 'room_chk_' . $locked->id . '_' . uniqid(),
+                        'confirmed_at' => now(),
+                        'created_by_user_id' => $actor?->id ?? User::orderBy('id')->value('id'),
+                    ]);
+
+                    if ($firstBillId) {
+                        PaymentAllocation::create([
+                            'payment_receipt_id' => $receipt->id,
+                            'bill_id' => $firstBillId,
+                            'amount_paise' => min($payAmountPaise, $unsettledFolioTotalPaise),
+                        ]);
+                    }
+                }
+
+                // Balanced double-entry Settlement Journal
+                $journalLines = [];
+                $depositUsed = max(0, $totalGrossDueBeforeDeposit - $payAmountPaise);
+                if ($depositUsed > 0) {
+                    $hasDepositLedger = JournalHeader::where('source_type', 'room_deposit')
+                        ->where('source_id', $locked->id)
+                        ->exists();
+                    $journalLines[] = [
+                        'account_code' => $hasDepositLedger ? '2010' : '1010',
+                        'debit_paise' => $depositUsed,
+                        'narration' => "Security deposit applied on {$locked->reservation_number}",
+                    ];
+                }
+
+                if ($payAmountPaise > 0) {
+                    $debitAcct = match ($tenderType) {
+                        TenderType::PREPAID => '2010',
+                        TenderType::DIGITAL => '1020',
+                        default => '1010',
+                    };
+                    $journalLines[] = [
+                        'account_code' => $debitAcct,
+                        'debit_paise' => $payAmountPaise,
+                        'narration' => "Checkout balance collected ({$tenderType->label()}) for {$locked->reservation_number}",
+                    ];
+                }
+
+                if ($unpaidRoomRentPaise > 0) {
+                    $journalLines[] = [
+                        'account_code' => '4030',
+                        'credit_paise' => $unpaidRoomRentPaise,
+                        'narration' => "Room stay revenue for {$locked->reservation_number}",
+                        'department_code' => 'accommodation',
+                    ];
+                }
+
+                foreach ($postedCharges as $charge) {
+                    if ($charge->bill) {
+                        $bill = $charge->bill;
+                        $revCode = match ($bill->department_code) {
+                            'bar' => '4020',
+                            'food' => Account::where('code', '4050')->exists() ? '4050' : '4010',
+                            'accommodation' => '4030',
+                            default => '4010',
+                        };
+                        $netRev = max(0, (int) $bill->gross_amount_paise - (int) $bill->discount_amount_paise);
+                        if ($netRev > 0) {
+                            $journalLines[] = [
+                                'account_code' => $revCode,
+                                'credit_paise' => $netRev,
+                                'narration' => "Room Folio bill {$bill->bill_number}",
+                                'department_code' => $bill->department_code,
+                            ];
+                        }
+                        if ($bill->tax_amount_paise > 0) {
+                            $journalLines[] = [
+                                'account_code' => '2030',
+                                'credit_paise' => (int) $bill->tax_amount_paise,
+                                'narration' => "GST on Room Folio bill {$bill->bill_number}",
+                            ];
+                        }
+                        $bill->update([
+                            'status' => BillStatus::PAID,
+                            'paid_amount_paise' => (int) $bill->net_amount_paise,
+                        ]);
+                    } else {
+                        $journalLines[] = [
+                            'account_code' => '4010',
+                            'credit_paise' => (int) $charge->amount_paise,
+                            'narration' => "Room Folio charge: {$charge->description}",
+                            'department_code' => $charge->department_code ?: 'accommodation',
+                        ];
+                    }
+
+                    $charge->update([
+                        'status' => 'settled',
+                        'settled_at' => now(),
+                    ]);
+                }
+
+                if (! empty($journalLines)) {
+                    app(JournalService::class)->post(
+                        sourceType: 'room_checkout',
+                        sourceId: $locked->id,
+                        description: "Room Checkout Folio settlement {$locked->reservation_number}",
+                        lines: $journalLines,
+                        businessDate: Carbon::parse(app(BusinessDateService::class)->getBusinessDate()),
+                        userId: $actor?->id
+                    );
+                }
+            }
+
+            if ($refundablePaise > 0) {
+                $hasDepositLedger = JournalHeader::where('source_type', 'room_deposit')
+                    ->where('source_id', $locked->id)
+                    ->exists();
+                if ($hasDepositLedger) {
+                    app(JournalService::class)->post(
+                        sourceType: 'room_deposit_refund',
+                        sourceId: $locked->id,
+                        description: "Unused security deposit refund on checkout {$locked->reservation_number}",
+                        lines: [
+                            ['account_code' => '2010', 'debit_paise' => $refundablePaise, 'narration' => "Refund unused deposit ({$locked->reservation_number})"],
+                            ['account_code' => '1010', 'credit_paise' => $refundablePaise, 'narration' => "Cash refund at room checkout"],
+                        ],
+                        businessDate: Carbon::parse(app(BusinessDateService::class)->getBusinessDate()),
+                        userId: $actor?->id
+                    );
+                }
+            }
+
+            $locked->paid_amount_paise = (int) $locked->paid_amount_paise + $payAmountPaise;
+            $locked->save();
+
+            return $this->checkOut($locked, $actor);
+        });
+    }
+
+    /**
      * Check out from the room and mark it dirty for housekeeping.
+     * Blocks check-out if unpaid room rent or Room Folio charges remain open.
      */
     public function checkOut(RoomReservation $reservation, ?User $user = null): RoomReservation
     {
-        return DB::transaction(function () use ($reservation) {
-            $locked = RoomReservation::where('id', $reservation->id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($reservation, $user) {
+            $locked = RoomReservation::with('folioCharges')->where('id', $reservation->id)->lockForUpdate()->firstOrFail();
             $facility = Facility::where('id', $locked->facility_id)->lockForUpdate()->firstOrFail();
+
+            $summary = $locked->getFolioSummary();
+            if ($summary['balance_due_paise'] > 0) {
+                throw new PaymentRequiredException(
+                    'Cannot check out: Room Folio has an unpaid balance of ₹' . number_format($summary['balance_due_paise'] / 100, 2) . '. Please collect balance settlement at Checkout first.'
+                );
+            }
 
             $locked->update([
                 'status' => 'checked_out',
@@ -226,6 +635,17 @@ class RoomReservationService
             ]);
 
             $facility->update(['housekeeping_status' => 'dirty']);
+
+            HousekeepingLog::create([
+                'facility_id' => $facility->id,
+                'room_reservation_id' => $locked->id,
+                'action' => 'marked_dirty',
+                'status_before' => 'clean',
+                'status_after' => 'dirty',
+                'notes' => "Guest checked out ({$locked->reservation_number}); room queued for housekeeping.",
+                'performed_by_user_id' => $user?->id ?? auth()->id(),
+                'performed_at' => now(),
+            ]);
 
             app(\App\Domain\Shared\Services\AuditLogService::class)->log(
                 category: 'facilities',
@@ -236,6 +656,108 @@ class RoomReservationService
 
             return $locked;
         });
+    }
+
+    /**
+     * Mark a room clean & inspected with optional housekeeping checklist.
+     */
+    public function markCleanedWithChecklist(
+        int $facilityId,
+        array $checklist = [],
+        ?string $notes = null,
+        ?User $user = null
+    ): HousekeepingLog {
+        return DB::transaction(function () use ($facilityId, $checklist, $notes, $user) {
+            $facility = Facility::where('id', $facilityId)->lockForUpdate()->firstOrFail();
+            $before = (string) ($facility->housekeeping_status ?? 'dirty');
+            $actorId = $user?->id ?? auth()->id();
+
+            $this->updateRoomOperationalStatus($facility->id, 'clean', now()->toDateString(), null, null, $user);
+
+            $facility->update([
+                'last_cleaned_at' => now(),
+                'last_cleaned_by_user_id' => $actorId,
+            ]);
+
+            $latestCheckedOut = RoomReservation::where('facility_id', $facility->id)
+                ->whereIn('status', ['checked_out', 'reserved', 'checked_in'])
+                ->orderByDesc('id')
+                ->first();
+
+            if ($latestCheckedOut) {
+                $latestCheckedOut->update([
+                    'last_cleaned_at' => now(),
+                    'last_cleaned_by_user_id' => $actorId,
+                ]);
+            }
+
+            $log = HousekeepingLog::create([
+                'facility_id' => $facility->id,
+                'room_reservation_id' => $latestCheckedOut?->id,
+                'action' => 'cleaned',
+                'status_before' => $before,
+                'status_after' => 'clean',
+                'checklist' => $checklist,
+                'notes' => $notes,
+                'performed_by_user_id' => $actorId,
+                'performed_at' => now(),
+            ]);
+
+            app(\App\Domain\Shared\Services\AuditLogService::class)->log(
+                category: 'facilities',
+                action: 'room.housekeeping_cleaned',
+                description: "Housekeeping cleaned & inspected {$facility->name}",
+                auditable: $facility
+            );
+
+            return $log;
+        });
+    }
+
+    protected function resolveFrontDeskShift(?User $actor): ?Shift
+    {
+        $shift = $actor
+            ? Shift::where('user_id', $actor->id)->where('status', ShiftStatus::OPEN)->first()
+            : null;
+        $shift = $shift
+            ?? Shift::where('status', ShiftStatus::OPEN)->whereHas('counter', fn ($q) => $q->where('code', 'COUNTER-1'))->first()
+            ?? Shift::where('status', ShiftStatus::OPEN)->first();
+
+        if (! $shift && $actor) {
+            $counter = Counter::where('code', 'COUNTER-1')->first() ?? Counter::first();
+            if ($counter) {
+                $shift = app(ShiftService::class)->openShift(
+                    counterId: $counter->id,
+                    userId: $actor->id,
+                    openingFloatPaise: 0,
+                    notes: 'Front Desk Accommodation auto-shift'
+                );
+            }
+        }
+
+        return $shift;
+    }
+
+    protected function resolvePayerCustomer(RoomReservation $reservation, TenderType $tenderType): \Illuminate\Database\Eloquent\Model
+    {
+        $customer = null;
+        if ($reservation->payer_type && $reservation->payer_id) {
+            $customer = app($reservation->payer_type)->find($reservation->payer_id);
+        }
+        if (! $customer) {
+            $customer = $reservation->guest ?? $reservation->affiliatedMember ?? $reservation->sponsorMember;
+        }
+        if ($tenderType === TenderType::PREPAID && ! ($customer instanceof Member)) {
+            $customer = $reservation->sponsorMember;
+        }
+        if (! $customer) {
+            $customer = Member::first() ?? Guest::first();
+        }
+        if (! $customer) {
+            throw new InvalidArgumentException('No valid payer customer record linked to this room reservation.');
+        }
+
+        return $customer;
     }
 
     /**

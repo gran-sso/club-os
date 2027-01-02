@@ -13,6 +13,7 @@ use App\Domain\Billing\Services\BillingService;
 use App\Domain\Billing\Services\PromotionService;
 use App\Domain\Billing\Services\ShiftService;
 use App\Domain\Facility\Models\RoomReservation;
+use App\Domain\Facility\Services\RoomReservationService;
 use App\Domain\Finance\Models\Account;
 use App\Domain\Finance\Services\ExpenseService;
 use App\Domain\Integrations\Contracts\ReceiptPrinterInterface;
@@ -746,7 +747,7 @@ class CounterPos extends Component
     public function selectRoomGuest(int $reservationId): void
     {
         $this->clearMessages();
-        $res = RoomReservation::with(['facility', 'guest.person', 'sponsorMember.wallet', 'sponsorMember.person', 'sponsorMember.category'])->find($reservationId);
+        $res = RoomReservation::with(['facility', 'folioCharges', 'guest.person', 'sponsorMember.wallet', 'sponsorMember.person', 'sponsorMember.category'])->find($reservationId);
         if ($res) {
             $this->ensureBarOrderView();
             $this->selectedRoomReservation = $res;
@@ -2128,6 +2129,110 @@ class CounterPos extends Component
             : TenderType::CASH->value;
 
         $this->showPaymentConfirmModal = true;
+    }
+
+    /**
+     * Post current POS cart to the checked-in guest's Room Folio (settled at Room Checkout).
+     */
+    public function chargeToRoomFolio(BillingService $billingService, RoomReservationService $roomService): void
+    {
+        $this->clearMessages();
+
+        if (! auth('web')->user()?->hasClubPermission('sales.checkout')) {
+            $this->showPaymentConfirmModal = false;
+            $this->errorMessage = 'Access denied. Posting room folio charges requires sales.checkout permission.';
+            return;
+        }
+
+        if (! $this->activeShift) {
+            $this->errorMessage = 'Cannot post to Room Folio without an open counter shift.';
+            return;
+        }
+
+        if (empty($this->cart)) {
+            $this->errorMessage = 'Cart is empty. Add items before charging to Room Folio.';
+            return;
+        }
+
+        if (! $this->selectedRoomReservation) {
+            $this->errorMessage = 'Please select a checked-in Room Guest first.';
+            return;
+        }
+
+        try {
+            $res = $this->selectedRoomReservation->fresh(['facility', 'guest.person', 'sponsorMember']);
+            $customer = $this->selectedGuest ?? $this->selectedMember ?? Member::first();
+            if (! $customer) {
+                throw new \RuntimeException('No valid customer record linked to this room reservation.');
+            }
+
+            $billItems = [];
+            $primaryDept = $this->cart[0]['department_code'] ?? 'bar';
+            foreach ($this->cart as $item) {
+                $payload = [
+                    'department_code' => $item['department_code'],
+                    'item_type' => 'tariff',
+                    'item_id' => $item['tariff_id'],
+                    'item_name' => $item['name'],
+                    'quantity' => $item['quantity'],
+                    'unit_price_paise' => $item['unit_price_paise'],
+                    'tax_percent' => $item['tax_percent'],
+                ];
+                if (! empty($item['discount_amount_paise'])) {
+                    $payload['expected_discount_paise'] = (int) $item['discount_amount_paise'];
+                }
+                $billItems[] = $payload;
+            }
+
+            $guestName = $this->selectedGuest?->name ?? $res->occupant_name;
+            $bill = $billingService->createDraftBill(
+                shift: $this->activeShift,
+                customer: $customer,
+                departmentCode: $primaryDept,
+                items: $billItems,
+                idempotencyKey: 'folio_' . $res->id . '_' . $this->activeShift->id . '_' . time() . '_' . Str::random(6),
+                notes: "Room Folio Order — {$res->facility->name} (Resident: {$guestName})",
+                userId: auth()->id(),
+                promotionContext: $this->getPromotionContext(),
+                waiterId: $this->selectedWaiterId,
+                tableNumber: $this->tableNumber ?: $this->tabTableIdentifier,
+                accompanyingGuestName: $this->accompanyingGuestName ? trim($this->accompanyingGuestName) : null
+            );
+
+            $folioCharge = $roomService->postRoomFolioCharge(
+                reservation: $res,
+                bill: $bill,
+                description: null,
+                actor: auth()->user(),
+            );
+
+            if ($this->activeHeldTabId) {
+                $tab = PosHeldTab::find($this->activeHeldTabId);
+                if ($tab && $tab->status === 'open') {
+                    $tab->update([
+                        'status' => 'settled',
+                        'settled_at' => now(),
+                        'settled_bill_id' => $bill->id,
+                    ]);
+                }
+                $this->activeHeldTabId = null;
+                $this->tabTableIdentifier = null;
+                $this->tabNotes = null;
+            }
+
+            $this->showPaymentConfirmModal = false;
+            $this->pendingTenderType = null;
+            $this->successMessage = sprintf(
+                'Order ₹%s posted to %s Room Folio (Bill #%s). Balance will settle at Room Checkout.',
+                number_format($folioCharge->amount_paise / 100, 2),
+                $res->facility->name,
+                $bill->bill_number
+            );
+            $this->resetWorkspaceToNewBill();
+        } catch (\Throwable $e) {
+            $this->showPaymentConfirmModal = false;
+            $this->errorMessage = $e->getMessage();
+        }
     }
 
     public function selectPendingTender(string $tenderTypeStr): void

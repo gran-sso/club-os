@@ -161,8 +161,10 @@ class ProductionBootstrapSeeder extends Seeder
             ['code' => '4020', 'name' => 'Bar & Beverage Sales Revenue', 'type' => AccountType::REVENUE, 'is_system' => true, 'category' => 'Operating Revenue', 'description' => 'Direct bar liquor and beverage sales'],
             ['code' => '4030', 'name' => 'Room Accommodation Revenue', 'type' => AccountType::REVENUE, 'is_system' => true, 'category' => 'Operating Revenue', 'description' => 'Guest room night charges'],
             ['code' => '4040', 'name' => 'Sports & Facility Subscriptions', 'type' => AccountType::REVENUE, 'is_system' => true, 'category' => 'Operating Revenue', 'description' => 'Gym and badminton plan fees'],
+            ['code' => '4050', 'name' => 'Food & Kitchen Sales Revenue', 'type' => AccountType::REVENUE, 'is_system' => true, 'category' => 'Operating Revenue', 'description' => 'In-house kitchen and restaurant sales revenue'],
             ['code' => '5010', 'name' => 'Cost of Goods Sold - Liquor', 'type' => AccountType::EXPENSE, 'is_system' => true, 'category' => 'Direct Operating Costs', 'description' => 'Weighted-average consumption cost'],
             ['code' => '5020', 'name' => 'Contractor Food Expense', 'type' => AccountType::EXPENSE, 'is_system' => true, 'category' => 'Direct Operating Costs', 'description' => 'Settled food contractor obligations'],
+            ['code' => '5025', 'name' => 'Cost of Goods Sold - Kitchen & Consumables', 'type' => AccountType::EXPENSE, 'is_system' => true, 'category' => 'Direct Operating Costs', 'description' => 'Internal consumables, kitchen ingredients, and departmental stock consumption'],
             ['code' => '5030', 'name' => 'General Operating & Administrative Expenses', 'type' => AccountType::EXPENSE, 'is_system' => true, 'category' => 'General Administration', 'description' => 'General clubhouse operating costs'],
 
             // Standard Club Operational Expense Heads

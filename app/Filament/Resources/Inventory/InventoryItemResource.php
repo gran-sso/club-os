@@ -121,28 +121,55 @@ class InventoryItemResource extends Resource
 
                         \Filament\Schemas\Components\Grid::make(2)->schema([
                             \Filament\Forms\Components\Select::make('department_code')
-                                ->label('Club Department')
+                                ->label('Club Department / Store')
                                 ->required()
                                 ->options([
                                     'bar' => 'Bar & Lounge',
-                                    'food' => 'Food & Restaurant',
-                                    'consumables' => 'Housekeeping & Clubhouse Amenities',
+                                    'food' => 'Food & Kitchen',
+                                    'accommodation' => 'Rooms & Housekeeping',
+                                    'sports' => 'Sports & Courts',
+                                    'hall' => 'Banquet Halls & Venues',
+                                    'consumables' => 'General Clubhouse Amenities',
                                 ])
                                 ->default('bar'),
 
                             \Filament\Forms\Components\Select::make('category')
                                 ->label('Item Category')
                                 ->required()
+                                ->live()
                                 ->options([
                                     'liquor' => 'IMFL / Imported Spirits (Whisky, Brandy, Rum, Vodka)',
                                     'beer_wine' => 'Beer, Wine & Cider',
                                     'beverages' => 'Non-Alcoholic Beverages & Mixers',
                                     'tobacco' => 'Tobacco & Cigars',
                                     'food_raw' => 'Kitchen Raw Ingredients',
-                                    'consumables' => 'General Club Supplies',
+                                    'consumables' => 'General Club Supplies / Amenities',
                                 ])
                                 ->default('liquor'),
                         ]),
+
+                        \Filament\Schemas\Components\Grid::make(2)
+                            ->visible(fn ($get): bool => in_array($get('category'), ['liquor', 'beer_wine'], true))
+                            ->schema([
+                                \Filament\Forms\Components\Select::make('excise_category')
+                                    ->label('Kerala Excise Register Group (FL-4)')
+                                    ->options([
+                                        'imfl' => 'IMFL (Whisky / Brandy / Rum / Vodka / Gin)',
+                                        'foreign_liquor' => 'Foreign Liquor / BIO (Imported)',
+                                        'beer' => 'Beer & Breezers',
+                                        'wine' => 'Wine & Cider',
+                                    ])
+                                    ->default('imfl')
+                                    ->nullable(),
+
+                                \Filament\Forms\Components\TextInput::make('bottle_size_ml')
+                                    ->label('Bottle Capacity (ml)')
+                                    ->numeric()
+                                    ->minValue(1)
+                                    ->default(750)
+                                    ->placeholder('e.g. 750, 1000, 650, 330')
+                                    ->helperText('Used for Kerala Excise FL-4 reporting (Bottles + Loose ml & Bulk Litres).'),
+                            ]),
                     ]),
 
                 \Filament\Schemas\Components\Section::make('Unit of Measure, Costing & Reorder Thresholds')

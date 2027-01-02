@@ -51,6 +51,18 @@ class UserLandingService
             }
         }
 
+        if ($user->hasAnyRole(['waiter', 'Waiter']) || $user->hasClubPermission('pos.take_orders')) {
+            if (LicenseManager::isActive('pos_counter') && $user->hasClubPermission('pos.take_orders')) {
+                return route('waiter.orders');
+            }
+        }
+
+        if ($user->hasAnyRole(['housekeeping', 'Housekeeping']) || $user->hasClubPermission('rooms.housekeeping')) {
+            if (LicenseManager::isActive('lodging') && $user->hasClubPermission('rooms.housekeeping')) {
+                return url('/admin/housekeeping');
+            }
+        }
+
         $adminPanel = Filament::getPanel('admin');
 
         if ($adminPanel && $user->canAccessPanel($adminPanel)) {

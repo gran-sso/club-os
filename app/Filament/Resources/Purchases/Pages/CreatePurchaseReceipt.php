@@ -35,7 +35,10 @@ class CreatePurchaseReceipt extends CreateRecord
             invoiceDate: $data['invoice_date'],
             items: $lines,
             idempotencyKey: (string) Str::uuid(),
-            userId: auth()->id()
+            userId: auth()->id(),
+            permitNumber: $data['permit_number'] ?? null,
+            permitDate: $data['permit_date'] ?? null,
+            notes: $data['notes'] ?? null
         );
     }
 }

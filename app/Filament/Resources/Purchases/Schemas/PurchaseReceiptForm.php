@@ -83,6 +83,18 @@ class PurchaseReceiptForm
                                 ->helperText('Date printed on supplier invoice.'),
                         ]),
 
+                        Grid::make(2)->schema([
+                            TextInput::make('permit_number')
+                                ->label('KSBC / Excise Transport Permit # (Optional)')
+                                ->maxLength(100)
+                                ->placeholder('e.g. EXC-PKD-2027-0491')
+                                ->helperText('Required for Kerala Excise FL-4 monthly liquor receipt register.'),
+
+                            DatePicker::make('permit_date')
+                                ->label('Excise Permit Date (Optional)')
+                                ->nullable(),
+                        ]),
+
                         Textarea::make('notes')
                             ->label('Delivery / Purchase Notes')
                             ->rows(2)

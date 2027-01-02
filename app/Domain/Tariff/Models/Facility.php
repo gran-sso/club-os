@@ -30,6 +30,8 @@ class Facility extends Model
         'capacity',
         'is_active',
         'housekeeping_status',
+        'last_cleaned_at',
+        'last_cleaned_by_user_id',
     ];
 
     protected $attributes = [
@@ -43,6 +45,8 @@ class Facility extends Model
         'affiliated_tariff_id' => 'integer',
         'guest_tariff_id' => 'integer',
         'is_active' => 'boolean',
+        'last_cleaned_at' => 'datetime',
+        'last_cleaned_by_user_id' => 'integer',
     ];
 
     public function defaultTariff(): BelongsTo
@@ -53,6 +57,11 @@ class Facility extends Model
     public function affiliatedTariff(): BelongsTo
     {
         return $this->belongsTo(Tariff::class, 'affiliated_tariff_id');
+    }
+
+    public function lastCleanedBy(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'last_cleaned_by_user_id');
     }
 
     public function guestTariff(): BelongsTo

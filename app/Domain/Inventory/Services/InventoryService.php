@@ -3,6 +3,7 @@
 namespace App\Domain\Inventory\Services;
 
 use App\Domain\Billing\Models\BillLine;
+use App\Domain\Finance\Models\Account;
 use App\Domain\Finance\Services\JournalService;
 use App\Domain\Inventory\Models\InventoryItem;
 use App\Domain\Inventory\Models\InventoryMovement;
@@ -35,9 +36,12 @@ class InventoryService
         array $items,
         string $idempotencyKey,
         ?int $shiftId = null,
-        ?int $userId = null
+        ?int $userId = null,
+        ?string $permitNumber = null,
+        ?string $permitDate = null,
+        ?string $notes = null
     ): PurchaseReceipt {
-        return DB::transaction(function () use ($supplier, $invoiceNumber, $invoiceDate, $items, $idempotencyKey, $shiftId, $userId) {
+        return DB::transaction(function () use ($supplier, $invoiceNumber, $invoiceDate, $items, $idempotencyKey, $shiftId, $userId, $permitNumber, $permitDate, $notes) {
             $existing = PurchaseReceipt::where('invoice_number', $invoiceNumber)
                 ->where('supplier_id', $supplier->id)
                 ->first();
@@ -105,11 +109,14 @@ class InventoryService
                 'supplier_id' => $supplier->id,
                 'invoice_number' => $invoiceNumber,
                 'invoice_date' => $invoiceDate,
+                'permit_number' => $permitNumber ? trim($permitNumber) : null,
+                'permit_date' => $permitDate ?: null,
                 'total_gross_paise' => $totalGrossPaise,
                 'total_discount_paise' => $totalDiscountPaise,
                 'total_tax_paise' => $totalTaxPaise,
                 'total_net_paise' => $totalNetPaise,
                 'status' => 'received',
+                'notes' => $notes,
                 'created_by_user_id' => $userId,
             ]);
 
@@ -152,7 +159,8 @@ class InventoryService
                     'avg_cost_after_paise' => $newAvgCost,
                     'reference_type' => 'purchase_receipt',
                     'reference_id' => $receipt->id,
-                    'notes' => "Purchase from {$supplier->name} (Inv #{$invoiceNumber}){$discountNote}",
+                    'notes' => "Purchase from {$supplier->name} (Inv #{$invoiceNumber})" . ($permitNumber ? " [Permit: {$permitNumber}]" : '') . $discountNote,
+                    'department_code' => $item->department_code ?: 'bar',
                     'created_by_user_id' => $userId ?? auth()->id(),
                 ]);
             }
@@ -251,6 +259,8 @@ class InventoryService
                 : '';
 
             // Record immutable stock movement
+            $deptCode = $item->department_code ?: ($line->department_code ?: 'bar');
+
             InventoryMovement::create([
                 'inventory_item_id' => $item->id,
                 'shift_id' => $shiftId,
@@ -263,29 +273,31 @@ class InventoryService
                 'reference_type' => 'bill_line',
                 'reference_id' => $line->id,
                 'notes' => "Sold {$line->quantity} x {$mapping->serving_name}{$promoNote} on Bill #{$line->bill->bill_number}",
+                'department_code' => $deptCode,
                 'created_by_user_id' => $userId ?? auth()->id(),
             ]);
 
             // Post COGS Journal Entry:
-            // Debit 5010 (Cost of Goods Sold - Liquor)
+            // Debit 5010 (Bar Liquor) or 5025 (Kitchen & Consumables) when non-bar
             // Credit 1030 (Inventory Stock)
             if ($cogsPaise > 0) {
+                $cogsCode = ($deptCode !== 'bar' && Account::where('code', '5025')->exists()) ? '5025' : '5010';
                 $this->journalService->post(
                     sourceType: 'cogs_issue',
                     sourceId: $line->id,
                     description: "COGS for Bill #{$line->bill->bill_number} Line #{$line->id}",
                     lines: [
                         [
-                            'account_code' => '5010', // COGS - Liquor
+                            'account_code' => $cogsCode,
                             'debit_paise' => $cogsPaise,
                             'narration' => "COGS for {$mapping->serving_name}",
-                            'department_code' => 'bar',
+                            'department_code' => $deptCode,
                         ],
                         [
                             'account_code' => '1030', // Inventory Stock
                             'credit_paise' => $cogsPaise,
                             'narration' => "Inventory issue for {$line->bill->bill_number}",
-                            'department_code' => 'bar',
+                            'department_code' => $deptCode,
                         ],
                     ],
                     userId: $userId
@@ -325,6 +337,8 @@ class InventoryService
 
             $lockedItem->update(['current_stock_qty' => $newQty]);
 
+            $deptCode = $lockedItem->department_code ?: 'bar';
+
             $movement = InventoryMovement::create([
                 'inventory_item_id' => $lockedItem->id,
                 'shift_id' => $shiftId,
@@ -337,6 +351,7 @@ class InventoryService
                 'reference_type' => 'waste_log',
                 'reference_id' => null,
                 'notes' => "Approved wastage: {$reason}",
+                'department_code' => $deptCode,
                 'created_by_user_id' => $userId ?? auth()->id(),
             ]);
 
@@ -350,16 +365,106 @@ class InventoryService
                             'account_code' => '5030', // Operating Expenses
                             'debit_paise' => $totalCost,
                             'narration' => "Wastage write-off: {$reason}",
-                            'department_code' => 'bar',
+                            'department_code' => $deptCode,
                         ],
                         [
                             'account_code' => '1030', // Inventory Stock
                             'credit_paise' => $totalCost,
                             'narration' => "Inventory reduction for wastage",
-                            'department_code' => 'bar',
+                            'department_code' => $deptCode,
                         ],
                     ],
                     userId: $userId
+                );
+            }
+
+            return $movement;
+        });
+    }
+
+    /**
+     * Issue internal/unbilled consumables to a club department or facility (Rooms, Courts, Halls, Kitchen).
+     * Deducts stock atomically and posts balanced departmental COGS/consumable expense (Debit 5025 -> Credit 1030).
+     */
+    public function issueInternalConsumable(
+        InventoryItem $item,
+        float $qty,
+        string $departmentCode,
+        string $reason,
+        ?int $facilityId = null,
+        ?User $actor = null
+    ): InventoryMovement {
+        if ($qty <= 0) {
+            throw new InvalidArgumentException('Issue quantity must be greater than zero.');
+        }
+
+        $operator = $actor ?? auth()->user();
+        if ($operator && ! $operator->hasAnyClubPermission(['stock.issue_internal', 'stock.manage', 'rooms.housekeeping'])) {
+            throw new UnauthorizedActionException('Insufficient permission to issue internal club consumables.');
+        }
+
+        return DB::transaction(function () use ($item, $qty, $departmentCode, $reason, $facilityId, $operator) {
+            /** @var InventoryItem $lockedItem */
+            $lockedItem = InventoryItem::where('id', $item->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedItem->current_stock_qty < $qty) {
+                throw new InsufficientStockException(
+                    sprintf(
+                        'Insufficient stock for %s. Available: %.2f %s, Requested: %.2f %s.',
+                        $lockedItem->name,
+                        $lockedItem->current_stock_qty,
+                        $lockedItem->base_unit,
+                        $qty,
+                        $lockedItem->base_unit
+                    )
+                );
+            }
+
+            $unitCost = (int) $lockedItem->current_avg_cost_paise;
+            $totalCost = (int) round($qty * $unitCost);
+            $newQty = $lockedItem->current_stock_qty - $qty;
+            $dept = trim($departmentCode) !== '' ? trim($departmentCode) : ($lockedItem->department_code ?: 'accommodation');
+
+            $lockedItem->update(['current_stock_qty' => $newQty]);
+
+            $movement = InventoryMovement::create([
+                'inventory_item_id' => $lockedItem->id,
+                'shift_id' => null,
+                'type' => 'internal_issue',
+                'quantity' => -$qty,
+                'unit_cost_paise' => $unitCost,
+                'total_cost_paise' => $totalCost,
+                'balance_after_qty' => $newQty,
+                'avg_cost_after_paise' => $unitCost,
+                'reference_type' => $facilityId ? 'facility' : 'department_issue',
+                'reference_id' => $facilityId,
+                'notes' => "Internal issue ({$dept}): {$reason}",
+                'department_code' => $dept,
+                'facility_id' => $facilityId,
+                'created_by_user_id' => $operator?->id,
+            ]);
+
+            if ($totalCost > 0) {
+                $expenseCode = Account::where('code', '5025')->exists() ? '5025' : '5030';
+                $this->journalService->post(
+                    sourceType: 'internal_consumable_issue',
+                    sourceId: $movement->id,
+                    description: "Consumables issued to {$dept}: {$lockedItem->name} ({$qty} {$lockedItem->base_unit})",
+                    lines: [
+                        [
+                            'account_code' => $expenseCode,
+                            'debit_paise' => $totalCost,
+                            'narration' => "Internal consumption ({$dept}): {$reason}",
+                            'department_code' => $dept,
+                        ],
+                        [
+                            'account_code' => '1030',
+                            'credit_paise' => $totalCost,
+                            'narration' => "Stock issued from {$lockedItem->name}",
+                            'department_code' => $dept,
+                        ],
+                    ],
+                    userId: $operator?->id
                 );
             }
 

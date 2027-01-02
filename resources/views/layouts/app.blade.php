@@ -41,7 +41,10 @@
     @php
         $activeCounterBanner = null;
         $isBarCounterBanner = false;
-        if (request()->routeIs('pos') && auth('web')->check()) {
+        if (request()->routeIs('waiter.orders')) {
+            $activeCounterBanner = 'MOBILE WAITER ORDERS';
+            $isBarCounterBanner = true;
+        } elseif (request()->routeIs('pos') && auth('web')->check()) {
             $openShiftBanner = \App\Domain\Billing\Models\Shift::where('user_id', auth('web')->id())
                 ->where('status', \App\Domain\Shared\Enums\ShiftStatus::OPEN)
                 ->with('counter')
@@ -82,6 +85,18 @@
                 @php
                     $posUser = auth('web')->user();
                 @endphp
+                @if ($posUser && \App\Domain\Shared\Services\LicenseManager::isActive('pos_counter'))
+                    @if ($posUser->hasClubPermission('pos.take_orders') && ! request()->routeIs('waiter.orders'))
+                        <a href="{{ route('waiter.orders') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all hidden md:inline-flex items-center gap-1.5">
+                            📱 Waiter Orders
+                        </a>
+                    @endif
+                    @if ($posUser->hasClubPermission('counter.operate') && request()->routeIs('waiter.orders'))
+                        <a href="{{ route('pos') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all inline-flex items-center gap-1.5">
+                            🖥️ Counter POS
+                        </a>
+                    @endif
+                @endif
                 @if ($posUser && $posUser->canAccessPanel(\Filament\Facades\Filament::getPanel('admin')))
                     @if (\App\Domain\Shared\Services\LicenseManager::isActive('lodging') && $posUser->hasClubPermission('rooms.view_rack'))
                         <a href="{{ url('/admin/room-rack') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all hidden lg:inline-flex items-center gap-1.5">

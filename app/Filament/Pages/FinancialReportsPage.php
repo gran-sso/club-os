@@ -38,6 +38,7 @@ class FinancialReportsPage extends Page
     public array $cashReconReport = [];
     public array $contractorReport = [];
     public array $barStockReport = [];
+    public array $exciseRegisterReport = [];
     public array $sportsReport = [];
     public array $payablesReport = [];
     public array $pnl = [];
@@ -135,6 +136,10 @@ class FinancialReportsPage extends Page
 
             case 'bar_stock':
                 $this->barStockReport = $service->getBarAndStockReport($this->startDate, $this->endDate);
+                break;
+
+            case 'excise_fl4':
+                $this->exciseRegisterReport = $service->getKeralaExciseRegister($this->startDate, $this->endDate);
                 break;
 
             case 'sports':
@@ -291,6 +296,32 @@ class FinancialReportsPage extends Page
                             $item['is_low_stock'] ? 'LOW STOCK WARNING' : 'HEALTHY',
                         ]);
                     }
+                    break;
+
+                case 'excise_fl4':
+                    $data = $service->getKeralaExciseRegister($start, $end);
+                    fputcsv($handle, ['KERALA EXCISE (FL-4) LIQUOR STOCK & CONSUMPTION REGISTER']);
+                    fputcsv($handle, ['Excise Group', 'SKU', 'Brand Name', 'Bottle Size (ml)', 'Opening (Bottles/ml)', 'Opening (BL)', 'Receipts (ml)', 'Receipts (BL)', 'Permit / Invoice Ref', 'Sales (ml)', 'Sales (BL)', 'Breakage/Wastage (ml)', 'Closing (Bottles/ml)', 'Closing (BL)']);
+                    foreach ($data['items'] as $item) {
+                        fputcsv($handle, [
+                            $item['excise_group'],
+                            $item['sku'],
+                            $item['name'],
+                            $item['bottle_size_ml'],
+                            $item['opening_bottles_str'],
+                            number_format($item['opening_bl'], 3, '.', ''),
+                            $item['receipts_ml'],
+                            number_format($item['receipts_bl'], 3, '.', ''),
+                            $item['permit_refs'],
+                            $item['sales_ml'],
+                            number_format($item['sales_bl'], 3, '.', ''),
+                            $item['wastage_ml'],
+                            $item['closing_bottles_str'],
+                            number_format($item['closing_bl'], 3, '.', ''),
+                        ]);
+                    }
+                    fputcsv($handle, []);
+                    fputcsv($handle, ['TOTAL BULK LITRES (BL)', '', '', '', '', number_format($data['summary']['opening_bl'] ?? 0, 3), '', number_format($data['summary']['receipts_bl'] ?? 0, 3), '', '', number_format($data['summary']['sales_bl'] ?? 0, 3), '', '', number_format($data['summary']['closing_bl'] ?? 0, 3)]);
                     break;
 
                 case 'sports':

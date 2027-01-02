@@ -16,7 +16,9 @@ class InventoryItem extends Model
         'name',
         'department_code',
         'category',
+        'excise_category',
         'base_unit',
+        'bottle_size_ml',
         'current_stock_qty',
         'current_avg_cost_paise',
         'reorder_level',
@@ -24,6 +26,7 @@ class InventoryItem extends Model
     ];
 
     protected $casts = [
+        'bottle_size_ml' => 'integer',
         'current_stock_qty' => 'float',
         'current_avg_cost_paise' => 'integer',
         'reorder_level' => 'float',

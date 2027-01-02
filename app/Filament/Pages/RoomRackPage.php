@@ -78,6 +78,14 @@ class RoomRackPage extends Page
     // Payment modal state
     public int $paymentAmountRupees = 0;
     public string $paymentMode = 'cash';
+    public float $depositAmountRupees = 0;
+    public string $depositMode = 'cash';
+
+    // Checkout settlement & folio receipt state
+    public string $checkoutPaymentMode = 'cash';
+    public float $checkoutAmountRupees = 0;
+    public bool $showCheckoutFolioModal = false;
+    public ?array $checkoutFolioPrintData = null;
 
     // New Booking form state
     public array $newBooking = [
@@ -91,6 +99,7 @@ class RoomRackPage extends Page
         'check_out_date' => '',
         'rate_per_night_rupees' => 1500,
         'paid_amount_rupees' => 1500,
+        'security_deposit_rupees' => 0,
         'payment_mode' => 'cash', // 'cash', 'upi', 'wallet'
         'notes' => '',
     ];
@@ -333,6 +342,8 @@ class RoomRackPage extends Page
         $unpaidPaise = max(0, $res->total_charge_paise - $res->paid_amount_paise);
         $this->paymentAmountRupees = (int) ($unpaidPaise / 100);
         $this->paymentMode = 'cash';
+        $this->depositAmountRupees = 0;
+        $this->depositMode = 'cash';
 
         $this->activeReservationData = [
             'id' => $res->id,
@@ -345,6 +356,7 @@ class RoomRackPage extends Page
             'check_out_date' => $res->check_out_date->format('d M Y'),
             'total_rupees' => $res->total_charge_paise / 100,
             'paid_rupees' => $res->paid_amount_paise / 100,
+            'security_deposit_rupees' => ((int) ($res->security_deposit_paise ?? 0)) / 100,
             'unpaid_rupees' => $unpaidPaise / 100,
             'is_fully_paid' => $res->isFullyPaid(),
             'housekeeping_status' => $res->housekeeping_status,
@@ -363,6 +375,10 @@ class RoomRackPage extends Page
         try {
             $service = app(RoomReservationService::class);
             $res = RoomReservation::findOrFail($this->activeReservationId);
+            $depositPaise = max(0, (int) round(((float) $this->depositAmountRupees) * 100));
+            if ($depositPaise > 0) {
+                $res = $service->collectSecurityDeposit($res, $depositPaise, $this->depositMode, auth()->user());
+            }
             $service->checkIn($res, auth()->user());
 
             Notification::make()
@@ -379,9 +395,9 @@ class RoomRackPage extends Page
                 ->body($e->getMessage())
                 ->danger()
                 ->send();
-        } catch (FacilityNotReadyException $e) {
+        } catch (FacilityNotReadyException|\Throwable $e) {
             Notification::make()
-                ->title("Check-In Blocked: Room Not Ready")
+                ->title("Check-In Blocked")
                 ->body($e->getMessage())
                 ->warning()
                 ->send();
@@ -404,39 +420,42 @@ class RoomRackPage extends Page
 
             $unpaidPaise = max(0, $res->total_charge_paise - $res->paid_amount_paise);
             $amountPaise = (int) round($this->paymentAmountRupees * 100);
+            $depositPaise = max(0, (int) round(((float) $this->depositAmountRupees) * 100));
 
-            if ($amountPaise <= 0) {
+            if ($amountPaise <= 0 && $depositPaise <= 0) {
                 Notification::make()
                     ->title("Invalid Payment Amount")
-                    ->body("Payment amount must be greater than zero.")
+                    ->body("Enter accommodation payment or upfront security deposit.")
                     ->danger()
                     ->send();
                 return;
             }
 
-            if ($amountPaise < $unpaidPaise) {
+            if ($depositPaise <= 0 && $amountPaise < $unpaidPaise) {
                 Notification::make()
-                    ->title("Check-In Blocked: Full Payment Required")
-                    ->body("Club policy strictly prohibits credit check-ins. The full balance of ₹" . number_format($unpaidPaise / 100, 2) . " must be collected before issuing the key.")
+                    ->title("Check-In Blocked: Full Payment or Deposit Required")
+                    ->body("Club policy prohibits credit check-ins. Collect full room charge ₹" . number_format($unpaidPaise / 100, 2) . " or an upfront Security Deposit.")
                     ->danger()
                     ->send();
                 return;
             }
 
-            // Cap to unpaid balance to avoid accidental overbilling
-            $amountPaise = min($amountPaise, $unpaidPaise);
+            $receipt = null;
+            if ($amountPaise > 0) {
+                $amountPaise = min($amountPaise, $unpaidPaise);
+                $receipt = $this->processAccommodationBilling(
+                    $res,
+                    $amountPaise,
+                    $this->paymentMode,
+                    'Stay balance settlement on check-in for ' . $res->reservation_number
+                );
+                $service->recordPayment($res, $amountPaise, auth()->user());
+                $res->refresh();
+            }
 
-            // 1. Process accommodation billing receipt first
-            $receipt = $this->processAccommodationBilling(
-                $res,
-                $amountPaise,
-                $this->paymentMode,
-                'Full balance settlement on check-in for ' . $res->reservation_number
-            );
-
-            // 2. Record payment towards reservation
-            $service->recordPayment($res, $amountPaise, auth()->user());
-            $res->refresh();
+            if ($depositPaise > 0) {
+                $res = $service->collectSecurityDeposit($res, $depositPaise, $this->depositMode ?: $this->paymentMode, auth()->user());
+            }
 
             // 3. Complete check-in and issue key
             $service->checkIn($res, auth()->user());
@@ -445,7 +464,7 @@ class RoomRackPage extends Page
 
             Notification::make()
                 ->title("Check-In Successful & Key Issued")
-                ->body("Balance of ₹" . number_format($amountPaise / 100, 2) . " collected via " . strtoupper($this->paymentMode) . "{$receiptNote}. Guest checked in to {$res->facility->name}.")
+                ->body("Checked in to {$res->facility->name}{$receiptNote}" . ($depositPaise > 0 ? ' • Security deposit ₹' . number_format($depositPaise / 100, 2) . ' held.' : '.'))
                 ->success()
                 ->send();
 
@@ -469,8 +488,13 @@ class RoomRackPage extends Page
     public function openCheckOut(int $reservationId): void
     {
         abort_unless((bool) auth()->user()?->hasClubPermission('rooms.manage_reservations'), 403);
-        $res = RoomReservation::with(['facility', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'payer'])->findOrFail($reservationId);
+        $res = RoomReservation::with(['facility', 'folioCharges.bill', 'guest.person', 'affiliatedMember.person', 'affiliatedMember.club', 'sponsorMember.person', 'payer'])->findOrFail($reservationId);
+        $summary = $res->getFolioSummary();
+
         $this->activeReservationId = $res->id;
+        $this->checkoutPaymentMode = 'cash';
+        $this->checkoutAmountRupees = round($summary['balance_due_paise'] / 100, 2);
+
         $this->activeReservationData = [
             'id' => $res->id,
             'reservation_number' => $res->reservation_number,
@@ -480,8 +504,22 @@ class RoomRackPage extends Page
             'occupant_badge' => $res->occupant_badge,
             'check_in_date' => $res->check_in_date->format('d M Y'),
             'check_out_date' => $res->check_out_date->format('d M Y'),
-            'total_rupees' => $res->total_charge_paise / 100,
-            'paid_rupees' => $res->paid_amount_paise / 100,
+            'total_rupees' => $summary['room_charge_paise'] / 100,
+            'paid_rupees' => $summary['room_paid_paise'] / 100,
+            'security_deposit_rupees' => $summary['security_deposit_paise'] / 100,
+            'folio_charges_rupees' => $summary['folio_charges_paise'] / 100,
+            'total_bill_rupees' => $summary['total_bill_paise'] / 100,
+            'total_advance_rupees' => $summary['total_advance_paise'] / 100,
+            'balance_due_rupees' => $summary['balance_due_paise'] / 100,
+            'refundable_deposit_rupees' => $summary['refundable_deposit_paise'] / 100,
+            'folio_items' => $res->folioCharges->where('status', '!=', 'voided')->map(fn ($c) => [
+                'bill_number' => $c->bill?->bill_number ?? ('CHG-' . $c->id),
+                'department' => strtoupper((string) ($c->department_code ?? 'POS')),
+                'description' => $c->description,
+                'date_time' => $c->created_at?->format('d M, h:i A') ?? '',
+                'status' => $c->status,
+                'amount_rupees' => $c->amount_paise / 100,
+            ])->values()->all(),
         ];
 
         $this->showCheckOutModal = true;
@@ -494,18 +532,59 @@ class RoomRackPage extends Page
             return;
         }
 
-        $service = app(RoomReservationService::class);
-        $res = RoomReservation::findOrFail($this->activeReservationId);
-        $service->checkOut($res, auth()->user());
+        try {
+            $service = app(RoomReservationService::class);
+            $res = RoomReservation::with(['facility', 'folioCharges.bill', 'guest.person', 'sponsorMember.person'])->findOrFail($this->activeReservationId);
+            $preSummary = $res->getFolioSummary();
+            $collectedPaise = (int) round(((float) $this->checkoutAmountRupees) * 100);
 
-        Notification::make()
-            ->title("Check-Out Completed")
-            ->body("Guest checked out from {$res->facility->name}. Room has been set to Dirty for housekeeping cleaning.")
-            ->success()
-            ->send();
+            $checkedOut = $service->collectCheckoutSettlement(
+                reservation: $res,
+                paymentMode: $this->checkoutPaymentMode,
+                collectedPaise: $collectedPaise,
+                user: auth()->user(),
+            );
 
-        $this->showCheckOutModal = false;
-        $this->refreshRooms();
+            $checkedOut->load(['facility', 'folioCharges.bill', 'guest.person', 'sponsorMember.person']);
+            $this->checkoutFolioPrintData = [
+                'reservation_number' => $checkedOut->reservation_number,
+                'room_name' => $checkedOut->facility->name,
+                'guest_name' => $checkedOut->occupant_name,
+                'check_in_date' => $checkedOut->check_in_date->format('d M Y'),
+                'check_out_date' => $checkedOut->check_out_date->format('d M Y'),
+                'checked_out_at' => now()->format('d M Y, h:i A'),
+                'room_charge_rupees' => $preSummary['room_charge_paise'] / 100,
+                'room_paid_rupees' => $preSummary['room_paid_paise'] / 100,
+                'security_deposit_rupees' => $preSummary['security_deposit_paise'] / 100,
+                'folio_charges_rupees' => $preSummary['folio_charges_paise'] / 100,
+                'total_bill_rupees' => $preSummary['total_bill_paise'] / 100,
+                'balance_paid_rupees' => $preSummary['balance_due_paise'] / 100,
+                'refundable_deposit_rupees' => $preSummary['refundable_deposit_paise'] / 100,
+                'payment_mode' => strtoupper($this->checkoutPaymentMode),
+                'items' => $checkedOut->folioCharges->where('status', 'settled')->map(fn ($c) => [
+                    'bill_number' => $c->bill?->bill_number ?? ('CHG-' . $c->id),
+                    'description' => $c->description,
+                    'date_time' => $c->created_at?->format('d M, h:i A') ?? '',
+                    'amount_rupees' => $c->amount_paise / 100,
+                ])->values()->all(),
+            ];
+
+            Notification::make()
+                ->title("Check-Out Completed & Folio Settled")
+                ->body("Settled {$res->facility->name} ({$checkedOut->reservation_number}). Room marked Dirty for housekeeping.")
+                ->success()
+                ->send();
+
+            $this->showCheckOutModal = false;
+            $this->showCheckoutFolioModal = true;
+            $this->refreshRooms();
+        } catch (\Throwable $e) {
+            Notification::make()
+                ->title('Check-Out Blocked')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+        }
     }
 
     public function openHousekeeping(int $roomId, string $currentStatus): void
@@ -560,14 +639,24 @@ class RoomRackPage extends Page
         $this->validate($rules);
 
         try {
-            app(RoomReservationService::class)->updateRoomOperationalStatus(
-                facilityId: $this->selectedRoomId,
-                targetStatus: $this->housekeepingStatus,
-                dateStr: $this->selectedDate,
-                maintenanceReason: $this->maintenanceReason,
-                maintenanceEndDate: $this->maintenanceEndDate,
-                user: auth()->user(),
-            );
+            $service = app(RoomReservationService::class);
+            if ($this->housekeepingStatus === 'clean') {
+                $service->markCleanedWithChecklist(
+                    facilityId: $this->selectedRoomId,
+                    checklist: ['Sanitized & Inspected via Room Rack'],
+                    notes: 'Marked clean from Room Rack',
+                    user: auth()->user(),
+                );
+            } else {
+                $service->updateRoomOperationalStatus(
+                    facilityId: $this->selectedRoomId,
+                    targetStatus: $this->housekeepingStatus,
+                    dateStr: $this->selectedDate,
+                    maintenanceReason: $this->maintenanceReason,
+                    maintenanceEndDate: $this->maintenanceEndDate,
+                    user: auth()->user(),
+                );
+            }
 
             $statusLabel = match ($this->housekeepingStatus) {
                 'clean' => 'Clean & Ready',
@@ -720,6 +809,7 @@ class RoomRackPage extends Page
             'check_out_date' => Carbon::parse($this->selectedDate)->addDay()->toDateString(),
             'rate_per_night_rupees' => $rateRupees,
             'paid_amount_rupees' => $rateRupees,
+            'security_deposit_rupees' => 0,
             'payment_mode' => 'cash',
             'notes' => '',
         ];
@@ -787,6 +877,7 @@ class RoomRackPage extends Page
             };
 
             $paidAmountPaise = (int) round(((float) $this->newBooking['paid_amount_rupees']) * 100);
+            $depositAmountPaise = max(0, (int) round(((float) ($this->newBooking['security_deposit_rupees'] ?? 0)) * 100));
 
             $reservation = $service->createReservation([
                 'facility_id' => $this->newBooking['facility_id'],
@@ -800,6 +891,7 @@ class RoomRackPage extends Page
                 'check_out_date' => $this->newBooking['check_out_date'],
                 'rate_per_night_paise' => $submittedRatePaise,
                 'paid_amount_paise' => $paidAmountPaise,
+                'security_deposit_paise' => 0,
                 'housekeeping_status' => 'clean',
                 'notes' => $this->newBooking['notes'],
             ], auth()->user());
@@ -811,6 +903,15 @@ class RoomRackPage extends Page
                     $paidAmountPaise,
                     $this->newBooking['payment_mode'] ?? 'cash',
                     'Stay advance on reservation ' . $reservation->reservation_number
+                );
+            }
+
+            if ($depositAmountPaise > 0) {
+                $reservation = $service->collectSecurityDeposit(
+                    $reservation,
+                    $depositAmountPaise,
+                    $this->newBooking['payment_mode'] ?? 'cash',
+                    auth()->user(),
                 );
             }
 

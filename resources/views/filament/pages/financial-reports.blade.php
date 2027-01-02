@@ -127,6 +127,12 @@
                     'title' => 'Departmental P&L',
                     'desc' => 'Departmental margins, overheads & net operating results',
                 ],
+                'excise_fl4' => [
+                    'number' => '9',
+                    'icon' => '🥃',
+                    'title' => 'Kerala Excise (FL-4)',
+                    'desc' => 'Opening, KSBC receipts, sales & closing in Bottles + Bulk Litres (BL)',
+                ],
             ];
             $isMoreReportActive = array_key_exists($activeTab, $secondaryReports);
             $activeMoreReport = $isMoreReportActive ? $secondaryReports[$activeTab] : null;
@@ -167,7 +173,7 @@
                             <span>More: {{ $activeMoreReport['number'] }}. {{ $activeMoreReport['title'] }}</span>
                         @else
                             <span>📂</span>
-                            <span>More Reports (4)</span>
+                            <span>More Reports ({{ count($secondaryReports) }})</span>
                         @endif
                         <svg class="w-3.5 h-3.5 transition-transform duration-150" :class="{ 'rotate-180': open }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
@@ -783,6 +789,90 @@
                                 @empty
                                     <tr>
                                         <td colspan="9" class="py-6 text-center text-slate-400 italic">No inventory items registered.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        <!-- TAB 5B: KERALA EXCISE FL-4 LIQUOR REGISTER -->
+        @if($activeTab === 'excise_fl4')
+            <div class="space-y-6">
+                <div class="grid grid-cols-2 md:grid-cols-5 print:grid-cols-5 gap-4">
+                    <div class="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                        <span class="text-[11px] font-bold uppercase text-slate-400 block">Opening Stock (BL)</span>
+                        <span class="text-xl font-black text-slate-900 mt-1 block font-mono">{{ number_format($exciseRegisterReport['summary']['opening_bl'] ?? 0, 3) }} L</span>
+                    </div>
+                    <div class="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                        <span class="text-[11px] font-bold uppercase text-slate-400 block">KSBC Receipts (BL)</span>
+                        <span class="text-xl font-black text-indigo-700 mt-1 block font-mono">+{{ number_format($exciseRegisterReport['summary']['receipts_bl'] ?? 0, 3) }} L</span>
+                    </div>
+                    <div class="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                        <span class="text-[11px] font-bold uppercase text-slate-400 block">Sales Consumption (BL)</span>
+                        <span class="text-xl font-black text-emerald-700 mt-1 block font-mono">{{ number_format($exciseRegisterReport['summary']['sales_bl'] ?? 0, 3) }} L</span>
+                    </div>
+                    <div class="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                        <span class="text-[11px] font-bold uppercase text-slate-400 block">Wastage / Breakage (BL)</span>
+                        <span class="text-xl font-black text-rose-700 mt-1 block font-mono">{{ number_format($exciseRegisterReport['summary']['wastage_bl'] ?? 0, 3) }} L</span>
+                    </div>
+                    <div class="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                        <span class="text-[11px] font-bold uppercase text-slate-400 block">Closing Stock (BL)</span>
+                        <span class="text-xl font-black text-slate-900 mt-1 block font-mono">{{ number_format($exciseRegisterReport['summary']['closing_bl'] ?? 0, 3) }} L</span>
+                    </div>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden print:overflow-visible">
+                    <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">Kerala Excise (FL-4 Club Bar) Stock &amp; Bulk Litres Register</h4>
+                        <span class="text-[11px] text-slate-500">Permits, Peg Issues, Breakage &amp; Closing Bottles/BL</span>
+                    </div>
+                    <div class="overflow-x-auto print:overflow-visible">
+                        <table class="w-full text-left border-collapse text-xs print-report-table">
+                            <thead>
+                                <tr class="border-b border-slate-200 bg-slate-100/60 font-bold text-slate-600">
+                                    <th class="py-2.5 px-3">Group &amp; Brand</th>
+                                    <th class="py-2.5 px-3 text-center">Btl Size</th>
+                                    <th class="py-2.5 px-3 text-right">Opening (Btl / BL)</th>
+                                    <th class="py-2.5 px-3 text-right">Receipts (Btl / BL)</th>
+                                    <th class="py-2.5 px-3">KSBC Permit / Inv #</th>
+                                    <th class="py-2.5 px-3 text-right">Sales (ml / BL)</th>
+                                    <th class="py-2.5 px-3 text-right">Breakage (ml)</th>
+                                    <th class="py-2.5 px-3 text-right">Closing (Btl / BL)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @forelse($exciseRegisterReport['items'] ?? [] as $row)
+                                    <tr class="hover:bg-slate-50/80 transition">
+                                        <td class="py-2.5 px-3">
+                                            <span class="font-bold text-slate-900 block">{{ $row['name'] }}</span>
+                                            <span class="text-[10px] font-mono text-amber-800 uppercase">{{ $row['excise_group'] }} &bull; {{ $row['sku'] }}</span>
+                                        </td>
+                                        <td class="py-2.5 px-3 text-center font-mono text-slate-600">{{ $row['bottle_size_ml'] }}ml</td>
+                                        <td class="py-2.5 px-3 text-right font-mono">
+                                            <span class="block font-semibold text-slate-800">{{ $row['opening_bottles_str'] }}</span>
+                                            <span class="text-[10px] text-slate-500">{{ number_format($row['opening_bl'], 3) }} BL</span>
+                                        </td>
+                                        <td class="py-2.5 px-3 text-right font-mono">
+                                            <span class="block font-semibold text-indigo-700">{{ $row['receipts_bottles_str'] }}</span>
+                                            <span class="text-[10px] text-slate-500">{{ number_format($row['receipts_bl'], 3) }} BL</span>
+                                        </td>
+                                        <td class="py-2.5 px-3 font-mono text-[10px] text-slate-600">{{ $row['permit_refs'] }}</td>
+                                        <td class="py-2.5 px-3 text-right font-mono">
+                                            <span class="block font-semibold text-emerald-700">{{ number_format($row['sales_ml'], 0) }} ml</span>
+                                            <span class="text-[10px] text-slate-500">{{ number_format($row['sales_bl'], 3) }} BL</span>
+                                        </td>
+                                        <td class="py-2.5 px-3 text-right font-mono text-rose-700">{{ number_format($row['wastage_ml'], 0) }} ml</td>
+                                        <td class="py-2.5 px-3 text-right font-mono">
+                                            <span class="block font-bold text-slate-900">{{ $row['closing_bottles_str'] }}</span>
+                                            <span class="text-[10px] font-bold text-amber-800">{{ number_format($row['closing_bl'], 3) }} BL</span>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="8" class="py-6 text-center text-slate-400 italic">No liquor or beer/wine inventory items registered for this period.</td>
                                     </tr>
                                 @endforelse
                             </tbody>

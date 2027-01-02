@@ -333,6 +333,7 @@ class BillingService
                 'card_room' => '4010',
                 'accommodation' => '4030',
                 'sports' => '4040',
+                'food' => \App\Domain\Finance\Models\Account::where('code', '4050')->exists() ? '4050' : '4010',
                 default => '4010',
             };
 
@@ -384,13 +385,20 @@ class BillingService
                 'business_date' => $billBusinessDateStr,
             ]);
 
-            // Issue inventory stock for any mapped bar/store items
+            // Issue inventory stock for any mapped bar/store items (skip if already deducted on walkout/room folio)
             foreach ($bill->lines as $line) {
-                $this->inventoryService->issueStockForBillLine(
-                    line: $line,
-                    shiftId: $bill->shift_id,
-                    userId: $userId
-                );
+                $alreadyIssued = \App\Domain\Inventory\Models\InventoryMovement::where('reference_type', 'bill_line')
+                    ->where('reference_id', $line->id)
+                    ->where('type', 'sale_issue')
+                    ->exists();
+
+                if (! $alreadyIssued) {
+                    $this->inventoryService->issueStockForBillLine(
+                        line: $line,
+                        shiftId: $bill->shift_id,
+                        userId: $userId
+                    );
+                }
             }
 
             // Activate any paid Guest Passes linked to this bill
@@ -546,6 +554,7 @@ class BillingService
                 'bar' => '4020',
                 'accommodation' => '4030',
                 'sports' => '4040',
+                'food' => \App\Domain\Finance\Models\Account::where('code', '4050')->exists() ? '4050' : '4010',
                 default => '4010',
             };
             $assetOrLiabilityCode = match ($tenderType) {
@@ -671,6 +680,10 @@ class BillingService
             ->where('customer_type', get_class($customer))
             ->where('customer_id', $customer->getKey())
             ->where('status', BillStatus::UNSETTLED)
+            ->where(function ($q) {
+                $q->whereNull('unsettled_reason')
+                    ->orWhere('unsettled_reason', 'NOT LIKE', 'Room Folio%');
+            })
             ->orderBy('created_at', 'asc')
             ->get();
     }

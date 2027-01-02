@@ -481,6 +481,7 @@ class ShiftService
                 'gross_rupees' => number_format($totalGrossPaise / 100, 2),
                 'tax_rupees' => number_format($totalTaxPaise / 100, 2),
                 'net_rupees' => number_format($totalNetPaise / 100, 2),
+                'food_section_label' => \App\Domain\Shared\Services\LicenseManager::isActive('food_contractor') ? 'Food Contractor' : 'In-House Kitchen',
                 'food_contractor_paise' => $foodContractorPaise,
                 'club_bar_paise' => $clubBarPaise,
                 'food_contractor_rupees' => number_format($foodContractorPaise / 100, 2),
@@ -591,6 +592,7 @@ class ShiftService
                 'count' => count($waiterTips),
             ],
             'contractor_turnover' => [
+                'food_section_label' => \App\Domain\Shared\Services\LicenseManager::isActive('food_contractor') ? 'Food Contractor' : 'In-House Kitchen',
                 'food_contractor_paise' => $foodContractorPaise,
                 'bar_paise' => $clubBarPaise,
             ],

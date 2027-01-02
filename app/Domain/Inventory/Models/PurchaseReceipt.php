@@ -17,6 +17,8 @@ class PurchaseReceipt extends Model
         'supplier_id',
         'invoice_number',
         'invoice_date',
+        'permit_number',
+        'permit_date',
         'total_gross_paise',
         'total_discount_paise',
         'total_tax_paise',
@@ -28,6 +30,7 @@ class PurchaseReceipt extends Model
 
     protected $casts = [
         'invoice_date' => 'date',
+        'permit_date' => 'date',
         'total_gross_paise' => 'integer',
         'total_discount_paise' => 'integer',
         'total_tax_paise' => 'integer',

@@ -32,8 +32,12 @@ class RoomReservation extends Model
         'rate_per_night_paise',
         'total_charge_paise',
         'paid_amount_paise',
+        'security_deposit_paise',
+        'folio_charges_paise',
         'status',
         'housekeeping_status',
+        'last_cleaned_at',
+        'last_cleaned_by_user_id',
         'checked_in_at',
         'checked_out_at',
         'notes',
@@ -48,6 +52,10 @@ class RoomReservation extends Model
         'rate_per_night_paise' => 'integer',
         'total_charge_paise' => 'integer',
         'paid_amount_paise' => 'integer',
+        'security_deposit_paise' => 'integer',
+        'folio_charges_paise' => 'integer',
+        'last_cleaned_at' => 'datetime',
+        'last_cleaned_by_user_id' => 'integer',
         'checked_in_at' => 'datetime',
         'checked_out_at' => 'datetime',
     ];
@@ -87,9 +95,59 @@ class RoomReservation extends Model
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
+    public function folioCharges(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(RoomFolioCharge::class, 'room_reservation_id');
+    }
+
+    public function housekeepingLogs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(HousekeepingLog::class, 'room_reservation_id');
+    }
+
+    public function lastCleanedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'last_cleaned_by_user_id');
+    }
+
     public function isFullyPaid(): bool
     {
         return $this->paid_amount_paise >= $this->total_charge_paise;
+    }
+
+    /**
+     * Authoritative integer-paise stay + folio + security deposit summary.
+     *
+     * @return array<string, int>
+     */
+    public function getFolioSummary(): array
+    {
+        $charges = $this->relationLoaded('folioCharges')
+            ? $this->folioCharges
+            : $this->folioCharges()->get();
+
+        $activeCharges = $charges->where('status', '!=', 'voided');
+        $folioTotalPaise = (int) $activeCharges->sum('amount_paise');
+        $unsettledFolioPaise = (int) $activeCharges->where('status', 'posted')->sum('amount_paise');
+
+        $roomChargePaise = (int) $this->total_charge_paise;
+        $roomPaidPaise = (int) $this->paid_amount_paise;
+        $securityDepositPaise = (int) ($this->security_deposit_paise ?? 0);
+
+        $totalBillPaise = $roomChargePaise + $folioTotalPaise;
+        $totalAdvancePaise = $roomPaidPaise + $securityDepositPaise;
+
+        return [
+            'room_charge_paise' => $roomChargePaise,
+            'room_paid_paise' => $roomPaidPaise,
+            'security_deposit_paise' => $securityDepositPaise,
+            'folio_charges_paise' => $folioTotalPaise,
+            'unsettled_folio_paise' => $unsettledFolioPaise,
+            'total_bill_paise' => $totalBillPaise,
+            'total_advance_paise' => $totalAdvancePaise,
+            'balance_due_paise' => max(0, $totalBillPaise - $totalAdvancePaise),
+            'refundable_deposit_paise' => max(0, $totalAdvancePaise - $totalBillPaise),
+        ];
     }
 
     public function getOccupantNameAttribute(): string

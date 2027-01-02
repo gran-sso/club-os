@@ -19,6 +19,8 @@ final class ClubPermissionRegistry
         'manager',
         'reception',
         'cashier',
+        'waiter',
+        'housekeeping',
         'accountant',
         'auditor',
     ];
@@ -70,6 +72,18 @@ final class ClubPermissionRegistry
                 'label' => 'Auditor',
                 'description' => 'Read-only oversight across financial reports, bills, counter shifts, journals, purchases, inventory, and member/guest registers.',
                 'color' => 'gray',
+                'is_system' => true,
+            ],
+            'waiter' => [
+                'label' => 'Floor Bearer / Waiter',
+                'description' => 'Mobile table order taking (/waiter/orders): select tables, search members/room guests, add food & bar items, and fire Order Tickets without billing or admin access.',
+                'color' => 'info',
+                'is_system' => true,
+            ],
+            'housekeeping' => [
+                'label' => 'Housekeeping Staff',
+                'description' => 'Housekeeping Board (/admin/housekeeping) & internal consumables: clean/inspect dirty rooms and issue room/facility consumables from store stock.',
+                'color' => 'success',
                 'is_system' => true,
             ],
         ];
@@ -135,6 +149,12 @@ final class ClubPermissionRegistry
                 'label' => 'Access Counter POS Terminal (/pos)',
                 'description' => 'Open the live Counter POS screen, open/close cash shifts, search members/guests, and hold counter tabs.',
                 'default_roles' => ['manager', 'reception', 'cashier'],
+            ],
+            'pos.take_orders' => [
+                'group' => 'pos',
+                'label' => 'Mobile Waiter Order Taking (/waiter/orders)',
+                'description' => 'Take table orders on mobile phones, attach items to live floor tabs, and send Order Tickets to Bar/Kitchen without handling cash or settlements.',
+                'default_roles' => ['manager', 'cashier', 'waiter'],
             ],
             'sales.checkout' => [
                 'group' => 'pos',
@@ -242,6 +262,12 @@ final class ClubPermissionRegistry
                 'description' => 'Open Facility Check-In (/admin/facility-check-in) to admit members via RFID card, Webcam QR pass, or guest pass across pools, courts, gym, and card room.',
                 'default_roles' => ['manager', 'reception', 'cashier'],
             ],
+            'rooms.housekeeping' => [
+                'group' => 'frontdesk',
+                'label' => 'Housekeeping Board & Room Cleaning (/admin/housekeeping)',
+                'description' => 'Manage dirty/clean room turnaround queue, cleaning checklists, and room amenity/consumables issuance.',
+                'default_roles' => ['manager', 'reception', 'housekeeping'],
+            ],
 
             // --- Membership, Guests & Notices ---
             'members.view' => [
@@ -343,6 +369,12 @@ final class ClubPermissionRegistry
                 'description' => 'Create/edit inventory SKUs and record manual stock wastage or count adjustments.',
                 'default_roles' => ['manager'],
                 'sensitive' => true,
+            ],
+            'stock.issue_internal' => [
+                'group' => 'inventory',
+                'label' => 'Issue Internal Consumables & Facility Stock',
+                'description' => 'Issue soaps, linen, shuttlecocks, hall disposables, and kitchen supplies from stock to Rooms, Courts, Halls, or Kitchen.',
+                'default_roles' => ['manager', 'reception', 'housekeeping'],
             ],
 
             // --- Purchases, Suppliers & Contractors ---
@@ -523,6 +555,7 @@ final class ClubPermissionRegistry
      */
     public const PERMISSION_MODULES = [
         'counter.operate' => ['pos_counter'],
+        'pos.take_orders' => ['pos_counter'],
         'sales.checkout' => ['pos_counter'],
         'wallet.recharge' => ['membership'],
         'pos.petty_cash' => ['pos_counter'],
@@ -536,6 +569,7 @@ final class ClubPermissionRegistry
 
         'rooms.view_rack' => ['lodging'],
         'rooms.manage_reservations' => ['lodging'],
+        'rooms.housekeeping' => ['lodging'],
         'courts.view_schedule' => ['sports'],
         'courts.manage_bookings' => ['sports'],
         'halls.view_schedule' => ['lodging'],
@@ -559,6 +593,7 @@ final class ClubPermissionRegistry
         'promotions.manage' => ['pos_counter'],
         'stock.view' => ['inventory'],
         'stock.manage' => ['inventory'],
+        'stock.issue_internal' => ['inventory'],
 
         'purchases.view' => ['inventory'],
         'purchases.manage' => ['inventory'],
@@ -704,7 +739,7 @@ final class ClubPermissionRegistry
     {
         return array_values(array_diff(
             self::permissionNames(),
-            ['counter.operate', 'sales.checkout', 'wallet.recharge', 'refunds.approve', 'pos.petty_cash']
+            ['counter.operate', 'sales.checkout', 'wallet.recharge', 'refunds.approve', 'pos.petty_cash', 'pos.take_orders']
         ));
     }
 
@@ -874,10 +909,20 @@ final class ClubPermissionRegistry
         $newlyCreated = self::ensurePermissionsExist();
         $definitions = self::definitions();
 
-        // Update existing admin role if present (skip creation so fresh DB seeders create roles cleanly)
+        // Update existing admin role & ensure new operational roles on upgraded deployments
         $adminRole = Role::where('name', 'admin')->where('guard_name', 'web')->first();
         if ($adminRole) {
             $adminRole->syncPermissions(Permission::where('guard_name', 'web')->get());
+
+            foreach (['waiter', 'housekeeping'] as $opRole) {
+                $r = Role::firstOrCreate(['name' => $opRole, 'guard_name' => 'web']);
+                if ($r->wasRecentlyCreated || $r->permissions()->count() === 0) {
+                    $perms = Permission::where('guard_name', 'web')
+                        ->whereIn('name', self::defaultPermissionsForRole($opRole))
+                        ->get();
+                    $r->syncPermissions($perms);
+                }
+            }
         }
 
         // Attach newly added permissions to existing default roles without overwriting existing role customization
