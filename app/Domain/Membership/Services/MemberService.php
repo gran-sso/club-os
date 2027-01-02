@@ -2,6 +2,8 @@
 
 namespace App\Domain\Membership\Services;
 
+use App\Domain\Billing\Models\PaymentReceipt;
+use App\Domain\Finance\Models\Account;
 use App\Domain\Finance\Services\JournalService;
 use App\Domain\Finance\Services\PeriodClosingService;
 use App\Domain\Integrations\Contracts\CardReaderInterface;
@@ -9,16 +11,21 @@ use App\Domain\Integrations\Models\ImportBatch;
 use App\Domain\Membership\Models\Card;
 use App\Domain\Membership\Models\Dependent;
 use App\Domain\Membership\Models\Member;
+use App\Domain\Membership\Models\MemberAdmissionInstallment;
 use App\Domain\Membership\Models\MemberNote;
 use App\Domain\Membership\Models\MembershipCategory;
 use App\Domain\Membership\Models\Person;
 use App\Domain\Prepaid\Models\WalletAccount;
 use App\Domain\Prepaid\Models\WalletTransaction;
+use App\Domain\Prepaid\Services\WalletService;
 use App\Domain\Shared\Enums\MemberStatus;
+use App\Domain\Shared\Enums\TenderType;
 use App\Domain\Shared\Services\BusinessDateService;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -351,11 +358,17 @@ class MemberService
                 'valid_until',
                 'admission_fee_status',
                 'admission_fee_amount_rupees',
+                'admission_fee_paid_rupees',
+                'admission_fee_balance_due_rupees',
+                'admission_fee_due_date',
                 'annual_fee_status',
                 'last_fee_paid_at',
                 'historical_receipt_ref',
                 'wallet_balance_rupees',
                 'rfid_card_number',
+                'voting_eligible',
+                'voting_remarks',
+                'last_activity_date',
             ];
             if ($includeKyc) {
                 $headers[] = 'id_proof_type';
@@ -365,9 +378,14 @@ class MemberService
 
             fputcsv($handle, $headers);
 
-            foreach ($members as $member) {
+            $memberList = collect($members);
+            $lastActivities = $this->lastActivityDatesForMembers($memberList->pluck('id')->all());
+
+            foreach ($memberList as $member) {
                 /** @var Member $member */
                 $member->loadMissing(['person', 'category', 'wallet', 'activeCard']);
+                $voting = $member->isEligibleToVote();
+                $lastAct = $lastActivities[$member->id] ?? null;
 
                 $row = [
                     $this->sanitizeCsvCell((string) $member->membership_number),
@@ -381,12 +399,18 @@ class MemberService
                     $member->joined_at?->toDateString() ?? '',
                     $member->valid_until?->toDateString() ?? '',
                     (string) ($member->admission_fee_status ?? 'pending'),
-                    number_format(((int) ($member->admission_fee_paise ?? 0)) / 100, 2, '.', ''),
+                    number_format($member->admission_fee_target_paise / 100, 2, '.', ''),
+                    number_format($member->admission_fee_paid_amount_paise / 100, 2, '.', ''),
+                    number_format($member->admission_fee_balance_paise / 100, 2, '.', ''),
+                    $member->admission_fee_due_date?->toDateString() ?? '',
                     (string) ($member->fee_status ?? 'pending'),
                     $member->last_fee_paid_at?->toDateString() ?? '',
                     $this->sanitizeCsvCell((string) ($member->last_fee_receipt_number ?: ($member->admission_fee_receipt_number ?? ''))),
                     number_format(((int) ($member->wallet?->balance_paise ?? 0)) / 100, 2, '.', ''),
                     $this->sanitizeCsvCell((string) ($member->activeCard?->card_number ?? '')),
+                    $voting['eligible'] ? 'YES' : 'NO',
+                    $this->sanitizeCsvCell(implode('; ', $voting['reasons'])),
+                    $lastAct ? $lastAct->toDateString() : '',
                 ];
 
                 if ($includeKyc) {
@@ -972,6 +996,7 @@ class MemberService
                         'status' => $statusEnum,
                         'admission_fee_status' => $admissionStatus,
                         'admission_fee_paise' => $admissionPaise,
+                        'admission_fee_paid_paise' => $admissionStatus === 'paid' ? $admissionPaise : 0,
                         'admission_fee_paid_at' => $admissionStatus === 'paid' ? $feePaidDate : null,
                         'admission_fee_receipt_number' => $admissionStatus === 'paid' && $historicalRef !== '' ? $historicalRef : null,
                         'fee_status' => $annualStatus,
@@ -1220,6 +1245,270 @@ class MemberService
         }
 
         return null;
+    }
+
+    /**
+     * Record a partial or final admission fee installment with receipting, ledger posting, and voting status updates.
+     */
+    public function recordAdmissionInstallment(
+        Member $member,
+        int $amountPaise,
+        TenderType $tender,
+        ?string $reference = null,
+        ?User $actor = null,
+        ?string $dueDate = null,
+        ?string $notes = null,
+        ?int $targetFeePaise = null,
+        ?PaymentReceipt $existingReceipt = null
+    ): MemberAdmissionInstallment {
+        if ($amountPaise <= 0) {
+            throw new InvalidArgumentException('Admission fee installment amount must be greater than zero.');
+        }
+
+        return DB::transaction(function () use ($member, $amountPaise, $tender, $reference, $actor, $dueDate, $notes, $targetFeePaise, $existingReceipt) {
+            /** @var Member $lockedMember */
+            $lockedMember = Member::with(['category', 'wallet'])->lockForUpdate()->findOrFail($member->id);
+
+            $targetPaise = $targetFeePaise !== null && $targetFeePaise > 0
+                ? $targetFeePaise
+                : $lockedMember->admission_fee_target_paise;
+
+            if ($targetPaise <= 0) {
+                $targetPaise = $amountPaise;
+            }
+
+            $alreadyPaid = $lockedMember->admission_fee_paid_amount_paise;
+            $remaining = max(0, $targetPaise - $alreadyPaid);
+
+            if ($alreadyPaid > 0 && $amountPaise > $remaining && $remaining > 0) {
+                throw new InvalidArgumentException(
+                    sprintf(
+                        'Installment ₹%.2f exceeds remaining admission fee balance of ₹%.2f.',
+                        $amountPaise / 100,
+                        $remaining / 100
+                    )
+                );
+            }
+
+            $receiptNumber = null;
+            $paymentReceipt = null;
+
+            if ($tender === TenderType::PREPAID) {
+                if (! $lockedMember->wallet) {
+                    throw new InvalidArgumentException('Member does not have an active prepaid wallet.');
+                }
+
+                app(WalletService::class)->debit(
+                    wallet: $lockedMember->wallet,
+                    amountPaise: $amountPaise,
+                    referenceType: 'admission_installment',
+                    referenceId: $lockedMember->id,
+                    notes: $notes ?: 'Admission Fee Installment',
+                    userId: $actor?->id ?? auth()->id()
+                );
+            } elseif ($existingReceipt !== null) {
+                $paymentReceipt = $existingReceipt;
+                $receiptNumber = $existingReceipt->receipt_number;
+            } else {
+                $yearMonth = now()->format('Ym');
+                $receiptCount = PaymentReceipt::where('receipt_number', 'LIKE', "RCP-{$yearMonth}-%")->count() + 1;
+                $receiptNumber = sprintf('RCP-%s-%05d', $yearMonth, $receiptCount);
+
+                $paymentReceipt = PaymentReceipt::create([
+                    'receipt_number' => $receiptNumber,
+                    'shift_id' => null,
+                    'bill_id' => null,
+                    'wallet_transaction_id' => null,
+                    'customer_type' => Member::class,
+                    'customer_id' => $lockedMember->id,
+                    'tender_type' => $tender,
+                    'amount_paise' => $amountPaise,
+                    'provider_name' => 'secretariat_manual',
+                    'provider_reference' => $reference ?: "ADM-INST-{$lockedMember->membership_number}",
+                    'provider_status' => 'confirmed',
+                    'idempotency_key' => (string) Str::uuid(),
+                    'confirmed_at' => now(),
+                    'created_by_user_id' => $actor?->id ?? auth()->id(),
+                ]);
+            }
+
+            $installment = MemberAdmissionInstallment::create([
+                'member_id' => $lockedMember->id,
+                'amount_paise' => $amountPaise,
+                'tender_type' => $tender->value,
+                'payment_reference' => $reference,
+                'receipt_number' => $receiptNumber,
+                'payment_receipt_id' => $paymentReceipt?->id,
+                'notes' => $notes,
+                'paid_at' => now(),
+                'recorded_by_user_id' => $actor?->id ?? auth()->id(),
+            ]);
+
+            if ($tender !== TenderType::PREPAID && Account::where('code', '3010')->exists()) {
+                $debitCode = $tender === TenderType::CASH ? '1010' : '1020';
+                app(JournalService::class)->post(
+                    sourceType: 'admission_installment',
+                    sourceId: $installment->id,
+                    description: "Admission Fee Installment — {$lockedMember->membership_number} ({$lockedMember->name})",
+                    lines: [
+                        [
+                            'account_code' => $debitCode,
+                            'debit_paise' => $amountPaise,
+                            'narration' => "Receipt {$receiptNumber} ({$tender->label()})",
+                            'department_code' => 'membership',
+                        ],
+                        [
+                            'account_code' => '3010',
+                            'credit_paise' => $amountPaise,
+                            'narration' => "Admission fee installment for {$lockedMember->membership_number}",
+                            'department_code' => 'membership',
+                        ],
+                    ],
+                    userId: $actor?->id ?? auth()->id()
+                );
+            }
+
+            $newPaid = $alreadyPaid + $amountPaise;
+            $newStatus = $newPaid >= $targetPaise ? 'paid' : 'partial';
+
+            $lockedMember->update([
+                'admission_fee_paise' => $targetPaise,
+                'admission_fee_paid_paise' => $newPaid,
+                'admission_fee_status' => $newStatus,
+                'admission_fee_paid_at' => $newStatus === 'paid' ? now() : $lockedMember->admission_fee_paid_at,
+                'admission_fee_due_date' => $newStatus === 'paid' ? null : ($dueDate ?? $lockedMember->admission_fee_due_date),
+                'admission_fee_receipt_number' => $receiptNumber ?: $lockedMember->admission_fee_receipt_number,
+            ]);
+
+            $balanceAfter = max(0, $targetPaise - $newPaid);
+            $rcptLabel = $receiptNumber ? " (Rcpt #{$receiptNumber})" : '';
+            MemberNote::create([
+                'member_id' => $lockedMember->id,
+                'created_by_user_id' => $actor?->id ?? auth()->id(),
+                'category' => 'general',
+                'note' => sprintf(
+                    'Admission installment of ₹%.2f collected via %s%s. Paid to date: ₹%.2f / ₹%.2f (Balance due: ₹%.2f).',
+                    $amountPaise / 100,
+                    $tender->label(),
+                    $rcptLabel,
+                    $newPaid / 100,
+                    $targetPaise / 100,
+                    $balanceAfter / 100
+                ),
+            ]);
+
+            return $installment;
+        });
+    }
+
+    /**
+     * Compute true last activity timestamps for a set of member IDs across Bills, Access Events,
+     * Court Bookings, Room Reservations, Wallet Transactions, Portal Logins, and Join Date.
+     *
+     * @param  array<int, int|string>  $memberIds
+     * @return array<int, Carbon|null>
+     */
+    public function lastActivityDatesForMembers(array $memberIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $memberIds))));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $members = Member::whereIn('id', $ids)->get(['id', 'person_id', 'last_login_at', 'joined_at']);
+        $latest = [];
+
+        foreach ($members as $m) {
+            $baseline = $m->last_login_at ?? $m->joined_at;
+            $latest[(int) $m->id] = $baseline ? Carbon::parse($baseline) : null;
+        }
+
+        $merge = function (int $memberId, mixed $rawTimestamp) use (&$latest): void {
+            if (! $rawTimestamp) {
+                return;
+            }
+            $dt = Carbon::parse($rawTimestamp);
+            if (! isset($latest[$memberId]) || $latest[$memberId] === null || $dt->gt($latest[$memberId])) {
+                $latest[$memberId] = $dt;
+            }
+        };
+
+        $billRows = DB::table('bills')
+            ->where('customer_type', Member::class)
+            ->whereIn('customer_id', $ids)
+            ->select('customer_id', DB::raw('MAX(created_at) as last_at'))
+            ->groupBy('customer_id')
+            ->get();
+        foreach ($billRows as $row) {
+            $merge((int) $row->customer_id, $row->last_at);
+        }
+
+        $personToMember = $members->whereNotNull('person_id')->pluck('id', 'person_id')->all();
+        if (! empty($personToMember)) {
+            $accessRows = DB::table('access_events')
+                ->whereIn('person_id', array_keys($personToMember))
+                ->where('event_type', 'granted')
+                ->select('person_id', DB::raw('MAX(recorded_at) as last_at'))
+                ->groupBy('person_id')
+                ->get();
+            foreach ($accessRows as $row) {
+                if (isset($personToMember[(int) $row->person_id])) {
+                    $merge((int) $personToMember[(int) $row->person_id], $row->last_at);
+                }
+            }
+        }
+
+        $courtRows = DB::table('court_bookings')
+            ->whereIn('member_id', $ids)
+            ->select('member_id', DB::raw('MAX(created_at) as last_at'))
+            ->groupBy('member_id')
+            ->get();
+        foreach ($courtRows as $row) {
+            $merge((int) $row->member_id, $row->last_at);
+        }
+
+        $roomRows = DB::table('room_reservations')
+            ->whereIn('sponsor_member_id', $ids)
+            ->select('sponsor_member_id', DB::raw('MAX(created_at) as last_at'))
+            ->groupBy('sponsor_member_id')
+            ->get();
+        foreach ($roomRows as $row) {
+            $merge((int) $row->sponsor_member_id, $row->last_at);
+        }
+
+        $walletRows = DB::table('wallet_transactions')
+            ->join('wallet_accounts', 'wallet_accounts.id', '=', 'wallet_transactions.wallet_account_id')
+            ->where('wallet_accounts.walletable_type', Member::class)
+            ->whereIn('wallet_accounts.walletable_id', $ids)
+            ->select('wallet_accounts.walletable_id as member_id', DB::raw('MAX(wallet_transactions.created_at) as last_at'))
+            ->groupBy('wallet_accounts.walletable_id')
+            ->get();
+        foreach ($walletRows as $row) {
+            $merge((int) $row->member_id, $row->last_at);
+        }
+
+        return $latest;
+    }
+
+    /**
+     * Return IDs of active members with zero club/billing/booking/access activity for `$inactiveDays`+ days.
+     *
+     * @return array<int, int>
+     */
+    public function dormantMemberIds(int $inactiveDays = 180): array
+    {
+        $cutoff = now()->subDays(max(1, $inactiveDays));
+        $activeIds = Member::where('status', MemberStatus::ACTIVE->value)->pluck('id')->all();
+        $lastMap = $this->lastActivityDatesForMembers($activeIds);
+
+        $dormant = [];
+        foreach ($lastMap as $memberId => $lastAt) {
+            if ($lastAt === null || $lastAt->lt($cutoff)) {
+                $dormant[] = (int) $memberId;
+            }
+        }
+
+        return $dormant;
     }
 
     private function parseRupeesToPaise(string $raw): int

@@ -20,6 +20,7 @@ use App\Domain\Facility\Services\SubscriptionService;
 use App\Domain\Membership\Models\Card;
 use App\Domain\Membership\Models\Dependent;
 use App\Domain\Membership\Models\Member;
+use App\Domain\Membership\Models\MemberAttachment;
 use App\Domain\Membership\Models\MemberNote;
 use App\Domain\Membership\Services\CardService;
 use App\Domain\Membership\Services\MemberService;
@@ -38,6 +39,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\WithFileUploads;
 
@@ -135,6 +137,13 @@ class ViewMember extends ViewRecord
     public bool $collectAdmissionFee = false;
     public string $renewalTender = 'prepaid';
     public string $renewalNotes = 'Annual Membership Subscription Renewal';
+
+    // Additional Profile Attachments Modal State
+    public bool $showAttachmentModal = false;
+    public string $attachmentTitle = '';
+    public string $attachmentCategory = 'general';
+    public $attachmentFile = null;
+    public string $attachmentNotes = '';
 
     // Bills Filter
     public string $billSearch = '';
@@ -1024,28 +1033,106 @@ class ViewMember extends ViewRecord
         $this->renewalYears = 1;
         $this->renewalFeeRupees = (int) round($feePaise / 100);
 
-        $admissionPaise = $member->admission_fee_paise ?: ($member->category?->admission_fee_paise ?? 0);
-        $this->renewalAdmissionFeeRupees = (int) round($admissionPaise / 100);
+        $admissionRemainingPaise = $member->admission_fee_balance_paise;
+        $this->renewalAdmissionFeeRupees = (int) round($admissionRemainingPaise / 100);
         $this->collectAdmissionFee = $member->isAdmissionFeePending();
 
-        $totalPaise = $feePaise + ($this->collectAdmissionFee ? $admissionPaise : 0);
+        $totalPaise = $feePaise + ($this->collectAdmissionFee ? $admissionRemainingPaise : 0);
         $walletBal = $member->wallet?->balance_paise ?? 0;
         $this->renewalTender = ($walletBal >= $totalPaise) ? 'prepaid' : 'cash';
 
         if ($this->collectAdmissionFee && $member->fee_status === 'pending') {
             $this->renewalNotes = 'One-Time Admission Fee & Annual Subscription Dues Settlement';
         } elseif ($this->collectAdmissionFee) {
-            $this->renewalNotes = 'One-Time Admission Fee Settlement';
+            $this->renewalNotes = 'Admission Fee Installment / Balance Settlement';
         } else {
             $this->renewalNotes = 'Annual Subscription Renewal (' . date('Y') . '-' . (date('Y') + 1) . ')';
         }
-        
+
         $this->showRenewModal = true;
     }
 
     public function closeRenewModal(): void
     {
         $this->showRenewModal = false;
+    }
+
+    public function openAttachmentModal(): void
+    {
+        abort_unless((bool) auth()->user()?->hasClubPermission('members.manage'), 403);
+        $this->resetValidation();
+        $this->attachmentTitle = '';
+        $this->attachmentCategory = 'general';
+        $this->attachmentFile = null;
+        $this->attachmentNotes = '';
+        $this->showAttachmentModal = true;
+    }
+
+    public function closeAttachmentModal(): void
+    {
+        $this->showAttachmentModal = false;
+    }
+
+    public function saveAttachment(): void
+    {
+        abort_unless((bool) auth()->user()?->hasClubPermission('members.manage'), 403);
+
+        $this->validate([
+            'attachmentTitle' => 'required|string|max:150',
+            'attachmentCategory' => 'required|in:general,kyc,application,legal,family,medical,corporate',
+            'attachmentFile' => 'required|file|mimes:pdf,jpg,jpeg,png,webp,doc,docx|max:10240',
+            'attachmentNotes' => 'nullable|string|max:500',
+        ]);
+
+        /** @var Member $member */
+        $member = $this->getRecord();
+        $storedPath = $this->attachmentFile->store('documents/members/attachments', 'local');
+
+        MemberAttachment::create([
+            'member_id' => $member->id,
+            'title' => trim($this->attachmentTitle),
+            'category' => $this->attachmentCategory,
+            'file_path' => $storedPath,
+            'original_filename' => $this->attachmentFile->getClientOriginalName(),
+            'mime_type' => $this->attachmentFile->getMimeType(),
+            'file_size_bytes' => $this->attachmentFile->getSize(),
+            'notes' => trim($this->attachmentNotes) !== '' ? trim($this->attachmentNotes) : null,
+            'uploaded_by_user_id' => auth()->id(),
+        ]);
+
+        $this->showAttachmentModal = false;
+        $this->attachmentFile = null;
+        $this->record = $member->fresh(['attachments.uploader']);
+
+        Notification::make()
+            ->title('Document Attached')
+            ->body('File stored securely in private member records.')
+            ->success()
+            ->send();
+    }
+
+    public function deleteAttachment(int $attachmentId): void
+    {
+        abort_unless((bool) auth()->user()?->hasClubPermission('members.manage'), 403);
+        /** @var Member $member */
+        $member = $this->getRecord();
+        $attachment = MemberAttachment::where('id', $attachmentId)
+            ->where('member_id', $member->id)
+            ->firstOrFail();
+
+        if ($attachment->file_path && Storage::disk('local')->exists($attachment->file_path)) {
+            Storage::disk('local')->delete($attachment->file_path);
+        }
+
+        $title = $attachment->title;
+        $attachment->delete();
+        $this->record = $member->fresh(['attachments.uploader']);
+
+        Notification::make()
+            ->title('Attachment Removed')
+            ->body("Removed '{$title}' from member profile.")
+            ->info()
+            ->send();
     }
 
     public function processRenewMembership(WalletService $walletService): void
@@ -1063,10 +1150,16 @@ class ViewMember extends ViewRecord
             return;
         }
 
-        $receiptNumber = null;
+        $tenderEnum = match ($this->renewalTender) {
+            'prepaid' => TenderType::PREPAID,
+            'digital' => TenderType::DIGITAL,
+            'bank_transfer' => TenderType::BANK_TRANSFER,
+            'cheque' => TenderType::CHEQUE,
+            default => TenderType::CASH,
+        };
 
-        // If paying by prepaid wallet, enforce sufficient funds!
-        if ($this->renewalTender === 'prepaid') {
+        // Verify prepaid balance upfront before splitting across admission + annual dues
+        if ($tenderEnum === TenderType::PREPAID) {
             $availablePaise = ($member->wallet?->balance_paise ?? 0) - ($member->wallet?->reserved_paise ?? 0);
             if ($availablePaise < $totalPaise) {
                 Notification::make()
@@ -1076,49 +1169,25 @@ class ViewMember extends ViewRecord
                     ->send();
                 return;
             }
+        }
 
-            try {
-                $notes = [];
-                if ($admissionPaise > 0) {
-                    $notes[] = sprintf("One-time admission fee: ₹%.2f", $admissionPaise / 100);
-                }
-                if ($annualPaise > 0) {
-                    $notes[] = sprintf("Annual subscription dues: ₹%.2f (%d yr)", $annualPaise / 100, $this->renewalYears);
-                }
-                $noteString = implode(', ', $notes);
+        $receiptNumbers = [];
+        $combinedReceipt = null;
+        $sharedReceiptNumber = null;
 
-                $walletService->debit(
-                    wallet: $member->wallet,
-                    amountPaise: $totalPaise,
-                    referenceType: 'membership_renewal',
-                    referenceId: $member->id,
-                    notes: $noteString,
-                    userId: auth()->id()
-                );
-            } catch (\Exception $e) {
-                Notification::make()->title('Payment Failed')->body($e->getMessage())->danger()->send();
-                return;
-            }
-        } else {
-            $tender = match ($this->renewalTender) {
-                'digital' => TenderType::DIGITAL,
-                'bank_transfer' => TenderType::BANK_TRANSFER,
-                'cheque' => TenderType::CHEQUE,
-                default => TenderType::CASH,
-            };
-
+        if ($tenderEnum !== TenderType::PREPAID && $totalPaise > 0) {
             $yearMonth = now()->format('Ym');
             $receiptCount = PaymentReceipt::where('receipt_number', 'LIKE', "RCP-{$yearMonth}-%")->count() + 1;
-            $receiptNumber = sprintf("RCP-%s-%05d", $yearMonth, $receiptCount);
+            $sharedReceiptNumber = sprintf("RCP-%s-%05d", $yearMonth, $receiptCount);
 
-            PaymentReceipt::create([
-                'receipt_number' => $receiptNumber,
+            $combinedReceipt = PaymentReceipt::create([
+                'receipt_number' => $sharedReceiptNumber,
                 'shift_id' => null,
                 'bill_id' => null,
                 'wallet_transaction_id' => null,
                 'customer_type' => Member::class,
                 'customer_id' => $member->id,
-                'tender_type' => $tender,
+                'tender_type' => $tenderEnum,
                 'amount_paise' => $totalPaise,
                 'provider_name' => 'secretariat_manual',
                 'provider_reference' => "MEM-FEE-{$member->membership_number}",
@@ -1127,20 +1196,44 @@ class ViewMember extends ViewRecord
                 'confirmed_at' => now(),
                 'created_by_user_id' => auth()->id(),
             ]);
+            $receiptNumbers[] = $sharedReceiptNumber;
         }
 
-        // If collecting admission fee
         if ($this->collectAdmissionFee && $admissionPaise > 0) {
-            $member->admission_fee_status = 'paid';
-            $member->admission_fee_paise = $admissionPaise;
-            $member->admission_fee_paid_at = now();
-            if ($receiptNumber) {
-                $member->admission_fee_receipt_number = $receiptNumber;
+            try {
+                app(MemberService::class)->recordAdmissionInstallment(
+                    member: $member,
+                    amountPaise: $admissionPaise,
+                    tender: $tenderEnum,
+                    reference: "MEM-ADM-{$member->membership_number}",
+                    actor: auth()->user(),
+                    notes: $this->renewalNotes ?: 'Admission Fee Installment',
+                    existingReceipt: $combinedReceipt
+                );
+                $member = $member->fresh(['category', 'wallet']);
+            } catch (\Exception $e) {
+                Notification::make()->title('Admission Payment Failed')->body($e->getMessage())->danger()->send();
+                return;
             }
         }
 
-        // Extend validity if annual dues were paid
         if ($annualPaise > 0) {
+            if ($tenderEnum === TenderType::PREPAID) {
+                try {
+                    $walletService->debit(
+                        wallet: $member->wallet,
+                        amountPaise: $annualPaise,
+                        referenceType: 'membership_renewal',
+                        referenceId: $member->id,
+                        notes: sprintf('Annual subscription dues: ₹%.2f (%d yr)', $annualPaise / 100, $this->renewalYears),
+                        userId: auth()->id()
+                    );
+                } catch (\Exception $e) {
+                    Notification::make()->title('Payment Failed')->body($e->getMessage())->danger()->send();
+                    return;
+                }
+            }
+
             $baseDate = ($member->valid_until && $member->valid_until->isFuture()) ? $member->valid_until : now();
             $resolvedEnd = MemberService::resolveAnnualValidUntilDate($baseDate, $this->renewalYears);
             $newValidUntil = Carbon::parse($resolvedEnd)->endOfDay();
@@ -1148,18 +1241,21 @@ class ViewMember extends ViewRecord
             $member->valid_until = $newValidUntil;
             $member->fee_status = 'paid';
             $member->last_fee_paid_at = now();
-            if ($receiptNumber) {
-                $member->last_fee_receipt_number = $receiptNumber;
+            if ($sharedReceiptNumber) {
+                $member->last_fee_receipt_number = $sharedReceiptNumber;
             }
-        } elseif ($member->admission_fee_status === 'paid' && !$member->valid_until) {
-            $member->valid_until = Carbon::parse(MemberService::resolveAnnualValidUntilDate(now(), 1))->endOfDay();
+
+            if ($member->status === MemberStatus::EXPIRED && $member->valid_until->isFuture()) {
+                $member->status = MemberStatus::ACTIVE;
+            }
+            $member->save();
+        } elseif ($member->admission_fee_status === 'paid' && ! $member->valid_until && ($member->category?->annual_fee_paise ?? 0) === 0) {
+            $member->valid_until = null;
             $member->fee_status = 'paid';
+            $member->save();
         }
 
-        if ($member->status === MemberStatus::EXPIRED && ($member->valid_until && $member->valid_until->isFuture())) {
-            $member->status = MemberStatus::ACTIVE;
-        }
-        $member->save();
+        $receiptNumber = ! empty($receiptNumbers) ? implode(', ', $receiptNumbers) : null;
 
         $receiptNote = $receiptNumber ? " (Receipt #{$receiptNumber})" : "";
         MemberNote::create([
@@ -1271,19 +1367,30 @@ class ViewMember extends ViewRecord
             }
         })->latest('recorded_at')->take(50)->get();
 
-        // One-Time Admission Fee Info
-        $admissionFeePaise = $member->admission_fee_paise ?: ($member->category?->admission_fee_paise ?? 0);
+        // One-Time Admission Fee & Installments Info
+        $admissionFeePaise = $member->admission_fee_target_paise;
         $admissionFeeRupees = round($admissionFeePaise / 100, 2);
+        $admissionPaidRupees = round($member->admission_fee_paid_amount_paise / 100, 2);
+        $admissionBalanceRupees = round($member->admission_fee_balance_paise / 100, 2);
         $isPaid = $member->hasPaidAdmissionFee();
-        $admissionStatus = $isPaid ? 'paid' : ($member->admission_fee_status ?? 'pending');
+        $admissionStatus = $isPaid ? 'paid' : ($member->admission_fee_status === 'waived' ? 'waived' : ($admissionPaidRupees > 0 ? 'partial' : ($member->admission_fee_status ?? 'pending')));
 
         $admissionFeeInfo = [
             'admission_fee_rupees' => $admissionFeeRupees,
+            'paid_rupees' => $admissionPaidRupees,
+            'balance_rupees' => $admissionBalanceRupees,
+            'is_overdue' => $member->isAdmissionFeeOverdue(),
+            'due_date_formatted' => $member->admission_fee_due_date?->format('d M Y'),
             'status' => $admissionStatus,
             'is_paid' => $isPaid,
             'paid_at_formatted' => $member->admission_fee_paid_at ? $member->admission_fee_paid_at->format('d M Y') : ($isPaid && $member->joined_at ? $member->joined_at->format('d M Y') : 'Pending Payment'),
             'receipt_number' => $member->admission_fee_receipt_number,
         ];
+
+        $admissionInstallments = $member->admissionInstallments()->with('recorder')->get();
+        $memberAttachments = $member->attachments()->with('uploader')->get();
+        $votingEligibility = $member->isEligibleToVote();
+        $lastActivityAt = app(MemberService::class)->lastActivityDatesForMembers([$member->id])[$member->id] ?? null;
 
         // Annual Dues Status Info
         $annualFeePaise = $member->category?->annual_fee_paise ?? 500000;
@@ -1365,6 +1472,10 @@ class ViewMember extends ViewRecord
             'availableLockers' => $availableLockers,
             'accessEvents' => $accessEvents,
             'admissionFeeInfo' => $admissionFeeInfo,
+            'admissionInstallments' => $admissionInstallments,
+            'memberAttachments' => $memberAttachments,
+            'votingEligibility' => $votingEligibility,
+            'lastActivityAt' => $lastActivityAt,
             'annualDuesInfo' => $annualDuesInfo,
             'departmentSpend' => $departmentSpend,
             'favoriteItems' => $favoriteItems,

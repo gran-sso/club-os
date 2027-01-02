@@ -77,9 +77,13 @@ class CreateMember extends CreateRecord
         }
 
         if (!empty($data['collect_initial_fee']) && empty($data['historical_fees_already_paid'])) {
-            $admissionFeeRupees = (float) ($data['admission_fee_amount_rupees'] ?? 0);
+            $category = $member->category;
+            $admissionPaidRupees = (float) ($data['admission_fee_amount_rupees'] ?? 0);
+            $admissionPaidPaise = (int) round($admissionPaidRupees * 100);
+            $targetAdmissionPaise = max((int) ($category?->admission_fee_paise ?? 0), $admissionPaidPaise);
             $annualFeeRupees = (float) ($data['annual_fee_amount_rupees'] ?? $data['initial_fee_amount_rupees'] ?? 0);
-            $totalPaise = (int) round(($admissionFeeRupees + $annualFeeRupees) * 100);
+            $annualFeePaise = (int) round($annualFeeRupees * 100);
+            $admissionDueDate = ! empty($data['admission_fee_due_date']) ? Carbon::parse($data['admission_fee_due_date'])->toDateString() : null;
 
             $joinedDate = $member->joined_at ?? now();
             $validUntil = !empty($data['valid_until'])
@@ -93,12 +97,16 @@ class CreateMember extends CreateRecord
                 default => TenderType::CASH,
             };
 
-            $yearMonth = now()->format('Ym');
-            $receiptCount = PaymentReceipt::where('receipt_number', 'LIKE', "RCP-{$yearMonth}-%")->count() + 1;
-            $receiptNumber = sprintf("RCP-%s-%05d", $yearMonth, $receiptCount);
+            $totalCombinedPaise = $admissionPaidPaise + $annualFeePaise;
+            $combinedReceipt = null;
+            $receiptNumber = null;
 
-            if ($totalPaise > 0) {
-                PaymentReceipt::create([
+            if ($totalCombinedPaise > 0) {
+                $yearMonth = now()->format('Ym');
+                $receiptCount = PaymentReceipt::where('receipt_number', 'LIKE', "RCP-{$yearMonth}-%")->count() + 1;
+                $receiptNumber = sprintf("RCP-%s-%05d", $yearMonth, $receiptCount);
+
+                $combinedReceipt = PaymentReceipt::create([
                     'receipt_number' => $receiptNumber,
                     'shift_id' => null,
                     'bill_id' => null,
@@ -106,7 +114,7 @@ class CreateMember extends CreateRecord
                     'customer_type' => Member::class,
                     'customer_id' => $member->id,
                     'tender_type' => $tender,
-                    'amount_paise' => $totalPaise,
+                    'amount_paise' => $totalCombinedPaise,
                     'provider_name' => 'secretariat_manual',
                     'provider_reference' => $data['fee_reference'] ?? "MEM-REG-{$member->membership_number}",
                     'provider_status' => 'confirmed',
@@ -116,23 +124,32 @@ class CreateMember extends CreateRecord
                 ]);
             }
 
+            if ($admissionPaidPaise > 0) {
+                app(MemberService::class)->recordAdmissionInstallment(
+                    member: $member,
+                    amountPaise: $admissionPaidPaise,
+                    tender: $tender,
+                    reference: $data['fee_reference'] ?? null,
+                    actor: auth()->user(),
+                    dueDate: $admissionDueDate,
+                    notes: 'Initial admission fee payment upon registration',
+                    targetFeePaise: $targetAdmissionPaise,
+                    existingReceipt: $combinedReceipt
+                );
+            } else {
+                $member->update([
+                    'admission_fee_status' => $targetAdmissionPaise === 0 ? 'waived' : 'pending',
+                    'admission_fee_paise' => $targetAdmissionPaise,
+                    'admission_fee_paid_paise' => 0,
+                    'admission_fee_due_date' => $targetAdmissionPaise > 0 ? $admissionDueDate : null,
+                ]);
+            }
+
             $member->update([
-                'admission_fee_status' => $admissionFeeRupees > 0 ? 'paid' : ($member->category?->admission_fee_paise == 0 ? 'waived' : 'pending'),
-                'admission_fee_paise' => (int) round($admissionFeeRupees * 100),
-                'admission_fee_receipt_number' => $admissionFeeRupees > 0 ? $receiptNumber : null,
-                'admission_fee_paid_at' => $admissionFeeRupees > 0 ? now() : null,
-                'fee_status' => 'paid',
-                'last_fee_paid_at' => now(),
+                'fee_status' => ($annualFeePaise > 0 || ($category && (int) $category->annual_fee_paise === 0)) ? 'paid' : 'pending',
+                'last_fee_paid_at' => ($annualFeePaise > 0 || ($category && (int) $category->annual_fee_paise === 0)) ? now() : null,
                 'last_fee_receipt_number' => $receiptNumber,
                 'valid_until' => $validUntil,
-            ]);
-
-            $totalFormatted = number_format($admissionFeeRupees + $annualFeeRupees, 2);
-            MemberNote::create([
-                'member_id' => $member->id,
-                'created_by_user_id' => auth()->id(),
-                'category' => 'general',
-                'note' => "Initial membership fees collected upon admission: Admission Fee ₹" . number_format($admissionFeeRupees, 2) . " + First-Year Dues ₹" . number_format($annualFeeRupees, 2) . " (Total ₹{$totalFormatted}) via " . ucfirst($data['fee_tender_type'] ?? 'cash') . " (Receipt #{$receiptNumber}). Valid until " . Carbon::parse($validUntil)->format('d M Y') . ".",
             ]);
         } elseif (!empty($data['historical_fees_already_paid'])) {
             $category = $member->category;
@@ -155,6 +172,7 @@ class CreateMember extends CreateRecord
             $member->update([
                 'admission_fee_status' => $admissionStatus,
                 'admission_fee_paise' => $admissionPaise,
+                'admission_fee_paid_paise' => $admissionStatus === 'paid' ? $admissionPaise : 0,
                 'admission_fee_paid_at' => $admissionStatus === 'paid' ? $paidAt : null,
                 'admission_fee_receipt_number' => $admissionStatus === 'paid' ? $historicalRef : null,
                 'fee_status' => $annualStatus,
@@ -175,6 +193,7 @@ class CreateMember extends CreateRecord
             $member->update([
                 'admission_fee_status' => ($category && $category->admission_fee_paise == 0) ? 'waived' : 'pending',
                 'admission_fee_paise' => $category?->admission_fee_paise ?? 0,
+                'admission_fee_paid_paise' => 0,
                 'fee_status' => 'pending',
             ]);
         }

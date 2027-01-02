@@ -34,6 +34,9 @@ class ListMembers extends ListRecords
     #[Url(as: 'comm')]
     public bool $cardCommitteeOnly = false;
 
+    #[Url(as: 'audit')]
+    public string $cardGovernanceFilter = '';
+
     public int $cardPage = 1;
 
     public int $cardPerPage = 12;
@@ -82,12 +85,18 @@ class ListMembers extends ListRecords
         $this->cardPage = 1;
     }
 
+    public function updatedCardGovernanceFilter(): void
+    {
+        $this->cardPage = 1;
+    }
+
     public function resetCardFilters(): void
     {
         $this->cardSearch = '';
         $this->cardCategory = '';
         $this->cardStatus = '';
         $this->cardCommitteeOnly = false;
+        $this->cardGovernanceFilter = '';
         $this->cardPage = 1;
     }
 
@@ -110,7 +119,7 @@ class ListMembers extends ListRecords
         $this->cardPage = max(1, $page);
     }
 
-    public function getCardMembersProperty(): LengthAwarePaginator
+    protected function buildCardFilteredQuery()
     {
         $query = Member::query()
             ->with(['person', 'category', 'wallet', 'activeCard']);
@@ -149,7 +158,31 @@ class ListMembers extends ListRecords
             $query->whereNotNull('committee_role')->where('committee_role', '!=', '');
         }
 
-        return $query->orderBy('membership_number')->paginate($this->cardPerPage, ['*'], 'cardPage', $this->cardPage);
+        if (! empty($this->cardGovernanceFilter)) {
+            $filter = $this->cardGovernanceFilter;
+            if (in_array($filter, ['dormant_90', 'dormant_180', 'dormant_365'], true)) {
+                $days = (int) str_replace('dormant_', '', $filter);
+                $ids = app(MemberService::class)->dormantMemberIds($days);
+                empty($ids) ? $query->whereRaw('1 = 0') : $query->whereIn('members.id', $ids);
+            } else {
+                $ids = Member::with('category')->get()->filter(function (Member $m) use ($filter): bool {
+                    return match ($filter) {
+                        'admission_overdue' => $m->admission_fee_balance_paise > 0,
+                        'voting_blocked' => ! $m->isEligibleToVote()['eligible'],
+                        'voting_eligible' => $m->isEligibleToVote()['eligible'],
+                        default => true,
+                    };
+                })->pluck('id')->all();
+                empty($ids) ? $query->whereRaw('1 = 0') : $query->whereIn('members.id', $ids);
+            }
+        }
+
+        return $query;
+    }
+
+    public function getCardMembersProperty(): LengthAwarePaginator
+    {
+        return $this->buildCardFilteredQuery()->orderBy('membership_number')->paginate($this->cardPerPage, ['*'], 'cardPage', $this->cardPage);
     }
 
     protected function getViewData(): array
@@ -182,8 +215,11 @@ class ListMembers extends ListRecords
                     $user = auth()->user();
                     abort_unless((bool) ($user && $user->hasAnyClubPermission(['members.view', 'members.manage'])), 403);
 
-                    $query = ($this->getFilteredTableQuery() ?? Member::query())
-                        ->with(['person', 'category', 'wallet', 'activeCard'])
+                    $query = $this->viewMode === 'cards'
+                        ? $this->buildCardFilteredQuery()
+                        : ($this->getFilteredTableQuery() ?? Member::query());
+
+                    $query = $query->with(['person', 'category', 'wallet', 'activeCard'])
                         ->orderBy('membership_number')
                         ->orderBy('id');
 

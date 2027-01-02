@@ -113,6 +113,20 @@
                         </select>
                     </div>
 
+                    <!-- Dormancy / Overdue / AGM Voting Audit Filter -->
+                    <div class="w-full sm:w-auto shrink-0 min-w-[205px]" style="min-width: 205px;">
+                        <select wire:model.live="cardGovernanceFilter"
+                            class="w-full h-10 py-2 pl-3 pr-8 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition cursor-pointer">
+                            <option value="">All Activity &amp; Dues</option>
+                            <option value="dormant_90">Dormant (90+ Days Inactive)</option>
+                            <option value="dormant_180">Dormant (180+ Days Inactive)</option>
+                            <option value="dormant_365">Dormant (365+ Days Inactive)</option>
+                            <option value="admission_overdue">Admission Fee Overdue</option>
+                            <option value="voting_blocked">Voting Blocked (Arrears / Status)</option>
+                            <option value="voting_eligible">AGM Eligible Voters Only</option>
+                        </select>
+                    </div>
+
                     <!-- Committee Toggle Button (Strictly non-wrapping & matches input height) -->
                     <div class="w-full sm:w-auto shrink-0 min-w-max" style="min-width: max-content;">
                         <button type="button" wire:click="$toggle('cardCommitteeOnly')"
@@ -125,7 +139,7 @@
                 </div>
 
                 <!-- Active Filters Summary & Reset -->
-                @if (!empty($cardSearch) || !empty($cardCategory) || !empty($cardStatus) || $cardCommitteeOnly)
+                @if (!empty($cardSearch) || !empty($cardCategory) || !empty($cardStatus) || $cardCommitteeOnly || !empty($cardGovernanceFilter))
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                         <div class="flex flex-wrap items-center gap-1.5 text-slate-500">
                             <span>Filtering by:</span>

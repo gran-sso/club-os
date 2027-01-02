@@ -2053,12 +2053,33 @@
                                     <span class="font-mono">+₹{{ number_format($tipAmount, 2) }}</span>
                                 </div>
                             @endif
-                            <div class="flex justify-between items-center pt-2 border-t border-amber-200">
-                                <span class="font-bold text-slate-900 text-sm">Total Amount Payable</span>
-                                <span
-                                    class="text-2xl font-extrabold font-mono text-amber-700">₹{{ number_format($cartNet + $tipAmount, 2) }}</span>
+                                <div class="mt-2 pt-2 border-t border-amber-200 flex justify-between items-center">
+                                    <span class="font-bold text-slate-900 text-sm">Total Amount Payable</span>
+                                    <span
+                                        class="text-2xl font-extrabold font-mono text-amber-700">₹{{ number_format($cartNet + $tipAmount, 2) }}</span>
+                                </div>
                             </div>
-                        </div>
+
+                            <!-- Dynamic Scannable UPI QR when UPI/Digital Selected -->
+                            @if ($pendingTenderType === 'digital')
+                                @php
+                                    $posQrNote = trim(($tableNumber ? $tableNumber . ' ' : '') . ($selectedMember?->membership_number ?? 'POS'));
+                                    $posModalQr = $this->buildPosUpiQrPayload($totalPaise, $posQrNote, 136);
+                                @endphp
+                                @if ($posModalQr)
+                                    <div class="space-y-1.5">
+                                        <x-upi-qr-card :qr="$posModalQr" title="Customer Scan & Pay via UPI (Exact Amount)" />
+                                        <button type="button" wire:click="openStandaloneUpiQrSlip"
+                                            class="w-full py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-[11px] font-bold cursor-pointer transition">
+                                            🖨️ Print 80mm UPI Payment QR Slip
+                                        </button>
+                                    </div>
+                                @else
+                                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                                        No Club UPI ID configured yet. Add it under <strong>System Settings → Club Info</strong> or <strong>Bank Accounts</strong> to display live payment QR codes.
+                                    </div>
+                                @endif
+                            @endif
 
                         <!-- Prepaid Specific Checks -->
                         @if ($isPrepaid)
@@ -2267,6 +2288,8 @@
                                 🧾 Order Ticket (OT)
                             @elseif ($isTableCheckReceipt)
                                 🍽️ Table Check / Pre-Bill
+                            @elseif ($isUpiQrSlip)
+                                📱 UPI Payment QR Slip
                             @else
                                 80mm Thermal Receipt
                             @endif
@@ -2295,8 +2318,13 @@
                 </div>
 
                 <!-- Receipt Paper Simulation -->
-                <pre id="printable-pos-receipt" data-print-document="modal"
-                    class="m-0 bg-amber-50/40 p-4 rounded-xl border border-dashed border-slate-300 font-mono text-[11px] leading-relaxed whitespace-pre overflow-x-auto shadow-inner text-slate-800 max-h-96 print:max-h-none print:overflow-visible print:border-none print:bg-white print:text-black print:p-0 print:w-fit print:max-w-full print:mx-auto print:text-[9.5pt] print:leading-snug">{{ $receiptContent }}</pre>
+                <div id="printable-pos-receipt" data-print-document="modal"
+                    class="bg-amber-50/40 p-4 rounded-xl border border-dashed border-slate-300 shadow-inner max-h-96 overflow-y-auto print:max-h-none print:overflow-visible print:border-none print:bg-white print:p-0 print:w-fit print:max-w-full print:mx-auto">
+                    <pre class="m-0 font-mono text-[11px] leading-relaxed whitespace-pre overflow-x-auto text-slate-800 print:overflow-visible print:text-black print:p-0 print:text-[9.5pt] print:leading-snug">{{ $receiptContent }}</pre>
+                    @if ($receiptUpiQr)
+                        <x-upi-qr-card :qr="$receiptUpiQr" title="Scan & Pay via Any UPI App" :compact="true" />
+                    @endif
+                </div>
 
                 <div class="mt-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 print:hidden no-print">
                     <button onclick="window.print()" type="button"

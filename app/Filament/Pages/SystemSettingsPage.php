@@ -38,6 +38,8 @@ class SystemSettingsPage extends Page
     public string $clubEmail = '';
     public string $clubGstin = '';
     public string $clubPan = '';
+    public string $clubUpiId = '';
+    public bool $printUpiQrOnReceipts = true;
     public string $receiptFooterNote = '';
 
     // Tab 2: Billing & Cashier Policies
@@ -127,6 +129,8 @@ class SystemSettingsPage extends Page
         $this->clubEmail = (string) SystemSetting::get('club_email', 'office@malabarclub.com');
         $this->clubGstin = (string) SystemSetting::get('club_gstin', '32AABCM1234F1Z5');
         $this->clubPan = (string) SystemSetting::get('club_pan', 'AABCM1234F');
+        $this->clubUpiId = (string) SystemSetting::get('club_upi_id', '');
+        $this->printUpiQrOnReceipts = SystemSetting::getBool('print_upi_qr_on_receipts', true);
         $this->receiptFooterNote = (string) SystemSetting::get('receipt_footer_note', 'Thank you for visiting Malabar Club. Alcohol consumption is injurious to health.');
 
         // Tab 2
@@ -198,6 +202,7 @@ class SystemSettingsPage extends Page
                 'clubAddress' => 'required|string|max:255',
                 'clubGstin' => 'nullable|string|max:20',
                 'clubPan' => 'nullable|string|max:15',
+                'clubUpiId' => 'nullable|string|max:100',
                 'defaultOpeningFloat' => 'required|numeric|min:0',
                 'minWalletRecharge' => 'required|numeric|min:1',
                 'maxWalletRecharge' => 'required|numeric|min:1000',
@@ -255,6 +260,8 @@ class SystemSettingsPage extends Page
         SystemSetting::set('club_email', $this->clubEmail, 'identity');
         SystemSetting::set('club_gstin', strtoupper(trim($this->clubGstin)), 'identity');
         SystemSetting::set('club_pan', strtoupper(trim($this->clubPan)), 'identity');
+        SystemSetting::set('club_upi_id', trim($this->clubUpiId), 'identity');
+        SystemSetting::set('print_upi_qr_on_receipts', $this->printUpiQrOnReceipts ? '1' : '0', 'identity');
         SystemSetting::set('receipt_footer_note', $this->receiptFooterNote, 'identity');
 
         // Save Tab 2

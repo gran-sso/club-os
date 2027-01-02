@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Membership\Models\Dependent;
 use App\Domain\Membership\Models\Member;
+use App\Domain\Membership\Models\MemberAttachment;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -68,6 +69,35 @@ class DocumentController extends Controller
         return response("DOCUMENT: Member #{$member->membership_number} - {$filename}", 200, array_merge($headers, [
             'Content-Type' => 'text/plain',
         ]));
+    }
+
+    /**
+     * Stream an arbitrary private member profile attachment after verifying ownership & KYC clearance.
+     */
+    public function showMemberAttachment(Request $request, Member $member, MemberAttachment $attachment)
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            abort(Response::HTTP_UNAUTHORIZED, 'Authentication required to access member attachments.');
+        }
+
+        if (! $user->hasClubPermission('members.kyc_view')) {
+            abort(Response::HTTP_FORBIDDEN, 'Access denied. You do not have permission to view member attachments.');
+        }
+
+        if ((int) $attachment->member_id !== (int) $member->id) {
+            abort(Response::HTTP_NOT_FOUND);
+        }
+
+        if (! $attachment->file_path || ! Storage::disk('local')->exists($attachment->file_path)) {
+            abort(Response::HTTP_NOT_FOUND);
+        }
+
+        app(\App\Domain\Shared\Services\AuditLogService::class)->logKycView($member, "attachment:{$attachment->title}");
+
+        $downloadName = $attachment->original_filename ?: basename($attachment->file_path);
+
+        return Storage::disk('local')->response($attachment->file_path, $downloadName, $this->privateResponseHeaders());
     }
 
     /**

@@ -268,6 +268,24 @@
                         </div>
                     </div>
 
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-slate-100">
+                        <div>
+                            <label for="setting-club-upi" class="block text-xs font-bold text-slate-700 mb-1">Club Official UPI ID (VPA)</label>
+                            <input type="text" id="setting-club-upi" wire:model="clubUpiId" maxlength="100" placeholder="e.g. regencyclub@sbi (defaults to primary bank UPI)"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <span class="text-[10px] text-slate-400 mt-1 block">Used to print scannable amount-locked UPI QR codes on Table Checks, POS &amp; Dues slips. Leave blank to auto-use Primary Bank Account's UPI ID.</span>
+                        </div>
+
+                        <div class="flex items-start gap-3 pt-5">
+                            <input type="checkbox" id="setting-print-upi-qr" wire:model="printUpiQrOnReceipts"
+                                class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-amber-500">
+                            <label for="setting-print-upi-qr" class="text-xs text-slate-700 cursor-pointer">
+                                <span class="font-bold block">Print UPI Payment QR on 80mm Table Checks</span>
+                                <span class="text-[10px] text-slate-500">Embeds a scannable QR code locked to the payable amount at the bottom of interim floor checks.</span>
+                            </label>
+                        </div>
+                    </div>
+
                     <div>
                         <label for="setting-receipt-footer" class="block text-xs font-bold text-slate-700 mb-1">Receipt Footer Message</label>
                         <textarea id="setting-receipt-footer" wire:model="receiptFooterNote" rows="2"

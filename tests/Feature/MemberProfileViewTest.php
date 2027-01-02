@@ -325,7 +325,7 @@ class MemberProfileViewTest extends TestCase
         $this->assertEquals('Bangalore Club, Residency Road, Bengaluru', $letter['destination_club']);
         $this->assertEquals('Kishore Warrier', $letter['member_name']);
         $this->assertEquals('MC-KW-01', $letter['membership_number']);
-        $this->assertStringStartsWith('MC-REC-2026-', $letter['reference_number']);
+        $this->assertStringStartsWith('MC-REC-' . now()->format('Y') . '-', $letter['reference_number']);
     }
 
     public function test_generate_introduction_letter_prohibited_for_suspended_member(): void

@@ -1058,6 +1058,46 @@
                                             </a>
                                         @endif
                                     </div>
+
+                                    <!-- 3. Additional Profile Attachments -->
+                                    <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-[11px] font-bold uppercase text-slate-400">Other Profile Attachments ({{ $memberAttachments->count() }})</span>
+                                            @if (auth()->user()?->hasClubPermission('members.manage'))
+                                                <button wire:click="openAttachmentModal" type="button"
+                                                    class="px-2.5 py-1 text-[11px] font-bold text-slate-900 bg-amber-400 hover:bg-amber-300 rounded-lg transition cursor-pointer inline-flex items-center gap-1">
+                                                    <span>+ Attach File</span>
+                                                </button>
+                                            @endif
+                                        </div>
+
+                                        @forelse ($memberAttachments as $att)
+                                            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/90 dark:border-slate-700/80 text-xs">
+                                                <div class="min-w-0">
+                                                    <div class="font-bold text-slate-900 dark:text-white truncate">{{ $att->title }}</div>
+                                                    <div class="text-[10px] text-slate-500 truncate">
+                                                        {{ $att->category_label }} &bull; {{ $att->formatted_size }} &bull; {{ $att->created_at?->format('d M Y') }}
+                                                    </div>
+                                                </div>
+                                                <div class="flex items-center gap-1.5 shrink-0">
+                                                    @if (auth()->user()?->hasClubPermission('members.kyc_view'))
+                                                        <a href="{{ route('members.attachments.show', ['member' => $member->id, 'attachment' => $att->id]) }}" target="_blank"
+                                                            class="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-white dark:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-50 transition">
+                                                            View
+                                                        </a>
+                                                    @endif
+                                                    @if (auth()->user()?->hasClubPermission('members.manage'))
+                                                        <button wire:click="deleteAttachment({{ $att->id }})" wire:confirm="Remove attachment '{{ $att->title }}'?" type="button"
+                                                            class="px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition cursor-pointer">
+                                                            Remove
+                                                        </button>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @empty
+                                            <div class="text-[11px] text-slate-400 italic">No extra files attached yet (corporate letters, medical forms, NOCs, etc.).</div>
+                                        @endforelse
+                                    </div>
                                 </dd>
                             </div>
                         </dl>
@@ -1157,7 +1197,7 @@
                         </button>
                     </div>
 
-                    @if (($admissionFeeInfo['status'] ?? 'paid') === 'pending' || ($annualDuesInfo['fee_status'] ?? 'paid') === 'pending')
+                    @if (in_array($admissionFeeInfo['status'] ?? 'paid', ['pending', 'partial'], true) || ($annualDuesInfo['fee_status'] ?? 'paid') === 'pending')
                         <div class="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 flex flex-wrap items-center justify-between gap-3">
                             <div class="flex items-center gap-3">
                                 <div class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
@@ -1166,21 +1206,27 @@
                                     </svg>
                                 </div>
                                 <div>
-                                    <h4 class="text-xs font-bold text-slate-900 dark:text-white">Initial Membership Admission Fee Pending Payment</h4>
-                                    <p class="text-[11px] text-slate-600 dark:text-slate-400">
-                                        @if (($admissionFeeInfo['status'] ?? 'paid') === 'pending' && ($annualDuesInfo['fee_status'] ?? 'paid') === 'pending')
-                                            One-Time Admission Fee (<strong class="text-slate-900 dark:text-white font-mono">₹{{ number_format($admissionFeeInfo['admission_fee_rupees'], 2) }}</strong>) and Annual Subscription Dues (<strong class="text-slate-900 dark:text-white font-mono">₹{{ number_format($annualDuesInfo['annual_fee_rupees'], 2) }}</strong>) are outstanding. Payment has not yet been recorded for this membership.
-                                        @elseif (($admissionFeeInfo['status'] ?? 'paid') === 'pending')
-                                            One-Time Admission Fee of <strong class="text-slate-900 dark:text-white font-mono">₹{{ number_format($admissionFeeInfo['admission_fee_rupees'], 2) }}</strong> is outstanding. Payment has not yet been recorded for this membership.
+                                    <h4 class="text-xs font-bold text-slate-900 dark:text-white">
+                                        @if (($admissionFeeInfo['status'] ?? 'pending') === 'partial')
+                                            Admission Fee Partial Payment — Balance Overdue (Voting Restricted)
                                         @else
-                                            Annual Subscription Dues of <strong class="text-slate-900 dark:text-white font-mono">₹{{ number_format($annualDuesInfo['annual_fee_rupees'], 2) }}</strong> are outstanding. Payment has not yet been recorded for this membership.
+                                            Initial Membership Admission Fee Pending Payment
+                                        @endif
+                                    </h4>
+                                    <p class="text-[11px] text-slate-600 dark:text-slate-400">
+                                        @if (($admissionFeeInfo['balance_rupees'] ?? 0) > 0)
+                                            Admission Balance Overdue: <strong class="text-rose-700 dark:text-rose-400 font-mono">₹{{ number_format($admissionFeeInfo['balance_rupees'], 2) }}</strong>
+                                            (Paid ₹{{ number_format($admissionFeeInfo['paid_rupees'] ?? 0, 2) }} of ₹{{ number_format($admissionFeeInfo['admission_fee_rupees'], 2) }}){{ !empty($admissionFeeInfo['due_date_formatted']) ? ' • Due: ' . $admissionFeeInfo['due_date_formatted'] : '' }}.
+                                        @endif
+                                        @if (($annualDuesInfo['fee_status'] ?? 'paid') === 'pending')
+                                            Annual Subscription Dues: <strong class="text-slate-900 dark:text-white font-mono">₹{{ number_format($annualDuesInfo['annual_fee_rupees'], 2) }}</strong> outstanding.
                                         @endif
                                     </p>
                                 </div>
                             </div>
                             <button wire:click="openRenewModal" type="button"
                                 class="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 font-semibold text-xs shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer">
-                                <span>Collect Fee Now</span>
+                                <span>{{ ($admissionFeeInfo['status'] ?? 'pending') === 'partial' ? 'Collect Installment' : 'Collect Fee Now' }}</span>
                                 <span aria-hidden="true">&rarr;</span>
                             </button>
                         </div>
@@ -1189,7 +1235,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 text-xs">
                         <!-- Tile 1: One-Time Admission Fee -->
                         <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                            <span class="text-[11px] font-bold uppercase text-slate-400 block">One-Time Admission Fee</span>
+                            <span class="text-[11px] font-bold uppercase text-slate-400 block">Admission Fee</span>
                             <span class="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5 block">
                                 ₹{{ number_format($admissionFeeInfo['admission_fee_rupees'], 2) }}
                             </span>
@@ -1197,6 +1243,10 @@
                                 @if (($admissionFeeInfo['status'] ?? 'pending') === 'paid')
                                     <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
                                         Paid &bull; Lifetime
+                                    </span>
+                                @elseif (($admissionFeeInfo['status'] ?? 'pending') === 'partial')
+                                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+                                        Due ₹{{ number_format($admissionFeeInfo['balance_rupees'] ?? 0, 0) }}
                                     </span>
                                 @elseif (($admissionFeeInfo['status'] ?? 'pending') === 'waived')
                                     <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
@@ -1211,6 +1261,8 @@
                             <span class="text-[10px] text-slate-500 block mt-1 truncate">
                                 @if (($admissionFeeInfo['status'] ?? 'pending') === 'paid')
                                     {{ !empty($admissionFeeInfo['receipt_number']) ? 'Rcpt: ' . $admissionFeeInfo['receipt_number'] : $admissionFeeInfo['paid_at_formatted'] }}
+                                @elseif (($admissionFeeInfo['status'] ?? 'pending') === 'partial')
+                                    Paid: ₹{{ number_format($admissionFeeInfo['paid_rupees'] ?? 0, 0) }}
                                 @else
                                     Capital entrance dues
                                 @endif
@@ -1288,19 +1340,55 @@
                             @endif
                         </div>
 
-                        <!-- Tile 5: Last Renewal / Settlement -->
+                        <!-- Tile 5: AGM Voting Rights & Last Activity -->
                         <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                            <span class="text-[11px] font-bold uppercase text-slate-400 block">Last Renewal / Settlement</span>
-                            <span class="text-sm font-bold text-slate-900 dark:text-white font-mono mt-0.5 block truncate">
-                                {{ $annualDuesInfo['last_renewed_formatted'] }}
+                            <span class="text-[11px] font-bold uppercase text-slate-400 block">AGM Voting Rights</span>
+                            <div class="mt-1">
+                                @if ($votingEligibility['eligible'])
+                                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                                        Eligible Voter
+                                    </span>
+                                @else
+                                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+                                        Blocked (Arrears / Status)
+                                    </span>
+                                @endif
+                            </div>
+                            <span class="text-[10px] text-slate-500 block mt-1.5 truncate" title="{{ implode('; ', $votingEligibility['reasons']) }}">
+                                {{ !empty($votingEligibility['reasons']) ? $votingEligibility['reasons'][0] : ('Last active: ' . ($lastActivityAt ? $lastActivityAt->format('d M Y') : 'New')) }}
                             </span>
-                            @if (!empty($annualDuesInfo['last_receipt_number']))
-                                <span class="text-[10px] text-slate-500 font-mono block truncate">Rcpt: {{ $annualDuesInfo['last_receipt_number'] }}</span>
-                            @else
-                                <span class="text-[10px] text-slate-500 block">Roster record</span>
-                            @endif
                         </div>
                     </div>
+
+                    @if ($admissionInstallments->isNotEmpty())
+                        <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                            <div class="text-[11px] font-bold uppercase text-slate-400 mb-2">Admission Fee Installment Ledger</div>
+                            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-50 dark:bg-slate-800/60 text-[10px] uppercase font-bold text-slate-500">
+                                        <tr>
+                                            <th class="py-2 px-3">Date</th>
+                                            <th class="py-2 px-3">Receipt #</th>
+                                            <th class="py-2 px-3">Mode</th>
+                                            <th class="py-2 px-3 text-right">Amount Paid</th>
+                                            <th class="py-2 px-3">Notes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        @foreach ($admissionInstallments as $inst)
+                                            <tr>
+                                                <td class="py-2 px-3 font-mono text-[11px]">{{ $inst->paid_at?->format('d M Y') }}</td>
+                                                <td class="py-2 px-3 font-mono text-[11px]">{{ $inst->receipt_number ?? 'Wallet' }}</td>
+                                                <td class="py-2 px-3 uppercase text-[10px] font-bold">{{ $inst->tender_type }}</td>
+                                                <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400">₹{{ number_format($inst->amount_paise / 100, 2) }}</td>
+                                                <td class="py-2 px-3 text-[11px] text-slate-500">{{ $inst->notes ?: '—' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 <!-- Card: Dining & Consumption Analytics -->
@@ -3332,13 +3420,25 @@
                             <label class="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300 mb-1">
                                 Payment Tender Mode <span class="text-rose-500">*</span>
                             </label>
-                            <select wire:model="renewalTender" class="w-full px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-400">
+                            <select wire:model.live="renewalTender" class="w-full px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-slate-400">
                                 <option value="prepaid">Prepaid Wallet Debit (Current Balance: ₹{{ number_format($balanceRupees, 2) }})</option>
                                 <option value="cash">Counter Cash Receipt</option>
                                 <option value="digital">Digital UPI / POS Card</option>
                                 <option value="bank_transfer">Direct Bank Remittance (NEFT / RTGS / Cheque)</option>
                             </select>
                         </div>
+
+                        @if ($renewalTender === 'digital')
+                            @php
+                                $duesTotalPaise = (int) round((($collectAdmissionFee ? (float) $renewalAdmissionFeeRupees : 0) + (float) $renewalFeeRupees) * 100);
+                                $duesQr = $duesTotalPaise > 0
+                                    ? app(\App\Domain\Finance\Services\UpiQrService::class)->renderQrPayload($duesTotalPaise, "Dues {$member->membership_number}", 136)
+                                    : null;
+                            @endphp
+                            @if ($duesQr)
+                                <x-upi-qr-card :qr="$duesQr" title="Member Dues UPI Payment QR" />
+                            @endif
+                        @endif
 
                         <!-- Zero-Credit Policy Notice -->
                         <div class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
@@ -3360,7 +3460,64 @@
                             </button>
                             <button type="submit"
                                 class="h-8.5 px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 active:bg-slate-950 dark:bg-white dark:hover:bg-slate-100 dark:text-slate-900 text-white font-semibold text-xs transition shadow-2xs cursor-pointer">
-                                {{ (($admissionFeeInfo['status'] ?? 'paid') === 'pending' || ($annualDuesInfo['fee_status'] ?? 'paid') === 'pending') ? 'Confirm Payment & Activate Validity' : 'Confirm Subscription Renewal' }}
+                                Confirm &amp; Collect
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
+
+        <!-- ============================================================ -->
+        <!-- MODAL 13: ATTACH FILE TO MEMBER PROFILE                      -->
+        <!-- ============================================================ -->
+        @if ($showAttachmentModal)
+            <div class="fixed inset-0 z-50 overflow-y-auto flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+                <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md p-4 sm:p-5 space-y-3.5">
+                    <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Attach Document to #{{ $member->membership_number }}</h3>
+                        <button wire:click="closeAttachmentModal" type="button" class="p-1 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">✕</button>
+                    </div>
+
+                    <form wire:submit="saveAttachment" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300 mb-1">Document Title <span class="text-rose-500">*</span></label>
+                            <input type="text" wire:model="attachmentTitle" required placeholder="e.g. Corporate Authorization / NOC"
+                                class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white">
+                            @error('attachmentTitle') <span class="text-[11px] text-rose-600">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300 mb-1">Category</label>
+                            <select wire:model="attachmentCategory"
+                                class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white">
+                                <option value="general">General Attachment</option>
+                                <option value="kyc">Identity / KYC</option>
+                                <option value="application">Application / Form</option>
+                                <option value="legal">Legal / Committee NOC</option>
+                                <option value="family">Family / Dependent Proof</option>
+                                <option value="medical">Medical / Fitness</option>
+                                <option value="corporate">Corporate Authorization</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300 mb-1">File (PDF, JPG, PNG, DOCX &le; 10MB) <span class="text-rose-500">*</span></label>
+                            <input type="file" wire:model="attachmentFile" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" required
+                                class="w-full text-xs text-slate-700 dark:text-slate-300">
+                            @error('attachmentFile') <span class="text-[11px] text-rose-600">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300 mb-1">Notes (Optional)</label>
+                            <textarea wire:model="attachmentNotes" rows="2" class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"></textarea>
+                        </div>
+
+                        <div class="pt-2 flex items-center justify-end gap-2">
+                            <button wire:click="closeAttachmentModal" type="button" class="h-8.5 px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer">Cancel</button>
+                            <button type="submit" wire:loading.attr="disabled" class="h-8.5 px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">
+                                <span wire:loading.remove wire:target="saveAttachment">Upload Private File</span>
+                                <span wire:loading wire:target="saveAttachment">Uploading...</span>
                             </button>
                         </div>
                     </form>

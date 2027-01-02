@@ -27,6 +27,7 @@ use App\Domain\Billing\Models\Waiter;
 use App\Domain\Shared\Enums\BillStatus;
 use App\Domain\Shared\Enums\ShiftStatus;
 use App\Domain\Shared\Enums\TenderType;
+use App\Domain\Shared\Models\SystemSetting;
 use App\Domain\Tariff\Models\Tariff;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -140,6 +141,8 @@ class CounterPos extends Component
     public bool $isTableCheckReceipt = false;
     public bool $isOrderTicketReceipt = false;
     public bool $isShiftHandoverSlip = false;
+    public bool $isUpiQrSlip = false;
+    public ?array $receiptUpiQr = null;
 
     // Shift Handover & Summary state
     public bool $showShiftSummaryModal = false;
@@ -2416,6 +2419,8 @@ class CounterPos extends Component
         $this->isTableCheckReceipt = false;
         $this->isOrderTicketReceipt = false;
         $this->isShiftHandoverSlip = false;
+        $this->isUpiQrSlip = false;
+        $this->receiptUpiQr = null;
         if ($this->resetCustomerOnReceiptClose) {
             $this->resetWorkspaceToNewBill();
             $this->resetCustomerOnReceiptClose = false;
@@ -2487,6 +2492,10 @@ class CounterPos extends Component
         );
 
         $this->isTableCheckReceipt = true;
+        $this->isUpiQrSlip = false;
+        $this->receiptUpiQr = SystemSetting::getBool('print_upi_qr_on_receipts', true)
+            ? $this->buildPosUpiQrPayload((int) $netPaise, trim(($tabNumber ? $tabNumber . ' ' : '') . ($this->tableNumber ?: $customerName)), 136)
+            : null;
         $this->resetCustomerOnReceiptClose = false;
         $this->showReceiptModal = true;
         $this->successMessage = "Table Check generated for {$customerName} (" . ($this->tableNumber ?: 'Bar/Counter') . "). Hand to floor bearer.";
@@ -2521,9 +2530,67 @@ class CounterPos extends Component
         );
 
         $this->isTableCheckReceipt = true;
+        $this->isUpiQrSlip = false;
+        $this->receiptUpiQr = SystemSetting::getBool('print_upi_qr_on_receipts', true)
+            ? $this->buildPosUpiQrPayload((int) ($tab->net_amount_paise ?? 0), trim("{$tab->tab_number} " . ($tab->table_identifier ?: $tab->customer_name)), 136)
+            : null;
         $this->resetCustomerOnReceiptClose = false;
         $this->showReceiptModal = true;
         $this->successMessage = "Table Check generated for Tab #{$tab->tab_number} ({$tab->customer_name}). Hand to floor bearer.";
+    }
+
+    public function buildPosUpiQrPayload(int $amountPaise, ?string $note = null, int $size = 148): ?array
+    {
+        return app(\App\Domain\Finance\Services\UpiQrService::class)->renderQrPayload(
+            amountPaise: $amountPaise,
+            note: $note,
+            size: $size
+        );
+    }
+
+    public function openStandaloneUpiQrSlip(): void
+    {
+        $this->clearMessages();
+        $totalPaise = (int) round(($this->cartNet + $this->tipAmount) * 100);
+        if ($totalPaise <= 0) {
+            $this->errorMessage = 'Add items before generating a payable UPI QR slip.';
+
+            return;
+        }
+
+        $note = trim(($this->tableNumber ? $this->tableNumber . ' ' : '') . ($this->selectedMember?->membership_number ?? 'POS'));
+        $qr = $this->buildPosUpiQrPayload($totalPaise, $note, 176);
+
+        if (! $qr) {
+            $this->errorMessage = 'No Club UPI ID configured. Set it under System Settings -> Club Info or Bank Accounts.';
+
+            return;
+        }
+
+        $clubName = SystemSetting::get('club_name', config('club.name', 'Malabar Club'));
+        $counterName = $this->activeShift?->counter?->name ?? 'Counter POS';
+        $customerLabel = $this->selectedMember
+            ? trim(($this->selectedMember->person?->first_name ?? '') . ' ' . ($this->selectedMember->person?->last_name ?? '') . " ({$this->selectedMember->membership_number})")
+            : ($this->tableNumber ?: 'Counter Customer');
+
+        $this->receiptContent = sprintf(
+            "================================================\n%s\n%s\n================================================\nCustomer: %s\nCounter:  %s\nPayable:  ₹%s\nUPI ID:   %s\n------------------------------------------------",
+            str_pad(mb_substr($clubName, 0, 48), 24 + intdiv(mb_strlen(mb_substr($clubName, 0, 48)), 2), ' ', STR_PAD_LEFT),
+            '            UPI PAYMENT QR SLIP',
+            $customerLabel,
+            $counterName,
+            number_format($totalPaise / 100, 2),
+            $qr['upi_id']
+        );
+
+        $this->receiptUpiQr = $qr;
+        $this->isUpiQrSlip = true;
+        $this->isTableCheckReceipt = false;
+        $this->isOrderTicketReceipt = false;
+        $this->isShiftHandoverSlip = false;
+        $this->resetCustomerOnReceiptClose = false;
+        $this->showPaymentConfirmModal = false;
+        $this->showReceiptModal = true;
     }
 
     // ==========================================

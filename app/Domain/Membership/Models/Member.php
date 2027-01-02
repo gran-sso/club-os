@@ -31,8 +31,10 @@ class Member extends Model implements AuthenticatableContract
         'last_fee_receipt_number',
         'admission_fee_status',
         'admission_fee_paise',
+        'admission_fee_paid_paise',
         'admission_fee_receipt_number',
         'admission_fee_paid_at',
+        'admission_fee_due_date',
         'password',
         'last_login_at',
         'joined_at',
@@ -57,7 +59,9 @@ class Member extends Model implements AuthenticatableContract
         'last_login_at' => 'datetime',
         'last_fee_paid_at' => 'datetime',
         'admission_fee_paise' => 'integer',
+        'admission_fee_paid_paise' => 'integer',
         'admission_fee_paid_at' => 'datetime',
+        'admission_fee_due_date' => 'date',
     ];
 
     protected static function booted(): void
@@ -189,6 +193,16 @@ class Member extends Model implements AuthenticatableContract
         return $this->hasMany(MemberNote::class)->latest();
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(MemberAttachment::class)->latest();
+    }
+
+    public function admissionInstallments(): HasMany
+    {
+        return $this->hasMany(MemberAdmissionInstallment::class)->latest('paid_at');
+    }
+
     public function lockers(): HasMany
     {
         return $this->hasMany(\App\Domain\Facility\Models\Locker::class, 'assigned_member_id');
@@ -298,15 +312,57 @@ class Member extends Model implements AuthenticatableContract
         return $this->person?->application_form_path;
     }
 
+    public function getAdmissionFeeTargetPaiseAttribute(): int
+    {
+        if ($this->admission_fee_status === 'waived') {
+            return 0;
+        }
+
+        $explicit = (int) ($this->admission_fee_paise ?? 0);
+
+        return $explicit > 0 ? $explicit : (int) ($this->category?->admission_fee_paise ?? 0);
+    }
+
+    public function getAdmissionFeePaidAmountPaiseAttribute(): int
+    {
+        $paid = (int) ($this->admission_fee_paid_paise ?? 0);
+        if ($paid > 0) {
+            return $paid;
+        }
+
+        if ($this->admission_fee_status === 'paid') {
+            return $this->admission_fee_target_paise;
+        }
+
+        return 0;
+    }
+
+    public function getAdmissionFeeBalancePaiseAttribute(): int
+    {
+        if ($this->admission_fee_status === 'waived') {
+            return 0;
+        }
+
+        return max(0, $this->admission_fee_target_paise - $this->admission_fee_paid_amount_paise);
+    }
+
     public function hasPaidAdmissionFee(): bool
     {
-        if ($this->admission_fee_status === 'paid') {
+        if ($this->admission_fee_status === 'waived') {
             return true;
         }
 
-        // If member already had valid_until established and fee_status is not 'pending'
-        if ($this->valid_until && $this->fee_status !== 'pending' && $this->admission_fee_status !== 'waived') {
-            return true;
+        if ($this->admission_fee_status === 'partial') {
+            return false;
+        }
+
+        if ($this->admission_fee_status === 'paid') {
+            return $this->admission_fee_balance_paise === 0;
+        }
+
+        // Legacy onboarded members with valid_until established and fee_status paid
+        if ($this->valid_until && $this->fee_status !== 'pending' && $this->admission_fee_status !== 'pending') {
+            return $this->admission_fee_balance_paise === 0;
         }
 
         return false;
@@ -314,15 +370,63 @@ class Member extends Model implements AuthenticatableContract
 
     public function isAdmissionFeePending(): bool
     {
-        if ($this->hasPaidAdmissionFee() || $this->admission_fee_status === 'waived') {
+        if ($this->admission_fee_status === 'waived') {
             return false;
         }
 
-        if ($this->category && $this->category->admission_fee_paise == 0) {
+        if ($this->admission_fee_target_paise === 0) {
             return false;
         }
 
-        return $this->admission_fee_status === 'pending';
+        if ($this->admission_fee_balance_paise > 0) {
+            return true;
+        }
+
+        return in_array($this->admission_fee_status, ['pending', 'partial'], true) && ! $this->hasPaidAdmissionFee();
+    }
+
+    public function isAdmissionFeeOverdue(): bool
+    {
+        if ($this->admission_fee_balance_paise <= 0) {
+            return false;
+        }
+
+        if ($this->admission_fee_due_date !== null) {
+            return $this->admission_fee_due_date->endOfDay()->lt(now());
+        }
+
+        return in_array($this->admission_fee_status, ['pending', 'partial'], true);
+    }
+
+    /**
+     * Evaluate AGM voting eligibility considering standing, category rights, and dues/admission arrears.
+     *
+     * @return array{eligible: bool, reasons: array<int, string>}
+     */
+    public function isEligibleToVote(): array
+    {
+        $reasons = [];
+
+        if ($this->status !== MemberStatus::ACTIVE) {
+            $reasons[] = 'Membership status is ' . ucfirst((string) ($this->status?->value ?? $this->status));
+        }
+
+        if (! ($this->category?->has_voting_rights ?? false)) {
+            $reasons[] = 'Category (' . ($this->category?->name ?? 'Standard') . ') does not carry voting rights';
+        }
+
+        if ($this->admission_fee_balance_paise > 0) {
+            $reasons[] = 'Admission fee balance overdue (₹' . number_format($this->admission_fee_balance_paise / 100, 2) . ')';
+        }
+
+        if ($this->fee_status === 'pending' || ($this->valid_until !== null && $this->valid_until->endOfDay()->lt(now()))) {
+            $reasons[] = 'Annual subscription dues pending/expired';
+        }
+
+        return [
+            'eligible' => empty($reasons),
+            'reasons' => $reasons,
+        ];
     }
 
     public function hasPaidFee(): bool

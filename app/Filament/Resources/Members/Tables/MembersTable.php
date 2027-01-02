@@ -80,6 +80,21 @@ class MembersTable
                     ->badge()
                     ->color('info')
                     ->default('No card'),
+                \Filament\Tables\Columns\TextColumn::make('admission_balance')
+                    ->label('Adm. Due')
+                    ->badge()
+                    ->state(fn (Member $record): string => $record->admission_fee_balance_paise > 0
+                        ? '₹' . number_format($record->admission_fee_balance_paise / 100, 0)
+                        : 'Settled')
+                    ->color(fn (Member $record): string => $record->admission_fee_balance_paise > 0 ? 'danger' : 'success'),
+                \Filament\Tables\Columns\TextColumn::make('voting_status')
+                    ->label('AGM Vote')
+                    ->badge()
+                    ->state(fn (Member $record): string => $record->isEligibleToVote()['eligible'] ? 'Eligible' : 'Blocked')
+                    ->color(fn (Member $record): string => $record->isEligibleToVote()['eligible'] ? 'success' : 'danger')
+                    ->tooltip(fn (Member $record): ?string => ! empty($record->isEligibleToVote()['reasons'])
+                        ? implode('; ', $record->isEligibleToVote()['reasons'])
+                        : 'Good standing — eligible to vote'),
                 \Filament\Tables\Columns\TextColumn::make('valid_until')
                     ->label('Valid Until')
                     ->date('d M Y')
@@ -98,6 +113,44 @@ class MembersTable
                     ->relationship('category', 'name')
                     ->searchable()
                     ->preload(),
+                \Filament\Tables\Filters\SelectFilter::make('dormancy')
+                    ->label('Prolonged Inactivity')
+                    ->options([
+                        '90' => 'Inactive 90+ Days',
+                        '180' => 'Inactive 180+ Days (6 Months)',
+                        '365' => 'Inactive 365+ Days (1 Year)',
+                    ])
+                    ->query(function ($query, array $data) {
+                        if (empty($data['value'])) {
+                            return $query;
+                        }
+                        $ids = app(\App\Domain\Membership\Services\MemberService::class)->dormantMemberIds((int) $data['value']);
+
+                        return empty($ids) ? $query->whereRaw('1 = 0') : $query->whereIn('members.id', $ids);
+                    }),
+                \Filament\Tables\Filters\SelectFilter::make('governance_dues')
+                    ->label('Overdue & AGM Voting')
+                    ->options([
+                        'admission_overdue' => 'Admission Fee Overdue / Partial Balance',
+                        'voting_blocked' => 'Not Eligible to Vote (Arrears / Inactive)',
+                        'voting_eligible' => 'AGM Eligible Voters Only',
+                    ])
+                    ->query(function ($query, array $data) {
+                        $val = $data['value'] ?? null;
+                        if (empty($val)) {
+                            return $query;
+                        }
+                        $matchingIds = Member::with('category')->get()->filter(function (Member $m) use ($val): bool {
+                            return match ($val) {
+                                'admission_overdue' => $m->admission_fee_balance_paise > 0,
+                                'voting_blocked' => ! $m->isEligibleToVote()['eligible'],
+                                'voting_eligible' => $m->isEligibleToVote()['eligible'],
+                                default => true,
+                            };
+                        })->pluck('id')->all();
+
+                        return empty($matchingIds) ? $query->whereRaw('1 = 0') : $query->whereIn('members.id', $matchingIds);
+                    }),
             ])
             ->recordUrl(fn (Member $record): string => MemberResource::getUrl('view', ['record' => $record]))
             ->recordActions([

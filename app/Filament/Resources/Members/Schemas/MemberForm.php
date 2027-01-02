@@ -7,6 +7,7 @@ use App\Domain\Membership\Models\MembershipCategory;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -329,6 +330,60 @@ class MemberForm
                             ->rows(3)
                             ->placeholder('Special committee remarks, table preferences, or administrative notes.')
                             ->columnSpanFull(),
+
+                        Repeater::make('attachments')
+                            ->label('Additional Profile Attachments (Optional)')
+                            ->relationship('attachments')
+                            ->defaultItems(0)
+                            ->addActionLabel('Add Attachment')
+                            ->columnSpanFull()
+                            ->schema([
+                                Grid::make(2)->schema([
+                                    TextInput::make('title')
+                                        ->label('Document Title')
+                                        ->required()
+                                        ->maxLength(150)
+                                        ->placeholder('e.g. Company Authorization Letter / Medical Certificate'),
+
+                                    Select::make('category')
+                                        ->label('Document Category')
+                                        ->options([
+                                            'general' => 'General Attachment',
+                                            'kyc' => 'Identity / KYC',
+                                            'application' => 'Application / Form',
+                                            'legal' => 'Legal / Committee NOC',
+                                            'family' => 'Family / Dependent Proof',
+                                            'medical' => 'Medical / Fitness',
+                                            'corporate' => 'Corporate Authorization',
+                                        ])
+                                        ->default('general')
+                                        ->required(),
+                                ]),
+
+                                FileUpload::make('file_path')
+                                    ->label('File Upload')
+                                    ->disk('local')
+                                    ->directory('documents/members/attachments')
+                                    ->acceptedFileTypes([
+                                        'application/pdf',
+                                        'image/jpeg',
+                                        'image/png',
+                                        'image/webp',
+                                        'application/msword',
+                                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                                    ])
+                                    ->maxSize(10240)
+                                    ->required()
+                                    ->downloadable()
+                                    ->openable()
+                                    ->storeFileNamesIn('original_filename')
+                                    ->columnSpanFull(),
+
+                                Textarea::make('notes')
+                                    ->label('Attachment Notes (Optional)')
+                                    ->rows(1)
+                                    ->columnSpanFull(),
+                            ]),
                     ]),
 
                 // 7. MEMBERSHIP CLASSIFICATION
@@ -501,13 +556,13 @@ class MemberForm
                             ->visible(fn ($get) => (bool) $get('collect_initial_fee') && ! (bool) $get('historical_fees_already_paid'))
                             ->schema([
                                 TextInput::make('admission_fee_amount_rupees')
-                                    ->label('One-Time Admission Fee (₹)')
+                                    ->label('Admission Fee Paid Now (₹)')
                                     ->numeric()
                                     ->minValue(0)
                                     ->default(0)
                                     ->prefix('₹')
                                     ->required(fn ($get) => (bool) $get('collect_initial_fee') && ! (bool) $get('historical_fees_already_paid'))
-                                    ->helperText('One-time joining fee paid once upon admission.'),
+                                    ->helperText('Enter full category joining fee or initial installment paid today (balance remains tracked as overdue).'),
 
                                 TextInput::make('annual_fee_amount_rupees')
                                     ->label('First-Year Annual Fee (₹)')
@@ -518,6 +573,12 @@ class MemberForm
                                     ->required(fn ($get) => (bool) $get('collect_initial_fee') && ! (bool) $get('historical_fees_already_paid'))
                                     ->helperText('Yearly subscription charge for Year 1 (₹0 if category is exempt).'),
                             ]),
+
+                        DatePicker::make('admission_fee_due_date')
+                            ->label('Admission Balance Due Date (If Paying Partial Installment)')
+                            ->nullable()
+                            ->visible(fn ($get) => (bool) $get('collect_initial_fee') && ! (bool) $get('historical_fees_already_paid'))
+                            ->helperText('Optional due date when member pays only part of the admission fee on joining.'),
 
                         Grid::make(2)
                             ->visible(fn ($get) => (bool) $get('collect_initial_fee') && ! (bool) $get('historical_fees_already_paid'))
