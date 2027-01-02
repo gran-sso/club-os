@@ -133,6 +133,36 @@
                     'title' => 'Kerala Excise (FL-4)',
                     'desc' => 'Opening, KSBC receipts, sales & closing in Bottles + Bulk Litres (BL)',
                 ],
+                'trial_balance' => [
+                    'number' => '10',
+                    'icon' => '⚖️',
+                    'title' => 'Trial Balance',
+                    'desc' => 'Period debits/credits and cumulative closing balances across all GL heads',
+                ],
+                'balance_sheet' => [
+                    'number' => '11',
+                    'icon' => '🏛️',
+                    'title' => 'Balance Sheet',
+                    'desc' => 'Statement of Assets, Liabilities, Corpus Reserves & Accumulated Surplus',
+                ],
+                'account_ledger' => [
+                    'number' => '12',
+                    'icon' => '📖',
+                    'title' => 'Account Ledger Book',
+                    'desc' => 'Account-wise chronological statement with running Dr/Cr balances',
+                ],
+                'cash_bank_book' => [
+                    'number' => '13',
+                    'icon' => '🏦',
+                    'title' => 'Cash & Bank Book',
+                    'desc' => 'Daily Cash-in-Hand (1010) and Bank (1020) opening, inflows & outflows',
+                ],
+                'gst_summary' => [
+                    'number' => '14',
+                    'icon' => '🧾',
+                    'title' => 'GST Tax Summary',
+                    'desc' => 'Tax-slab Output GST vs Purchase Input Tax Credit & Net 2030 liability',
+                ],
             ];
             $isMoreReportActive = array_key_exists($activeTab, $secondaryReports);
             $activeMoreReport = $isMoreReportActive ? $secondaryReports[$activeTab] : null;
@@ -1116,6 +1146,221 @@
         @endif
 
         <!-- TAB 8: DEPARTMENTAL & OVERALL PROFIT AND LOSS -->
+        @if($activeTab === 'trial_balance')
+            @php $tb = $trialBalanceReport; $sum = $tb['summary'] ?? []; @endphp
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+                <div class="p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">Trial Balance</h3>
+                        <p class="text-xs text-slate-500">Period {{ $startDate }} to {{ $endDate }} • Status:
+                            <span class="font-bold {{ ($sum['is_balanced'] ?? true) ? 'text-emerald-700' : 'text-rose-700' }}">
+                                {{ ($sum['is_balanced'] ?? true) ? 'BALANCED' : 'VARIANCE DETECTED' }}
+                            </span>
+                        </p>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-[11px] uppercase font-bold text-slate-600">
+                            <tr>
+                                <th class="px-4 py-2.5">Code</th>
+                                <th class="px-4 py-2.5">Account Head</th>
+                                <th class="px-4 py-2.5">Type</th>
+                                <th class="px-4 py-2.5 text-right">Period Debit (₹)</th>
+                                <th class="px-4 py-2.5 text-right">Period Credit (₹)</th>
+                                <th class="px-4 py-2.5 text-right">Closing Debit (₹)</th>
+                                <th class="px-4 py-2.5 text-right">Closing Credit (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($tb['items'] ?? [] as $row)
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-4 py-2 font-mono font-bold">{{ $row['code'] }}</td>
+                                    <td class="px-4 py-2 font-semibold text-slate-900">{{ $row['name'] }}</td>
+                                    <td class="px-4 py-2 uppercase text-[10px] font-bold text-slate-500">{{ $row['type'] }}</td>
+                                    <td class="px-4 py-2 text-right font-mono">{{ $row['period_debit_paise'] > 0 ? number_format($row['period_debit_paise'] / 100, 2) : '—' }}</td>
+                                    <td class="px-4 py-2 text-right font-mono">{{ $row['period_credit_paise'] > 0 ? number_format($row['period_credit_paise'] / 100, 2) : '—' }}</td>
+                                    <td class="px-4 py-2 text-right font-mono font-bold">{{ $row['closing_debit_paise'] > 0 ? number_format($row['closing_debit_paise'] / 100, 2) : '—' }}</td>
+                                    <td class="px-4 py-2 text-right font-mono font-bold">{{ $row['closing_credit_paise'] > 0 ? number_format($row['closing_credit_paise'] / 100, 2) : '—' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot class="bg-amber-50 border-t-2 border-slate-900 font-black">
+                            <tr>
+                                <td colspan="3" class="px-4 py-3 uppercase">Trial Balance Totals</td>
+                                <td class="px-4 py-3 text-right font-mono">₹{{ number_format(($sum['total_period_debits_paise'] ?? 0) / 100, 2) }}</td>
+                                <td class="px-4 py-3 text-right font-mono">₹{{ number_format(($sum['total_period_credits_paise'] ?? 0) / 100, 2) }}</td>
+                                <td class="px-4 py-3 text-right font-mono">₹{{ number_format(($sum['total_closing_debits_paise'] ?? 0) / 100, 2) }}</td>
+                                <td class="px-4 py-3 text-right font-mono">₹{{ number_format(($sum['total_closing_credits_paise'] ?? 0) / 100, 2) }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+        @elseif($activeTab === 'balance_sheet')
+            @php $bs = $balanceSheetReport; $bsSum = $bs['summary'] ?? []; @endphp
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                        <h3 class="text-sm font-extrabold text-slate-900 uppercase">Assets (As of {{ $endDate }})</h3>
+                        <span class="font-mono font-black text-emerald-700">₹{{ number_format(($bsSum['total_assets_paise'] ?? 0) / 100, 2) }}</span>
+                    </div>
+                    <div class="divide-y divide-slate-100 text-xs">
+                        @foreach ($bs['assets'] ?? [] as $a)
+                            <div class="px-4 py-2.5 flex justify-between">
+                                <span><span class="font-mono font-bold text-slate-500 mr-1.5">{{ $a['code'] }}</span> {{ $a['name'] }}</span>
+                                <span class="font-mono font-bold">₹{{ number_format($a['amount_paise'] / 100, 2) }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                        <h3 class="text-sm font-extrabold text-slate-900 uppercase">Liabilities, Corpus &amp; Surplus</h3>
+                        <span class="font-mono font-black text-indigo-700">₹{{ number_format(($bsSum['total_liabilities_and_equity_paise'] ?? 0) / 100, 2) }}</span>
+                    </div>
+                    <div class="divide-y divide-slate-100 text-xs">
+                        @foreach ($bs['liabilities'] ?? [] as $l)
+                            <div class="px-4 py-2.5 flex justify-between">
+                                <span><span class="font-mono font-bold text-slate-500 mr-1.5">{{ $l['code'] }}</span> {{ $l['name'] }}</span>
+                                <span class="font-mono font-bold">₹{{ number_format($l['amount_paise'] / 100, 2) }}</span>
+                            </div>
+                        @endforeach
+                        @foreach ($bs['equity'] ?? [] as $e)
+                            <div class="px-4 py-2.5 flex justify-between bg-slate-50/50">
+                                <span><span class="font-mono font-bold text-slate-500 mr-1.5">{{ $e['code'] }}</span> {{ $e['name'] }}</span>
+                                <span class="font-mono font-bold">₹{{ number_format($e['amount_paise'] / 100, 2) }}</span>
+                            </div>
+                        @endforeach
+                        <div class="px-4 py-2.5 flex justify-between bg-amber-50/60 font-bold">
+                            <span>Accumulated Income Surplus / (Deficit)</span>
+                            <span class="font-mono">₹{{ number_format(($bs['current_net_surplus_paise'] ?? 0) / 100, 2) }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        @elseif($activeTab === 'account_ledger')
+            @php $gl = $ledgerStatementReport; @endphp
+            <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
+                    <div class="flex items-center gap-2">
+                        <label class="font-bold text-slate-700">Select GL Account:</label>
+                        <select wire:model="ledgerAccountId" wire:change="refreshReports" class="rounded-xl border-slate-300 text-xs py-2">
+                            @foreach ($this->glAccounts as $acct)
+                                <option value="{{ $acct->id }}">{{ $acct->code }} — {{ $acct->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="flex gap-4 font-mono font-bold">
+                        <span>Opening: ₹{{ number_format(($gl['opening_abs_paise'] ?? 0) / 100, 2) }} {{ $gl['opening_side'] ?? 'Dr' }}</span>
+                        <span class="text-emerald-700">Closing: ₹{{ number_format(($gl['closing_abs_paise'] ?? 0) / 100, 2) }} {{ $gl['closing_side'] ?? 'Dr' }}</span>
+                    </div>
+                </div>
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-100 text-[11px] uppercase font-bold text-slate-600">
+                            <tr>
+                                <th class="px-3 py-2">Date</th>
+                                <th class="px-3 py-2">Journal #</th>
+                                <th class="px-3 py-2">Particulars</th>
+                                <th class="px-3 py-2 text-right">Debit (₹)</th>
+                                <th class="px-3 py-2 text-right">Credit (₹)</th>
+                                <th class="px-3 py-2 text-right">Balance</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse ($gl['entries'] ?? [] as $e)
+                                <tr>
+                                    <td class="px-3 py-2 font-mono">{{ $e['business_date'] }}</td>
+                                    <td class="px-3 py-2 font-mono font-bold">{{ $e['journal_number'] }}</td>
+                                    <td class="px-3 py-2">{{ $e['narration'] ?: $e['description'] }}</td>
+                                    <td class="px-3 py-2 text-right font-mono">{{ $e['debit_paise'] > 0 ? number_format($e['debit_paise'] / 100, 2) : '—' }}</td>
+                                    <td class="px-3 py-2 text-right font-mono">{{ $e['credit_paise'] > 0 ? number_format($e['credit_paise'] / 100, 2) : '—' }}</td>
+                                    <td class="px-3 py-2 text-right font-mono font-bold">₹{{ number_format($e['running_abs_paise'] / 100, 2) }} {{ $e['running_side'] }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">No ledger movements in selected period.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        @elseif($activeTab === 'cash_bank_book')
+            @php $cb = $cashBankBookReport; $cashB = $cb['cash_book'] ?? []; $bankB = $cb['bank_book'] ?? []; @endphp
+            <div class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
+                        <h3 class="text-sm font-extrabold text-slate-900">Cash in Hand Book (1010)</h3>
+                        <div class="flex justify-between"><span>Opening Balance:</span><span class="font-mono font-bold">₹{{ number_format(($cashB['opening_abs_paise'] ?? 0) / 100, 2) }} {{ $cashB['opening_side'] ?? 'Dr' }}</span></div>
+                        <div class="flex justify-between text-emerald-700"><span>(+) Total Cash Receipts (Dr):</span><span class="font-mono font-bold">₹{{ number_format(($cashB['period_debit_paise'] ?? 0) / 100, 2) }}</span></div>
+                        <div class="flex justify-between text-rose-700"><span>(-) Total Cash Payments / Deposits (Cr):</span><span class="font-mono font-bold">₹{{ number_format(($cashB['period_credit_paise'] ?? 0) / 100, 2) }}</span></div>
+                        <div class="flex justify-between border-t border-slate-200 pt-2 font-black text-sm"><span>Closing Cash Balance:</span><span class="font-mono">₹{{ number_format(($cashB['closing_abs_paise'] ?? 0) / 100, 2) }} {{ $cashB['closing_side'] ?? 'Dr' }}</span></div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
+                        <h3 class="text-sm font-extrabold text-slate-900">Bank &amp; Clearing Book (1020)</h3>
+                        <div class="flex justify-between"><span>Opening Balance:</span><span class="font-mono font-bold">₹{{ number_format(($bankB['opening_abs_paise'] ?? 0) / 100, 2) }} {{ $bankB['opening_side'] ?? 'Dr' }}</span></div>
+                        <div class="flex justify-between text-emerald-700"><span>(+) Total Bank Inflows / UPI (Dr):</span><span class="font-mono font-bold">₹{{ number_format(($bankB['period_debit_paise'] ?? 0) / 100, 2) }}</span></div>
+                        <div class="flex justify-between text-rose-700"><span>(-) Total Bank Payouts / Withdrawals (Cr):</span><span class="font-mono font-bold">₹{{ number_format(($bankB['period_credit_paise'] ?? 0) / 100, 2) }}</span></div>
+                        <div class="flex justify-between border-t border-slate-200 pt-2 font-black text-sm"><span>Closing Bank Balance:</span><span class="font-mono">₹{{ number_format(($bankB['closing_abs_paise'] ?? 0) / 100, 2) }} {{ $bankB['closing_side'] ?? 'Dr' }}</span></div>
+                    </div>
+                </div>
+            </div>
+
+        @elseif($activeTab === 'gst_summary')
+            @php $gst = $gstSummaryReport; $gSum = $gst['summary'] ?? []; @endphp
+            <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 text-xs">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">Statutory GST Tax Summary</h3>
+                        <p class="text-slate-500">Output GST collected across POS slabs vs Input Tax Credit on Purchase Receipts.</p>
+                    </div>
+                    <div class="px-4 py-2 rounded-xl bg-amber-50 border border-amber-200 font-mono font-black text-amber-950">
+                        Net GST Payable: ₹{{ number_format(($gSum['net_gst_payable_paise'] ?? 0) / 100, 2) }}
+                    </div>
+                </div>
+                <table class="w-full text-left border border-slate-200 rounded-xl overflow-hidden">
+                    <thead class="bg-slate-100 text-[11px] uppercase font-bold text-slate-600">
+                        <tr>
+                            <th class="px-4 py-2">GST Rate Slab</th>
+                            <th class="px-4 py-2 text-right">Bills</th>
+                            <th class="px-4 py-2 text-right">Taxable Value (₹)</th>
+                            <th class="px-4 py-2 text-right">Output GST (₹)</th>
+                            <th class="px-4 py-2 text-right">Gross Billed (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($gst['output_slabs'] ?? [] as $slab)
+                            <tr>
+                                <td class="px-4 py-2 font-mono font-bold">{{ $slab['tax_percent'] }}% GST</td>
+                                <td class="px-4 py-2 text-right font-mono">{{ $slab['bills_count'] }}</td>
+                                <td class="px-4 py-2 text-right font-mono">₹{{ number_format($slab['taxable_paise'] / 100, 2) }}</td>
+                                <td class="px-4 py-2 text-right font-mono font-bold">₹{{ number_format($slab['gst_paise'] / 100, 2) }}</td>
+                                <td class="px-4 py-2 text-right font-mono">₹{{ number_format($slab['gross_paise'] / 100, 2) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="text-[10px] font-bold uppercase text-slate-500">Output GST Collected</div>
+                        <div class="text-base font-black font-mono">₹{{ number_format(($gSum['total_output_gst_paise'] ?? 0) / 100, 2) }}</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <div class="text-[10px] font-bold uppercase text-emerald-700">Input Tax on Purchases</div>
+                        <div class="text-base font-black font-mono text-emerald-950">₹{{ number_format(($gSum['total_input_gst_paise'] ?? 0) / 100, 2) }}</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+                        <div class="text-[10px] font-bold uppercase text-indigo-700">GL 2030 Closing Balance</div>
+                        <div class="text-base font-black font-mono text-indigo-950">₹{{ number_format(($gSum['gl_2030_closing_paise'] ?? 0) / 100, 2) }}</div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         @if($activeTab === 'pnl')
             <div class="space-y-6">
                 <!-- Subledger & Balance Sheet Reconciliations Cards -->

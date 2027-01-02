@@ -181,6 +181,13 @@ class ProductionBootstrapSeeder extends Seeder
             ['code' => '5430', 'name' => 'Excise Bar License & Statutory Permit Fees', 'type' => AccountType::EXPENSE, 'is_system' => false, 'category' => 'Statutory & Professional', 'description' => 'FL-4 license renewal and annual state excise fees'],
             ['code' => '5440', 'name' => 'Statutory Audit & Legal Accounting Fees', 'type' => AccountType::EXPENSE, 'is_system' => false, 'category' => 'Statutory & Professional', 'description' => 'Chartered accountant audit fees and compliance filing'],
             ['code' => '5450', 'name' => 'Bank Charges & Card Terminal MDR Fees', 'type' => AccountType::EXPENSE, 'is_system' => false, 'category' => 'Finance & Bank Charges', 'description' => 'POS machine merchant discount rates, SMS charges, and cheque fees'],
+            ['code' => '1040', 'name' => 'Fixed Deposits & Corpus Investments', 'type' => AccountType::ASSET, 'is_system' => false, 'category' => 'Investments & Reserves', 'description' => 'Bank fixed deposits and earmarked club corpus investments'],
+            ['code' => '1110', 'name' => 'Deposits & Advances Recoverable', 'type' => AccountType::ASSET, 'is_system' => false, 'category' => 'Current Assets', 'description' => 'Utility security deposits, vendor advances, and recoverable staff advances'],
+            ['code' => '2050', 'name' => 'TDS & Statutory Dues Payable', 'type' => AccountType::LIABILITY, 'is_system' => false, 'category' => 'Statutory Liabilities', 'description' => 'Income tax TDS deducted at source and statutory remittances payable'],
+            ['code' => '3020', 'name' => 'Surplus / (Deficit) Carried Forward', 'type' => AccountType::EQUITY, 'is_system' => true, 'category' => 'Capital & Reserves', 'description' => 'Accumulated club income surplus or deficit carried forward'],
+            ['code' => '4060', 'name' => 'Hall Hire, Events & Miscellaneous Income', 'type' => AccountType::REVENUE, 'is_system' => false, 'category' => 'Operating Revenue', 'description' => 'Banquet hall rent, event fees, and miscellaneous club receipts'],
+            ['code' => '4070', 'name' => 'Interest Received & Bank Yield', 'type' => AccountType::REVENUE, 'is_system' => false, 'category' => 'Non-Operating Revenue', 'description' => 'Bank FD interest, savings interest, and investment returns'],
+            ['code' => '5460', 'name' => 'Kitchen Gas, Firewood & Dining Utilities', 'type' => AccountType::EXPENSE, 'is_system' => false, 'category' => 'Direct Operating Costs', 'description' => 'Commercial LPG cylinders and kitchen cooking fuel expenses'],
         ];
         foreach ($accounts as $acc) {
             Account::updateOrCreate(['code' => $acc['code']], $acc);

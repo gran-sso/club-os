@@ -43,6 +43,12 @@ class FinancialReportsPage extends Page
     public array $payablesReport = [];
     public array $pnl = [];
     public array $recon = [];
+    public array $trialBalanceReport = [];
+    public array $balanceSheetReport = [];
+    public array $ledgerStatementReport = [];
+    public array $cashBankBookReport = [];
+    public array $gstSummaryReport = [];
+    public ?int $ledgerAccountId = null;
 
     public static function canAccess(): bool
     {
@@ -59,7 +65,14 @@ class FinancialReportsPage extends Page
     {
         $this->startDate = now()->startOfMonth()->toDateString();
         $this->endDate = now()->endOfMonth()->toDateString();
+        $this->ledgerAccountId = \App\Domain\Finance\Models\Account::where('code', '1010')->value('id')
+            ?? \App\Domain\Finance\Models\Account::orderBy('code')->value('id');
         $this->refreshReports();
+    }
+
+    public function getGlAccountsProperty()
+    {
+        return \App\Domain\Finance\Models\Account::where('is_active', true)->orderBy('code')->get();
     }
 
     public function setActiveTab(string $tab): void
@@ -148,6 +161,27 @@ class FinancialReportsPage extends Page
 
             case 'payables':
                 $this->payablesReport = $service->getOutstandingPayablesAndExceptionsReport();
+                break;
+
+            case 'trial_balance':
+                $this->trialBalanceReport = $service->getTrialBalance($this->startDate, $this->endDate);
+                break;
+
+            case 'balance_sheet':
+                $this->balanceSheetReport = $service->getBalanceSheet($this->endDate);
+                break;
+
+            case 'account_ledger':
+                $acctId = $this->ledgerAccountId ?: (\App\Domain\Finance\Models\Account::where('code', '1010')->value('id') ?? 1);
+                $this->ledgerStatementReport = $service->getAccountLedgerStatement((int) $acctId, $this->startDate, $this->endDate);
+                break;
+
+            case 'cash_bank_book':
+                $this->cashBankBookReport = $service->getCashAndBankBook($this->startDate, $this->endDate);
+                break;
+
+            case 'gst_summary':
+                $this->gstSummaryReport = $service->getGstSummaryReport($this->startDate, $this->endDate);
                 break;
 
             case 'pnl':
@@ -352,6 +386,76 @@ class FinancialReportsPage extends Page
                     fputcsv($handle, ['Digital Gateway Unposted Captures', "{$data['gateway_exceptions']['unposted_count']} Unposted", '₹' . number_format($data['gateway_exceptions']['total_unposted_paise'] / 100, 2)]);
                     fputcsv($handle, ['Upcoming Accommodation Pending Deposits', "{$data['accommodation_pending']['pending_rooms_count']} Rooms", '₹' . number_format($data['accommodation_pending']['pending_amount_paise'] / 100, 2)]);
                     fputcsv($handle, ['General Ledger Balance (Debits === Credits)', $data['general_ledger']['is_balanced'] ? 'PERFECTLY BALANCED' : 'VARIANCE', '₹' . number_format($data['general_ledger']['difference_paise'] / 100, 2)]);
+                    break;
+
+                case 'trial_balance':
+                    $data = $service->getTrialBalance($start, $end);
+                    fputcsv($handle, ['TRIAL BALANCE STATEMENT']);
+                    fputcsv($handle, ['Code', 'GL Account', 'Type', 'Period Debit (₹)', 'Period Credit (₹)', 'Closing Debit (₹)', 'Closing Credit (₹)']);
+                    foreach ($data['items'] as $r) {
+                        fputcsv($handle, [
+                            $r['code'], $r['name'], strtoupper($r['type']),
+                            number_format($r['period_debit_paise'] / 100, 2),
+                            number_format($r['period_credit_paise'] / 100, 2),
+                            number_format($r['closing_debit_paise'] / 100, 2),
+                            number_format($r['closing_credit_paise'] / 100, 2),
+                        ]);
+                    }
+                    fputcsv($handle, ['TOTALS', '', '', number_format($data['summary']['total_period_debits_paise'] / 100, 2), number_format($data['summary']['total_period_credits_paise'] / 100, 2), number_format($data['summary']['total_closing_debits_paise'] / 100, 2), number_format($data['summary']['total_closing_credits_paise'] / 100, 2)]);
+                    break;
+
+                case 'balance_sheet':
+                    $data = $service->getBalanceSheet($end);
+                    fputcsv($handle, ['CLUB BALANCE SHEET AS OF ' . $end]);
+                    fputcsv($handle, ['Section', 'Code', 'Account Head', 'Amount (₹)']);
+                    foreach ($data['assets'] as $a) {
+                        fputcsv($handle, ['ASSET', $a['code'], $a['name'], number_format($a['amount_paise'] / 100, 2)]);
+                    }
+                    fputcsv($handle, ['TOTAL ASSETS', '', '', number_format($data['summary']['total_assets_paise'] / 100, 2)]);
+                    foreach ($data['liabilities'] as $l) {
+                        fputcsv($handle, ['LIABILITY', $l['code'], $l['name'], number_format($l['amount_paise'] / 100, 2)]);
+                    }
+                    foreach ($data['equity'] as $e) {
+                        fputcsv($handle, ['CORPUS & EQUITY', $e['code'], $e['name'], number_format($e['amount_paise'] / 100, 2)]);
+                    }
+                    fputcsv($handle, ['SURPLUS / (DEFICIT)', 'P&L', 'Cumulative Net Surplus', number_format($data['current_net_surplus_paise'] / 100, 2)]);
+                    fputcsv($handle, ['TOTAL LIABILITIES & EQUITY', '', '', number_format($data['summary']['total_liabilities_and_equity_paise'] / 100, 2)]);
+                    break;
+
+                case 'account_ledger':
+                    $acctId = $this->ledgerAccountId ?: (\App\Domain\Finance\Models\Account::where('code', '1010')->value('id') ?? 1);
+                    $data = $service->getAccountLedgerStatement((int) $acctId, $start, $end);
+                    fputcsv($handle, ['ACCOUNT LEDGER STATEMENT: ' . $data['account']['code'] . ' — ' . $data['account']['name']]);
+                    fputcsv($handle, ['Opening Balance', number_format($data['opening_abs_paise'] / 100, 2) . ' ' . $data['opening_side']]);
+                    fputcsv($handle, ['Date', 'Journal #', 'Description', 'Narration', 'Debit (₹)', 'Credit (₹)', 'Running Balance']);
+                    foreach ($data['entries'] as $e) {
+                        fputcsv($handle, [
+                            $e['business_date'], $e['journal_number'], $e['description'], $e['narration'],
+                            number_format($e['debit_paise'] / 100, 2), number_format($e['credit_paise'] / 100, 2),
+                            number_format($e['running_abs_paise'] / 100, 2) . ' ' . $e['running_side'],
+                        ]);
+                    }
+                    fputcsv($handle, ['Closing Balance', number_format($data['closing_abs_paise'] / 100, 2) . ' ' . $data['closing_side']]);
+                    break;
+
+                case 'cash_bank_book':
+                    $data = $service->getCashAndBankBook($start, $end);
+                    fputcsv($handle, ['CASH & BANK BOOK SUMMARY']);
+                    fputcsv($handle, ['Book', 'Opening', 'Total Inflows (Dr)', 'Total Outflows (Cr)', 'Closing']);
+                    fputcsv($handle, ['Cash in Hand (1010)', number_format($data['cash_book']['opening_abs_paise'] / 100, 2) . ' ' . $data['cash_book']['opening_side'], number_format($data['cash_book']['period_debit_paise'] / 100, 2), number_format($data['cash_book']['period_credit_paise'] / 100, 2), number_format($data['cash_book']['closing_abs_paise'] / 100, 2) . ' ' . $data['cash_book']['closing_side']]);
+                    fputcsv($handle, ['Bank Clearing (1020)', number_format($data['bank_book']['opening_abs_paise'] / 100, 2) . ' ' . $data['bank_book']['opening_side'], number_format($data['bank_book']['period_debit_paise'] / 100, 2), number_format($data['bank_book']['period_credit_paise'] / 100, 2), number_format($data['bank_book']['closing_abs_paise'] / 100, 2) . ' ' . $data['bank_book']['closing_side']]);
+                    break;
+
+                case 'gst_summary':
+                    $data = $service->getGstSummaryReport($start, $end);
+                    fputcsv($handle, ['GST TAX SUMMARY REPORT']);
+                    fputcsv($handle, ['GST Slab (%)', 'Bills Count', 'Taxable Value (₹)', 'Output GST (₹)', 'Gross Sales (₹)']);
+                    foreach ($data['output_slabs'] as $s) {
+                        fputcsv($handle, [$s['tax_percent'] . '%', $s['bills_count'], number_format($s['taxable_paise'] / 100, 2), number_format($s['gst_paise'] / 100, 2), number_format($s['gross_paise'] / 100, 2)]);
+                    }
+                    fputcsv($handle, ['Total Output GST', '', number_format($data['summary']['total_taxable_paise'] / 100, 2), number_format($data['summary']['total_output_gst_paise'] / 100, 2), number_format($data['summary']['total_gross_sales_paise'] / 100, 2)]);
+                    fputcsv($handle, ['Input GST Credit (Purchases)', number_format($data['summary']['total_input_gst_paise'] / 100, 2)]);
+                    fputcsv($handle, ['Net GST Payable', number_format($data['summary']['net_gst_payable_paise'] / 100, 2)]);
                     break;
 
                 case 'pnl':

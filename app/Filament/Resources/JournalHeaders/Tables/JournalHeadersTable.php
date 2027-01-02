@@ -2,7 +2,11 @@
 
 namespace App\Filament\Resources\JournalHeaders\Tables;
 
+use App\Domain\Finance\Services\AccountingDaybookService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -94,6 +98,51 @@ class JournalHeadersTable
                             'journal' => $record,
                             'lines' => $lines,
                         ]);
+                    }),
+
+                Action::make('reverseJournal')
+                    ->label('Reverse')
+                    ->icon(Heroicon::OutlinedArrowUturnLeft)
+                    ->color('danger')
+                    ->visible(fn ($record): bool => (bool) (
+                        auth()->user()?->hasAnyClubPermission(['journals.reverse', 'journals.manage'])
+                        && ! $record->isReversed()
+                        && $record->source_type !== 'journal_reversal'
+                        && $record->source_type !== 'voucher_reversal'
+                    ))
+                    ->modalHeading(fn ($record): string => "Reverse Journal {$record->journal_number}")
+                    ->modalDescription('Posts a linked contra-sign reversal journal in an open accounting period without modifying immutable history.')
+                    ->form([
+                        DatePicker::make('reversal_date')
+                            ->label('Reversal Posting Date')
+                            ->default(now()->toDateString())
+                            ->required(),
+                        TextInput::make('reason')
+                            ->label('Reason for Reversal')
+                            ->required()
+                            ->maxLength(240),
+                    ])
+                    ->action(function ($record, array $data, Action $action): void {
+                        try {
+                            $rev = app(AccountingDaybookService::class)->reverseStandaloneJournal(
+                                journal: $record,
+                                reason: (string) $data['reason'],
+                                reversalDate: (string) $data['reversal_date'],
+                                actor: auth()->user(),
+                            );
+                            Notification::make()
+                                ->title('Journal Reversed')
+                                ->body("Posted reversal journal {$rev->journal_number}.")
+                                ->success()
+                                ->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Reversal Blocked')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                            $action->halt();
+                        }
                     }),
             ]);
     }

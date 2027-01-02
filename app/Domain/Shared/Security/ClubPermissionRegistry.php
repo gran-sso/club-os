@@ -484,6 +484,26 @@ final class ClubPermissionRegistry
                 'default_roles' => ['manager', 'accountant'],
                 'sensitive' => true,
             ],
+            'journals.reverse' => [
+                'group' => 'finance',
+                'label' => 'Reverse Posted Vouchers & Journals',
+                'description' => 'Authorize linked reversal entries in an open period to safely correct accounting mistakes without deleting history.',
+                'default_roles' => ['manager', 'accountant'],
+                'sensitive' => true,
+            ],
+            'daybook.view' => [
+                'group' => 'finance',
+                'label' => 'View Accounting Daybook & Cash/Bank Book',
+                'description' => 'Inspect chronological daybook transactions, voucher entries, and ledger breakdowns.',
+                'default_roles' => ['manager', 'accountant', 'auditor'],
+            ],
+            'daybook.manage' => [
+                'group' => 'finance',
+                'label' => 'Post Daybook Vouchers (Receipt, Payment, Contra, Journal)',
+                'description' => 'Enter non-POS club receipts, payouts, contra cash-bank transfers, and journal adjustments.',
+                'default_roles' => ['manager', 'accountant'],
+                'sensitive' => true,
+            ],
             'periods.view' => [
                 'group' => 'finance',
                 'label' => 'View Financial Periods (Read-Only)',
@@ -613,6 +633,9 @@ final class ClubPermissionRegistry
         'accounts.manage' => ['accounting', 'pos_counter'],
         'journals.view' => ['accounting'],
         'journals.manage' => ['accounting'],
+        'journals.reverse' => ['accounting'],
+        'daybook.view' => ['accounting'],
+        'daybook.manage' => ['accounting'],
         'periods.view' => ['accounting'],
         'periods.manage' => ['accounting'],
 

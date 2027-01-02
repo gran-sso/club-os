@@ -14,11 +14,13 @@ use App\Domain\Facility\Models\CourtBooking;
 use App\Domain\Facility\Models\FacilitySubscription;
 use App\Domain\Facility\Models\RoomReservation;
 use App\Domain\Finance\Models\Account;
+use App\Domain\Finance\Models\BankAccount;
 use App\Domain\Finance\Models\Expense;
 use App\Domain\Finance\Models\JournalHeader;
 use App\Domain\Finance\Models\JournalLine;
 use App\Domain\Inventory\Models\InventoryItem;
 use App\Domain\Inventory\Models\InventoryMovement;
+use App\Domain\Inventory\Models\PurchaseReceipt;
 use App\Domain\Prepaid\Models\WalletAccount;
 use App\Domain\Prepaid\Models\WalletTransaction;
 use App\Domain\Shared\Enums\BillStatus;
@@ -846,6 +848,336 @@ class FinancialReportService
                 'total_credits_paise' => $totalCredits,
                 'is_balanced' => $totalDebits === $totalCredits,
                 'difference_paise' => $totalDebits - $totalCredits,
+            ],
+        ];
+    }
+
+    /**
+     * Report 10: Statutory Trial Balance (Period & Cumulative Closing Balances).
+     */
+    public function getTrialBalance(string $startDate, string $endDate): array
+    {
+        $start = Carbon::parse($startDate)->toDateString();
+        $end = Carbon::parse($endDate)->toDateString();
+
+        $accounts = Account::where('is_active', true)->orderBy('code')->get();
+
+        $periodSums = JournalLine::query()
+            ->join('journal_headers', 'journal_headers.id', '=', 'journal_lines.journal_header_id')
+            ->whereBetween('journal_headers.business_date', [$start, $end])
+            ->groupBy('journal_lines.account_id')
+            ->selectRaw('journal_lines.account_id, SUM(debit_paise) as sum_debit, SUM(credit_paise) as sum_credit')
+            ->get()
+            ->keyBy('account_id');
+
+        $closingSums = JournalLine::query()
+            ->join('journal_headers', 'journal_headers.id', '=', 'journal_lines.journal_header_id')
+            ->where('journal_headers.business_date', '<=', $end)
+            ->groupBy('journal_lines.account_id')
+            ->selectRaw('journal_lines.account_id, SUM(debit_paise) as sum_debit, SUM(credit_paise) as sum_credit')
+            ->get()
+            ->keyBy('account_id');
+
+        $rows = [];
+        $totalPeriodDr = 0;
+        $totalPeriodCr = 0;
+        $totalClosingDr = 0;
+        $totalClosingCr = 0;
+
+        foreach ($accounts as $acct) {
+            $pRow = $periodSums->get($acct->id);
+            $cRow = $closingSums->get($acct->id);
+
+            $pDr = (int) ($pRow?->sum_debit ?? 0);
+            $pCr = (int) ($pRow?->sum_credit ?? 0);
+            $cDrRaw = (int) ($cRow?->sum_debit ?? 0);
+            $cCrRaw = (int) ($cRow?->sum_credit ?? 0);
+
+            if ($pDr === 0 && $pCr === 0 && $cDrRaw === 0 && $cCrRaw === 0) {
+                continue;
+            }
+
+            $net = $cDrRaw - $cCrRaw;
+            $closingDr = $net > 0 ? $net : 0;
+            $closingCr = $net < 0 ? abs($net) : 0;
+
+            $totalPeriodDr += $pDr;
+            $totalPeriodCr += $pCr;
+            $totalClosingDr += $closingDr;
+            $totalClosingCr += $closingCr;
+
+            $rows[] = [
+                'account_id' => $acct->id,
+                'code' => $acct->code,
+                'name' => $acct->name,
+                'type' => $acct->type->value ?? (string) $acct->type,
+                'category' => $acct->category,
+                'period_debit_paise' => $pDr,
+                'period_credit_paise' => $pCr,
+                'closing_debit_paise' => $closingDr,
+                'closing_credit_paise' => $closingCr,
+            ];
+        }
+
+        return [
+            'period' => ['start_date' => $start, 'end_date' => $end],
+            'items' => $rows,
+            'summary' => [
+                'total_period_debits_paise' => $totalPeriodDr,
+                'total_period_credits_paise' => $totalPeriodCr,
+                'total_closing_debits_paise' => $totalClosingDr,
+                'total_closing_credits_paise' => $totalClosingCr,
+                'is_balanced' => $totalClosingDr === $totalClosingCr && $totalPeriodDr === $totalPeriodCr,
+            ],
+        ];
+    }
+
+    /**
+     * Report 11: Balance Sheet As-Of Date (Assets === Liabilities + Corpus & Accumulated Surplus).
+     */
+    public function getBalanceSheet(string $asOfDate): array
+    {
+        $end = Carbon::parse($asOfDate)->toDateString();
+        $tb = $this->getTrialBalance($end, $end);
+
+        $assets = [];
+        $liabilities = [];
+        $equity = [];
+        $totalAssets = 0;
+        $totalLiabilities = 0;
+        $totalEquityBase = 0;
+        $totalRevenue = 0;
+        $totalExpense = 0;
+
+        foreach ($tb['items'] as $row) {
+            $signedDr = $row['closing_debit_paise'] - $row['closing_credit_paise'];
+            $signedCr = $row['closing_credit_paise'] - $row['closing_debit_paise'];
+
+            switch ($row['type']) {
+                case 'asset':
+                    $assets[] = [
+                        'code' => $row['code'],
+                        'name' => $row['name'],
+                        'category' => $row['category'] ?: 'Assets',
+                        'amount_paise' => $signedDr,
+                    ];
+                    $totalAssets += $signedDr;
+                    break;
+                case 'liability':
+                    $liabilities[] = [
+                        'code' => $row['code'],
+                        'name' => $row['name'],
+                        'category' => $row['category'] ?: 'Liabilities',
+                        'amount_paise' => $signedCr,
+                    ];
+                    $totalLiabilities += $signedCr;
+                    break;
+                case 'equity':
+                    $equity[] = [
+                        'code' => $row['code'],
+                        'name' => $row['name'],
+                        'category' => $row['category'] ?: 'Capital & Corpus',
+                        'amount_paise' => $signedCr,
+                    ];
+                    $totalEquityBase += $signedCr;
+                    break;
+                case 'revenue':
+                    $totalRevenue += $signedCr;
+                    break;
+                case 'expense':
+                    $totalExpense += $signedDr;
+                    break;
+            }
+        }
+
+        $netSurplus = $totalRevenue - $totalExpense;
+        $totalEquity = $totalEquityBase + $netSurplus;
+
+        return [
+            'as_of_date' => $end,
+            'assets' => $assets,
+            'liabilities' => $liabilities,
+            'equity' => $equity,
+            'current_net_surplus_paise' => $netSurplus,
+            'summary' => [
+                'total_assets_paise' => $totalAssets,
+                'total_liabilities_paise' => $totalLiabilities,
+                'total_equity_paise' => $totalEquity,
+                'total_liabilities_and_equity_paise' => $totalLiabilities + $totalEquity,
+                'is_balanced' => $totalAssets === ($totalLiabilities + $totalEquity),
+                'difference_paise' => $totalAssets - ($totalLiabilities + $totalEquity),
+            ],
+        ];
+    }
+
+    /**
+     * Report 12: Individual Account General Ledger Statement with Running Balance.
+     */
+    public function getAccountLedgerStatement(int $accountId, string $startDate, string $endDate): array
+    {
+        $account = Account::findOrFail($accountId);
+        $start = Carbon::parse($startDate)->toDateString();
+        $end = Carbon::parse($endDate)->toDateString();
+
+        $opening = JournalLine::query()
+            ->join('journal_headers', 'journal_headers.id', '=', 'journal_lines.journal_header_id')
+            ->where('journal_lines.account_id', $account->id)
+            ->where('journal_headers.business_date', '<', $start)
+            ->selectRaw('COALESCE(SUM(debit_paise), 0) as dr, COALESCE(SUM(credit_paise), 0) as cr')
+            ->first();
+
+        $openingNetDr = (int) ($opening->dr ?? 0) - (int) ($opening->cr ?? 0);
+
+        $lines = JournalLine::query()
+            ->with('header')
+            ->join('journal_headers', 'journal_headers.id', '=', 'journal_lines.journal_header_id')
+            ->where('journal_lines.account_id', $account->id)
+            ->whereBetween('journal_headers.business_date', [$start, $end])
+            ->orderBy('journal_headers.business_date')
+            ->orderBy('journal_headers.id')
+            ->orderBy('journal_lines.id')
+            ->select('journal_lines.*')
+            ->get();
+
+        $runningNetDr = $openingNetDr;
+        $periodDr = 0;
+        $periodCr = 0;
+        $rows = [];
+
+        foreach ($lines as $line) {
+            $dr = (int) $line->debit_paise;
+            $cr = (int) $line->credit_paise;
+            $periodDr += $dr;
+            $periodCr += $cr;
+            $runningNetDr += ($dr - $cr);
+
+            $rows[] = [
+                'business_date' => $line->header->business_date->toDateString(),
+                'journal_number' => $line->header->journal_number,
+                'source_type' => $line->header->source_type,
+                'description' => $line->header->description,
+                'narration' => $line->narration,
+                'debit_paise' => $dr,
+                'credit_paise' => $cr,
+                'running_abs_paise' => abs($runningNetDr),
+                'running_side' => $runningNetDr >= 0 ? 'Dr' : 'Cr',
+            ];
+        }
+
+        return [
+            'account' => [
+                'id' => $account->id,
+                'code' => $account->code,
+                'name' => $account->name,
+                'type' => $account->type->value ?? (string) $account->type,
+            ],
+            'period' => ['start_date' => $start, 'end_date' => $end],
+            'opening_abs_paise' => abs($openingNetDr),
+            'opening_side' => $openingNetDr >= 0 ? 'Dr' : 'Cr',
+            'closing_abs_paise' => abs($runningNetDr),
+            'closing_side' => $runningNetDr >= 0 ? 'Dr' : 'Cr',
+            'period_debit_paise' => $periodDr,
+            'period_credit_paise' => $periodCr,
+            'entries' => $rows,
+        ];
+    }
+
+    /**
+     * Report 13: Dedicated Cash Book (1010) & Bank Book (1020) Statement.
+     */
+    public function getCashAndBankBook(string $startDate, string $endDate): array
+    {
+        $cashAccount = Account::where('code', '1010')->first();
+        $bankGlAccount = Account::where('code', '1020')->first();
+
+        $cashLedger = $cashAccount
+            ? $this->getAccountLedgerStatement($cashAccount->id, $startDate, $endDate)
+            : ['opening_abs_paise' => 0, 'opening_side' => 'Dr', 'closing_abs_paise' => 0, 'closing_side' => 'Dr', 'period_debit_paise' => 0, 'period_credit_paise' => 0, 'entries' => []];
+
+        $bankLedger = $bankGlAccount
+            ? $this->getAccountLedgerStatement($bankGlAccount->id, $startDate, $endDate)
+            : ['opening_abs_paise' => 0, 'opening_side' => 'Dr', 'closing_abs_paise' => 0, 'closing_side' => 'Dr', 'period_debit_paise' => 0, 'period_credit_paise' => 0, 'entries' => []];
+
+        $bankAccounts = BankAccount::where('is_active', true)->orderByDesc('is_primary')->orderBy('bank_name')->get()->map(fn ($b) => [
+            'id' => $b->id,
+            'bank_name' => $b->bank_name,
+            'account_name' => $b->account_name,
+            'account_number' => $b->account_number,
+            'current_balance_paise' => (int) $b->current_balance_paise,
+        ])->all();
+
+        return [
+            'period' => ['start_date' => $startDate, 'end_date' => $endDate],
+            'cash_book' => $cashLedger,
+            'bank_book' => $bankLedger,
+            'bank_accounts' => $bankAccounts,
+        ];
+    }
+
+    /**
+     * Report 14: Statutory GST Summary (Output GST Slabs vs Purchase Input Tax).
+     */
+    public function getGstSummaryReport(string $startDate, string $endDate): array
+    {
+        $start = Carbon::parse($startDate)->startOfDay();
+        $end = Carbon::parse($endDate)->endOfDay();
+
+        $billLines = BillLine::query()
+            ->join('bills', 'bills.id', '=', 'bill_lines.bill_id')
+            ->where('bills.status', BillStatus::PAID->value)
+            ->whereBetween('bills.created_at', [$start, $end])
+            ->selectRaw('bill_lines.tax_percent, COUNT(DISTINCT bills.id) as bills_count, COALESCE(SUM(bill_lines.gross_amount_paise - bill_lines.discount_amount_paise), 0) as taxable_paise, COALESCE(SUM(bill_lines.tax_amount_paise), 0) as gst_paise, COALESCE(SUM(bill_lines.line_total_paise), 0) as gross_paise')
+            ->groupBy('bill_lines.tax_percent')
+            ->orderBy('bill_lines.tax_percent')
+            ->get();
+
+        $slabs = [];
+        $totalTaxable = 0;
+        $totalOutputGst = 0;
+        $totalGross = 0;
+
+        foreach ($billLines as $row) {
+            $taxable = (int) $row->taxable_paise;
+            $gst = (int) $row->gst_paise;
+            $gross = (int) $row->gross_paise;
+            $totalTaxable += $taxable;
+            $totalOutputGst += $gst;
+            $totalGross += $gross;
+
+            $slabs[] = [
+                'tax_percent' => (float) $row->tax_percent,
+                'bills_count' => (int) $row->bills_count,
+                'taxable_paise' => $taxable,
+                'gst_paise' => $gst,
+                'gross_paise' => $gross,
+            ];
+        }
+
+        $inputGstPaise = (int) PurchaseReceipt::whereBetween('invoice_date', [$start->toDateString(), $end->toDateString()])
+            ->sum('total_tax_paise');
+
+        $gstGl = Account::where('code', '2030')->first();
+        $gstGlClosing = 0;
+        if ($gstGl) {
+            $gl = JournalLine::query()
+                ->join('journal_headers', 'journal_headers.id', '=', 'journal_lines.journal_header_id')
+                ->where('journal_lines.account_id', $gstGl->id)
+                ->where('journal_headers.business_date', '<=', $end->toDateString())
+                ->selectRaw('COALESCE(SUM(credit_paise - debit_paise), 0) as bal')
+                ->first();
+            $gstGlClosing = (int) ($gl->bal ?? 0);
+        }
+
+        return [
+            'period' => ['start_date' => $startDate, 'end_date' => $endDate],
+            'output_slabs' => $slabs,
+            'summary' => [
+                'total_taxable_paise' => $totalTaxable,
+                'total_output_gst_paise' => $totalOutputGst,
+                'total_gross_sales_paise' => $totalGross,
+                'total_input_gst_paise' => $inputGstPaise,
+                'net_gst_payable_paise' => $totalOutputGst - $inputGstPaise,
+                'gl_2030_closing_paise' => $gstGlClosing,
             ],
         ];
     }

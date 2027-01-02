@@ -35,6 +35,21 @@ class JournalHeader extends Model
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
+    public function reversalRecord(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(JournalReversal::class, 'original_journal_header_id');
+    }
+
+    public function reversedFromRecord(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(JournalReversal::class, 'reversal_journal_header_id');
+    }
+
+    public function isReversed(): bool
+    {
+        return $this->reversalRecord()->exists();
+    }
+
     public function totalDebits(): int
     {
         return (int) $this->lines()->sum('debit_paise');
