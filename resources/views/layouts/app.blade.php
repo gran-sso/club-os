@@ -44,6 +44,9 @@
         if (request()->routeIs('waiter.orders')) {
             $activeCounterBanner = 'MOBILE WAITER ORDERS';
             $isBarCounterBanner = true;
+        } elseif (request()->routeIs('kitchen.kot')) {
+            $activeCounterBanner = 'KITCHEN KOT DISPLAY';
+            $isBarCounterBanner = false;
         } elseif (request()->routeIs('pos') && auth('web')->check()) {
             $openShiftBanner = \App\Domain\Billing\Models\Shift::where('user_id', auth('web')->id())
                 ->where('status', \App\Domain\Shared\Enums\ShiftStatus::OPEN)
@@ -91,7 +94,12 @@
                             📱 Waiter Orders
                         </a>
                     @endif
-                    @if ($posUser->hasClubPermission('counter.operate') && request()->routeIs('waiter.orders'))
+                    @if ($posUser->hasClubPermission('kitchen.kot_view') && ! request()->routeIs('kitchen.kot'))
+                        <a href="{{ route('kitchen.kot') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all hidden md:inline-flex items-center gap-1.5">
+                            🍳 Kitchen KOT
+                        </a>
+                    @endif
+                    @if ($posUser->hasClubPermission('counter.operate') && (request()->routeIs('waiter.orders') || request()->routeIs('kitchen.kot')))
                         <a href="{{ route('pos') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all inline-flex items-center gap-1.5">
                             🖥️ Counter POS
                         </a>

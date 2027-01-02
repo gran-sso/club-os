@@ -48,7 +48,8 @@ interface ReceiptPrinterInterface
         int $roundNumber = 1,
         ?string $tabNumber = null,
         ?string $accompanyingGuestName = null,
-        ?string $notes = null
+        ?string $notes = null,
+        ?string $ticketTitle = null
     ): string;
 
     /**

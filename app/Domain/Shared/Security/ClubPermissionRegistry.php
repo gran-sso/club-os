@@ -156,6 +156,12 @@ final class ClubPermissionRegistry
                 'description' => 'Take table orders on mobile phones, attach items to live floor tabs, and send Order Tickets to Bar/Kitchen without handling cash or settlements.',
                 'default_roles' => ['manager', 'cashier', 'waiter'],
             ],
+            'kitchen.kot_view' => [
+                'group' => 'pos',
+                'label' => 'Kitchen KOT Display & Print Queue (/kitchen/kot)',
+                'description' => 'View live Kitchen Order Tickets, mark dishes ready/served, and trigger browser fallback KOT printing.',
+                'default_roles' => ['manager', 'cashier', 'waiter'],
+            ],
             'sales.checkout' => [
                 'group' => 'pos',
                 'label' => 'Process POS Checkouts & Payments',
@@ -576,6 +582,7 @@ final class ClubPermissionRegistry
     public const PERMISSION_MODULES = [
         'counter.operate' => ['pos_counter'],
         'pos.take_orders' => ['pos_counter'],
+        'kitchen.kot_view' => ['pos_counter'],
         'sales.checkout' => ['pos_counter'],
         'wallet.recharge' => ['membership'],
         'pos.petty_cash' => ['pos_counter'],
@@ -762,7 +769,7 @@ final class ClubPermissionRegistry
     {
         return array_values(array_diff(
             self::permissionNames(),
-            ['counter.operate', 'sales.checkout', 'wallet.recharge', 'refunds.approve', 'pos.petty_cash', 'pos.take_orders']
+            ['counter.operate', 'sales.checkout', 'wallet.recharge', 'refunds.approve', 'pos.petty_cash', 'pos.take_orders', 'kitchen.kot_view']
         ));
     }
 

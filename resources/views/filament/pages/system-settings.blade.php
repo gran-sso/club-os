@@ -762,6 +762,95 @@
                         </label>
                     </div>
                 </div>
+
+                <!-- KOT / BOT Multi-Printer Stations & Counter PC Relay -->
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">Kitchen KOT &amp; Bar BOT Printer Stations</h3>
+                            <p class="text-xs text-slate-500">Route Food orders to Kitchen KOT and Drinks to Bar BOT using LAN IP:9100, Counter PC USB Spooler, or Live Browser Kiosk Display.</p>
+                        </div>
+                        <a href="{{ url('/kitchen/kot') }}" target="_blank" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+                            🍳 Open /kitchen/kot Monitor ↗
+                        </a>
+                    </div>
+
+                    @if ($printRelayToken !== '')
+                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="font-bold text-slate-800">Counter PC Print Relay Bearer Token</div>
+                                <code class="font-mono text-[11px] text-indigo-700 break-all">{{ $printRelayToken }}</code>
+                            </div>
+                            <button type="button" wire:click="regeneratePrintRelayToken" class="px-3 py-1.5 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 font-bold text-[11px] cursor-pointer">
+                                Regenerate Token
+                            </button>
+                        </div>
+                    @endif
+
+                    <div class="space-y-3">
+                        @foreach ($printerStations as $sIdx => $st)
+                            <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3 text-xs">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded font-black text-[10px] uppercase {{ ($st['station_type'] ?? 'kot') === 'kot' ? 'bg-orange-100 text-orange-800' : 'bg-indigo-100 text-indigo-800' }}">
+                                            {{ strtoupper($st['station_type'] ?? 'kot') }}
+                                        </span>
+                                        <input type="text" wire:model="printerStations.{{ $sIdx }}.name" class="rounded-xl border-slate-300 text-xs font-bold py-1 px-2.5 bg-white">
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[11px] text-slate-500">Relay: <strong>{{ $st['last_heartbeat'] }}</strong></span>
+                                        <button type="button" wire:click="sendPrinterTestPrint({{ $st['id'] }})" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[11px] cursor-pointer">
+                                            Send Test Print
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Printer Connection Mode</label>
+                                        <select wire:model.live="printerStations.{{ $sIdx }}.connection_mode" class="w-full rounded-xl border-slate-300 text-xs py-2 bg-white font-semibold">
+                                            <option value="browser_kiosk">Live /kitchen/kot Screen &amp; Chrome Kiosk Print</option>
+                                            <option value="lan_escpos">LAN / Wi-Fi Thermal Printer (IP:9100 via Counter PC Relay)</option>
+                                            <option value="os_spooler">USB / Shared Windows Printer Spooler (via Counter PC Relay)</option>
+                                        </select>
+                                    </div>
+
+                                    @if (($st['connection_mode'] ?? '') === 'lan_escpos')
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Printer LAN IP</label>
+                                            <input type="text" wire:model="printerStations.{{ $sIdx }}.printer_ip" placeholder="192.168.1.50" class="w-full rounded-xl border-slate-300 text-xs py-2 bg-white font-mono">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Port</label>
+                                            <input type="number" wire:model="printerStations.{{ $sIdx }}.printer_port" class="w-full rounded-xl border-slate-300 text-xs py-2 bg-white font-mono">
+                                        </div>
+                                    @elseif (($st['connection_mode'] ?? '') === 'os_spooler')
+                                        <div class="sm:col-span-2">
+                                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Windows / Mac / CUPS Printer Name</label>
+                                            <input type="text" wire:model="printerStations.{{ $sIdx }}.os_printer_name" placeholder="EPSON TM-T82 or KITCHEN_KOT" class="w-full rounded-xl border-slate-300 text-xs py-2 bg-white font-mono">
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-4 pt-1 text-[11px]">
+                                    <label class="inline-flex items-center gap-1.5 font-semibold">
+                                        <input type="checkbox" wire:model="printerStations.{{ $sIdx }}.is_active" class="rounded border-slate-300 text-emerald-600"> Active
+                                    </label>
+                                    <label class="inline-flex items-center gap-1.5 font-semibold">
+                                        <input type="checkbox" wire:model="printerStations.{{ $sIdx }}.beep_on_print" class="rounded border-slate-300 text-amber-600"> Ring Buzzer
+                                    </label>
+                                    <label class="inline-flex items-center gap-1.5 font-semibold">
+                                        <input type="checkbox" wire:model="printerStations.{{ $sIdx }}.auto_cut" class="rounded border-slate-300 text-amber-600"> Auto-Cut Paper
+                                    </label>
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <span class="font-semibold">Copies:</span>
+                                        <input type="number" min="1" max="3" wire:model="printerStations.{{ $sIdx }}.copies" class="w-14 rounded-lg border-slate-300 text-xs py-1 px-2 bg-white font-mono">
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
                 @endif
 
                 @if ($licHardware)

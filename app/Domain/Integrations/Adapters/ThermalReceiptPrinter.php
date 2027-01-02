@@ -288,11 +288,13 @@ TXT;
         int $roundNumber = 1,
         ?string $tabNumber = null,
         ?string $accompanyingGuestName = null,
-        ?string $notes = null
+        ?string $notes = null,
+        ?string $ticketTitle = null
     ): string {
         $clubName = config('club.name', config('app.name', 'Malabar Club'));
         $headerClub = $this->centerLine($clubName);
-        $roundTag = $roundNumber > 1 ? "ORDER TICKET (OT) - ROUND #{$roundNumber} ADD-ON" : 'ORDER TICKET (OT) - ROUND #1';
+        $baseTitle = $ticketTitle ?: 'ORDER TICKET (OT)';
+        $roundTag = $roundNumber > 1 ? "{$baseTitle} - ROUND #{$roundNumber} ADD-ON" : "{$baseTitle} - ROUND #1";
         $otBanner = $this->centerLine($roundTag);
 
         $date = now()->timezone(config('club.timezone', 'Asia/Kolkata'));

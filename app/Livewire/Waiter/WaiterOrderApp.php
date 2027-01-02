@@ -7,6 +7,7 @@ use App\Domain\Billing\Models\Counter;
 use App\Domain\Billing\Models\PosHeldTab;
 use App\Domain\Billing\Models\Shift;
 use App\Domain\Billing\Models\Waiter;
+use App\Domain\Billing\Services\KotPrintService;
 use App\Domain\Facility\Models\RoomReservation;
 use App\Domain\Integrations\Contracts\ReceiptPrinterInterface;
 use App\Domain\Inventory\Models\InventoryItem;
@@ -602,6 +603,7 @@ class WaiterOrderApp extends Component
                     'name' => $item['name'] ?? 'Item',
                     'serving_name' => $item['serving_name'] ?? null,
                     'quantity' => $diffQty,
+                    'department_code' => $item['department_code'] ?? 'bar',
                 ];
                 $newPrintedMap[$key] = $currQty;
             }
@@ -663,7 +665,8 @@ class WaiterOrderApp extends Component
         $this->otPrintedMap = $newPrintedMap;
         $waiterName = $this->selectedWaiterId ? Waiter::find($this->selectedWaiterId)?->display_name : auth()->user()?->name;
 
-        $this->lastOrderTicketText = $printer->render80mmOrderTicket(
+        $kotService = app(KotPrintService::class);
+        $dispatchedJobs = $kotService->dispatchOrderTicketJobs(
             items: $deltaItems,
             customerName: $tab->customer_name,
             customerIdentifier: $tab->customer_identifier,
@@ -672,12 +675,32 @@ class WaiterOrderApp extends Component
             counterName: $shift->counter?->name ?? 'Counter POS',
             roundNumber: $round,
             tabNumber: $tab->tab_number,
-            notes: $tab->notes
+            notes: $tab->notes,
+            posHeldTabId: $tab->id,
+            shiftId: $shift->id,
+            waiterId: $this->selectedWaiterId,
+            userId: auth()->id()
         );
+
+        $this->lastOrderTicketText = $dispatchedJobs->isNotEmpty()
+            ? $dispatchedJobs->pluck('rendered_text')->implode("\n\n")
+            : $printer->render80mmOrderTicket(
+                items: $deltaItems,
+                customerName: $tab->customer_name,
+                customerIdentifier: $tab->customer_identifier,
+                tableNumber: $tab->table_identifier,
+                waiterName: $waiterName,
+                counterName: $shift->counter?->name ?? 'Counter POS',
+                roundNumber: $round,
+                tabNumber: $tab->tab_number,
+                notes: $tab->notes
+            );
         $this->lastOtRound = $round;
         $this->lastTabNumber = $tab->tab_number;
         $this->viewStep = 'ticket';
-        $this->successMessage = "OT Round #{$round} sent to Kitchen/Bar ({$tab->tab_number} — " . ($tab->table_identifier ?: $tab->customer_name) . ").";
+
+        $jobTags = $dispatchedJobs->map(fn ($j) => strtoupper($j->ticket_type) . ' ' . $j->job_number)->implode(' • ');
+        $this->successMessage = "OT Round #{$round} sent ({$tab->tab_number}" . ($jobTags !== '' ? " — {$jobTags}" : '') . ').';
     }
 
     public function backToTables(): void

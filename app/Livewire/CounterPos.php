@@ -10,6 +10,7 @@ use App\Domain\Billing\Models\Counter;
 use App\Domain\Billing\Models\PaymentReceipt;
 use App\Domain\Billing\Models\Shift;
 use App\Domain\Billing\Services\BillingService;
+use App\Domain\Billing\Services\KotPrintService;
 use App\Domain\Billing\Services\PromotionService;
 use App\Domain\Billing\Services\ShiftService;
 use App\Domain\Facility\Models\RoomReservation;
@@ -1796,6 +1797,7 @@ class CounterPos extends Component
                     'name' => $item['name'] ?? 'Item',
                     'serving_name' => $item['serving_name'] ?? null,
                     'quantity' => $diffQty,
+                    'department_code' => $item['department_code'] ?? 'bar',
                 ];
                 $newPrintedMap[$key] = $currQty;
             }
@@ -1820,7 +1822,7 @@ class CounterPos extends Component
             }
         }
 
-        $this->receiptContent = $printer->render80mmOrderTicket(
+        $dispatchedJobs = app(KotPrintService::class)->dispatchOrderTicketJobs(
             items: $deltaItems,
             customerName: $tab->customer_name,
             customerIdentifier: $tab->customer_identifier,
@@ -1830,15 +1832,35 @@ class CounterPos extends Component
             roundNumber: $round,
             tabNumber: $tab->tab_number,
             accompanyingGuestName: $tab->accompanying_guest_name,
-            notes: $tab->notes
+            notes: $tab->notes,
+            posHeldTabId: $tab->id,
+            shiftId: $this->activeShift->id,
+            waiterId: $this->selectedWaiterId,
+            userId: auth()->id()
         );
+
+        $this->receiptContent = $dispatchedJobs->isNotEmpty()
+            ? $dispatchedJobs->pluck('rendered_text')->implode("\n\n")
+            : $printer->render80mmOrderTicket(
+                items: $deltaItems,
+                customerName: $tab->customer_name,
+                customerIdentifier: $tab->customer_identifier,
+                tableNumber: $tab->table_identifier,
+                waiterName: $waiterName,
+                counterName: $this->activeShift?->counter?->name ?? 'Bar Counter',
+                roundNumber: $round,
+                tabNumber: $tab->tab_number,
+                accompanyingGuestName: $tab->accompanying_guest_name,
+                notes: $tab->notes
+            );
 
         $this->isOrderTicketReceipt = true;
         $this->isTableCheckReceipt = false;
         $this->isShiftHandoverSlip = false;
         $this->resetCustomerOnReceiptClose = true;
         $this->showReceiptModal = true;
-        $this->successMessage = "OT Round #{$round} generated for " . ($tab->table_identifier ?: $tab->tab_number) . " ({$tab->customer_name}). Pin on bar desk.";
+        $jobTags = $dispatchedJobs->map(fn ($j) => strtoupper($j->ticket_type) . ' ' . $j->job_number)->implode(' • ');
+        $this->successMessage = "OT Round #{$round} generated for " . ($tab->table_identifier ?: $tab->tab_number) . ($jobTags !== '' ? " [{$jobTags}]" : '') . '.';
     }
 
     public function holdCurrentCart(): void

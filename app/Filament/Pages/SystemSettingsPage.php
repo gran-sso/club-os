@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Billing\Models\PrinterStation;
+use App\Domain\Billing\Services\KotPrintService;
 use App\Domain\Integrations\Adapters\TallyPrimeHttpConnector;
 use App\Domain\Shared\Models\AuditLog;
 use App\Domain\Shared\Models\SystemSetting;
@@ -92,6 +94,8 @@ class SystemSettingsPage extends Page
     public string $accessBridgeDriver = 'simulator';
     public int $accessBridgeMaxOfflineMinutes = 240;
     public int $facilityRescanCooldownSeconds = 15;
+    public string $printRelayToken = '';
+    public array $printerStations = [];
 
     // Tab 6: Audit Trail & Security
     public int $auditLogRetentionDays = 30;
@@ -182,6 +186,7 @@ class SystemSettingsPage extends Page
         $this->accessBridgeDriver = (string) SystemSetting::get('access_bridge_driver', app()->environment('production') ? 'http_lan_bridge' : 'simulator');
         $this->accessBridgeMaxOfflineMinutes = (int) SystemSetting::get('access_bridge_max_offline_minutes', 240);
         $this->facilityRescanCooldownSeconds = (int) SystemSetting::get('facility_rescan_cooldown_seconds', 15);
+        $this->loadPrinterStations();
 
         // Tab 6
         $this->auditLogRetentionDays = (int) SystemSetting::get('audit_log_retention_days', 30);
@@ -321,6 +326,7 @@ class SystemSettingsPage extends Page
         SystemSetting::set('access_bridge_driver', $this->accessBridgeDriver, 'hardware');
         SystemSetting::set('access_bridge_max_offline_minutes', (int) $this->accessBridgeMaxOfflineMinutes, 'hardware');
         SystemSetting::set('facility_rescan_cooldown_seconds', (int) $this->facilityRescanCooldownSeconds, 'hardware');
+        $this->savePrinterStations();
 
         // Save Tab 6
         SystemSetting::set('audit_log_retention_days', (int) $this->auditLogRetentionDays, 'security');
@@ -348,6 +354,83 @@ class SystemSettingsPage extends Page
             ->title('Audit Logs Pruned')
             ->body("Deleted {$count} log entries older than {$this->auditLogRetentionDays} days.")
             ->success()
+            ->send();
+    }
+
+    public function loadPrinterStations(): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('printer_stations')) {
+            $this->printerStations = [];
+            return;
+        }
+
+        $this->printRelayToken = app(KotPrintService::class)->getOrCreateRelayToken();
+        $this->printerStations = PrinterStation::orderBy('id')->get()->map(fn (PrinterStation $s) => [
+            'id' => $s->id,
+            'code' => $s->code,
+            'name' => $s->name,
+            'station_type' => $s->station_type,
+            'connection_mode' => $s->connection_mode,
+            'printer_ip' => $s->printer_ip ?? '192.168.1.50',
+            'printer_port' => (int) ($s->printer_port ?? 9100),
+            'os_printer_name' => $s->os_printer_name ?? '',
+            'copies' => (int) ($s->copies ?? 1),
+            'beep_on_print' => (bool) $s->beep_on_print,
+            'auto_cut' => (bool) $s->auto_cut,
+            'is_active' => (bool) $s->is_active,
+            'is_online' => $s->isRelayOnline(),
+            'last_heartbeat' => $s->last_heartbeat_at?->diffForHumans() ?? 'Never connected',
+            'last_error' => $s->last_error,
+        ])->all();
+    }
+
+    protected function savePrinterStations(): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('printer_stations')) {
+            return;
+        }
+
+        foreach ($this->printerStations as $row) {
+            $station = PrinterStation::find($row['id'] ?? 0);
+            if (! $station) {
+                continue;
+            }
+            $station->update([
+                'name' => trim((string) ($row['name'] ?? $station->name)),
+                'connection_mode' => $row['connection_mode'] ?? PrinterStation::MODE_BROWSER_KIOSK,
+                'printer_ip' => trim((string) ($row['printer_ip'] ?? '')) ?: null,
+                'printer_port' => max(1, min(65535, (int) ($row['printer_port'] ?? 9100))),
+                'os_printer_name' => trim((string) ($row['os_printer_name'] ?? '')) ?: null,
+                'copies' => max(1, min(3, (int) ($row['copies'] ?? 1))),
+                'beep_on_print' => (bool) ($row['beep_on_print'] ?? true),
+                'auto_cut' => (bool) ($row['auto_cut'] ?? true),
+                'is_active' => (bool) ($row['is_active'] ?? true),
+            ]);
+        }
+
+        $this->loadPrinterStations();
+    }
+
+    public function sendPrinterTestPrint(int $stationId): void
+    {
+        $this->savePrinterStations();
+        $station = PrinterStation::findOrFail($stationId);
+        $job = app(KotPrintService::class)->sendTestPrint($station, auth()->id());
+
+        Notification::make()
+            ->title('Test Print Queued')
+            ->body("Queued {$job->job_number} for {$station->name} ({$station->connection_mode}).")
+            ->success()
+            ->send();
+    }
+
+    public function regeneratePrintRelayToken(): void
+    {
+        $this->printRelayToken = app(KotPrintService::class)->regenerateRelayToken();
+        Notification::make()
+            ->title('Print Relay Token Regenerated')
+            ->body('Update your Counter PC relay config with the new token.')
+            ->warning()
             ->send();
     }
 

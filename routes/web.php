@@ -39,6 +39,7 @@ Route::middleware(['auth:web'])->group(function () {
     Route::middleware([\App\Http\Middleware\EnsurePasswordIsChanged::class])->group(function () {
         Route::get('/pos', CounterPos::class)->middleware('module:pos_counter')->name('pos');
         Route::get('/waiter/orders', \App\Livewire\Waiter\WaiterOrderApp::class)->middleware('module:pos_counter')->name('waiter.orders');
+        Route::get('/kitchen/kot', \App\Livewire\Kitchen\KitchenKotDisplay::class)->middleware('module:pos_counter')->name('kitchen.kot');
         Route::get('/documents/members/{member}/attachments/{attachment}', [\App\Http\Controllers\DocumentController::class, 'showMemberAttachment'])
             ->name('members.attachments.show');
         Route::get('/documents/members/{member}/{filename}', [\App\Http\Controllers\DocumentController::class, 'showMemberDocument'])
