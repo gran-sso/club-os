@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ $title ?? 'Member Portal — Malabar Club' }}</title>
+    <title>{{ $title ?? 'Member Portal — ' . \App\Domain\Shared\Models\SystemSetting::clubName() }}</title>
 
     <!-- PWA & Mobile Meta Tags -->
     <meta name="theme-color" content="#020617">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Malabar Club">
-    <meta name="application-name" content="Malabar Club">
+    <meta name="apple-mobile-web-app-title" content="{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}">
+    <meta name="application-name" content="{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}">
     <meta name="mobile-web-app-capable" content="yes">
 
     <link rel="manifest" href="/manifest-member.json">
@@ -219,7 +219,7 @@
                 📲
             </div>
             <div class="min-w-0">
-                <h4 class="text-xs font-bold text-white tracking-tight truncate">Install Malabar Club App</h4>
+                <h4 class="text-xs font-bold text-white tracking-tight truncate">Install {{ \App\Domain\Shared\Models\SystemSetting::clubName() }} App</h4>
                 <p class="text-[11px] text-slate-400 leading-tight">Instant access to digital card &amp; wallet.</p>
             </div>
         </div>
@@ -234,7 +234,7 @@
     <!-- Desktop Executive Footer (Hidden on authenticated mobile viewports; surfaced in More sheet) -->
     <footer class="{{ $isAuthenticatedMember ? 'hidden md:block ' : '' }}mt-auto border-t border-slate-900 py-6 text-center text-xs text-slate-500 print:hidden no-print">
         <div class="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
-            <span>&copy; {{ date('Y') }} {{ config('club.name', 'Malabar Club') }}, {{ config('club.location', 'Vadakkencherry, Kerala') }}. All rights reserved.</span>
+            <span>&copy; {{ date('Y') }} {{ \App\Domain\Shared\Models\SystemSetting::clubName() }}, {{ \App\Domain\Shared\Models\SystemSetting::clubLocation() }}. All rights reserved.</span>
             <div class="flex items-center gap-3">
                 <span class="text-slate-600 font-mono">Server-Authoritative Ledger System</span>
                 <span class="text-slate-700">•</span>

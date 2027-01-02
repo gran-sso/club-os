@@ -565,10 +565,12 @@ class FinancialReportService
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
+        $exciseCategoryCodes = \App\Domain\Inventory\Models\InventoryCategory::exciseApplicableCodes();
+
         $query = InventoryItem::query()
             ->where('is_active', true)
-            ->where(function ($q) {
-                $q->whereIn('category', ['liquor', 'beer_wine'])
+            ->where(function ($q) use ($exciseCategoryCodes) {
+                $q->whereIn('category', $exciseCategoryCodes)
                     ->orWhereNotNull('excise_category');
             })
             ->with(['movements' => fn ($q) => $q->where('created_at', '>=', $start)->orderBy('created_at')])

@@ -7,7 +7,7 @@
                     PV
                 </div>
                 <div>
-                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Malabar Club &bull; Payment Voucher</span>
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }} &bull; Payment Voucher</span>
                     <div class="font-mono font-extrabold text-slate-900 text-base">{{ $expense->expense_number }}</div>
                 </div>
             </div>

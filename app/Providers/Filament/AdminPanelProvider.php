@@ -33,7 +33,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(\App\Http\Controllers\AdminLoginRedirectController::class)
-            ->brandName('Malabar Club')
+            ->brandName(fn (): string => \App\Domain\Shared\Models\SystemSetting::clubName())
             ->brandLogo(fn () => view('filament.components.brand-logo'))
             ->brandLogoHeight('2.5rem')
             ->favicon('/favicon.ico')

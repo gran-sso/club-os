@@ -2,9 +2,13 @@
 
 namespace App\Filament\Resources\Tariffs\Schemas;
 
+use App\Domain\Inventory\Models\InventoryCategory;
 use App\Domain\Inventory\Models\InventoryItem;
+use App\Domain\Inventory\Models\MeasurementUnit;
 use App\Domain\Inventory\Services\InventoryService;
 use App\Domain\Shared\Exceptions\UnauthorizedActionException;
+use App\Domain\Tariff\Models\Department;
+use App\Domain\Tariff\Models\TaxSlab;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
@@ -57,15 +61,7 @@ class TariffForm
                             ->required()
                             ->searchable()
                             ->live()
-                            ->options([
-                                'bar' => 'Bar & Lounge',
-                                'food' => 'Food & Restaurant',
-                                'accommodation' => 'Accommodation (Rooms)',
-                                'sports' => 'Sports & Fitness (Badminton / Gym)',
-                                'card_room' => 'Card Room',
-                                'membership' => 'Membership & Front Desk',
-                                'admin' => 'Administration',
-                            ])
+                            ->options(fn ($record) => Department::optionsMap($record?->department_code))
                             ->default('bar')
                             ->helperText('Determines departmental revenue attribution and P&L reporting.'),
                     ]),
@@ -89,13 +85,7 @@ class TariffForm
                             Select::make('tax_percent')
                                 ->label('GST Tax Rate (%)')
                                 ->required()
-                                ->options([
-                                    '0.00' => '0% (Nil / Exempted / Member Subscriptions)',
-                                    '5.00' => '5% (Restaurant Food Services)',
-                                    '12.00' => '12% (Accommodation Tariff under ₹7,500/night)',
-                                    '18.00' => '18% (Standard Club Services / Bar Pegs / Guest Passes)',
-                                    '28.00' => '28% (Luxury / Specific Goods)',
-                                ])
+                                ->options(fn ($record) => TaxSlab::optionsMap($record?->tax_percent))
                                 ->default('18.00')
                                 ->helperText('CGST & SGST are automatically split 50:50 on customer tax invoices.'),
                         ]),
@@ -219,33 +209,20 @@ class TariffForm
                                     Select::make('department_code')
                                         ->label('Department')
                                         ->required()
-                                        ->options([
-                                            'bar' => 'Bar & Lounge',
-                                            'food' => 'Food & Restaurant',
-                                            'consumables' => 'Clubhouse Amenities',
-                                        ])
+                                        ->searchable()
+                                        ->options(fn () => Department::optionsMap())
                                         ->default('bar'),
                                     Select::make('category')
                                         ->label('Category')
                                         ->required()
-                                        ->options([
-                                            'liquor' => 'IMFL / Spirits',
-                                            'beer_wine' => 'Beer & Wine',
-                                            'beverages' => 'Mixers & Soft Drinks',
-                                            'tobacco' => 'Tobacco',
-                                            'consumables' => 'Club Supplies',
-                                        ])
+                                        ->searchable()
+                                        ->options(fn () => InventoryCategory::optionsMap())
                                         ->default('liquor'),
                                     Select::make('base_unit')
                                         ->label('Tracking Unit')
                                         ->required()
-                                        ->options([
-                                            'ml' => 'Milliliters (ml)',
-                                            'bottle' => 'Bottles',
-                                            'can' => 'Cans',
-                                            'pcs' => 'Pieces',
-                                            'portion' => 'Portions',
-                                        ])
+                                        ->searchable()
+                                        ->options(fn () => MeasurementUnit::optionsMap())
                                         ->default('ml'),
                                 ]),
                                 TextInput::make('reorder_level')

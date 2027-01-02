@@ -95,13 +95,7 @@ class BillsTable
                     ->preload(),
                 \Filament\Tables\Filters\SelectFilter::make('department_code')
                     ->searchable()
-                    ->options([
-                        'bar' => 'Bar & Lounge',
-                        'card_room' => 'Card Room',
-                        'food' => 'Food & Restaurant',
-                        'accommodation' => 'Accommodation',
-                        'sports' => 'Sports',
-                    ]),
+                    ->options(fn () => \App\Domain\Tariff\Models\Department::optionsMap(includeInactive: true)),
             ])
             ->recordUrl(fn ($record) => \App\Filament\Resources\Bills\BillResource::getUrl('edit', ['record' => $record]))
             ->recordActions([

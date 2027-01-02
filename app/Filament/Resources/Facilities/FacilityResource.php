@@ -115,16 +115,7 @@ class FacilityResource extends Resource
                                 ->label('Facility Classification')
                                 ->required()
                                 ->live()
-                                ->options([
-                                    'room' => 'Accommodation Room (Nightly Stays)',
-                                    'hall' => 'Hall / Event Venue (Birthdays, Weddings, Functions)',
-                                    'court' => 'Badminton Court (Hourly Slots)',
-                                    'swimming_pool' => 'Swimming Pool (Main / Kids / Heated Pool)',
-                                    'gym' => 'Gymnasium (Plans & Daily / Wallet Access)',
-                                    'bar' => 'Bar & Lounge (Counter & Seating)',
-                                    'card_room' => 'Card Room (Table Usage)',
-                                    'general' => 'General Clubhouse Infrastructure',
-                                ])
+                                ->options(fn () => Facility::typeOptions())
                                 ->default('room')
                                 ->afterStateUpdated(function ($state, callable $set): void {
                                     $defaultMode = match ($state) {
@@ -205,7 +196,7 @@ class FacilityResource extends Resource
                                 ->default('clean')
                                 ->required(fn ($get): bool => $get('type') === 'room')
                                 ->visible(fn ($get): bool => $get('type') === 'room')
-                                ->helperText('Live room cleaning status shown on Guest Rooms (101–105) & Dashboard.'),
+                                ->helperText('Live room cleaning status shown on the Room Rack Board & Dashboard.'),
                         ]),
                     ]),
             ]);

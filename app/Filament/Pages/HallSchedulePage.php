@@ -493,19 +493,17 @@ class HallSchedulePage extends Page
         }
 
         $service = app(HallBookingService::class);
+        $presets = SystemSetting::hallSessionPresets();
         $sessions = [];
         foreach ([HallBooking::SESSION_MORNING, HallBooking::SESSION_EVENING, HallBooking::SESSION_FULL_DAY] as $type) {
             $win = $service->resolveSessionWindow($type);
             $conflicting = $dayBookings->first(function (HallBooking $b) use ($win) {
                 return $b->start_time < $win['end_time'] && $b->end_time > $win['start_time'];
             });
+            $presetMeta = $presets[$type] ?? ['label' => ucfirst($type), 'start_time' => substr($win['start_time'], 0, 5), 'end_time' => substr($win['end_time'], 0, 5)];
             $sessions[] = [
                 'type' => $type,
-                'label' => match ($type) {
-                    HallBooking::SESSION_MORNING => 'Morning Function (09:00 – 14:00)',
-                    HallBooking::SESSION_EVENING => 'Evening Reception (16:00 – 22:00)',
-                    default => 'Full-Day Banquet (09:00 – 22:00)',
-                },
+                'label' => "{$presetMeta['label']} ({$presetMeta['start_time']} – {$presetMeta['end_time']})",
                 'booking' => $conflicting,
                 'is_past' => Carbon::parse("{$dateStr} {$win['start_time']}")->isPast(),
             ];

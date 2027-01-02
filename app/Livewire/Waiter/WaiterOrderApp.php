@@ -15,6 +15,7 @@ use App\Domain\Inventory\Models\ServingMapping;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Shared\Enums\ShiftStatus;
 use App\Domain\Shared\Models\SystemSetting;
+use App\Domain\Tariff\Models\Department;
 use App\Domain\Tariff\Models\Tariff;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
@@ -195,11 +196,12 @@ class WaiterOrderApp extends Component
 
     public function getMenuCatalogProperty(): array
     {
+        $menuDepts = Department::posMenuCodes();
         $query = Tariff::with(['servingMapping.inventoryItem'])
             ->where('is_active', true)
-            ->whereIn('department_code', ['food', 'bar']);
+            ->whereIn('department_code', $menuDepts);
 
-        if (in_array($this->menuFilter, ['food', 'bar'], true)) {
+        if ($this->menuFilter !== 'all' && in_array($this->menuFilter, $menuDepts, true)) {
             $query->where('department_code', $this->menuFilter);
         }
 

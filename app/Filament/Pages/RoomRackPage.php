@@ -36,13 +36,23 @@ class RoomRackPage extends Page
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Guest Rooms (101–105)';
+    protected static ?string $navigationLabel = 'Guest Rooms';
 
-    protected static ?string $title = 'Guest Rooms (101–105)';
+    protected static ?string $title = 'Guest Rooms';
 
     protected static ?string $slug = 'room-rack';
 
     protected string $view = 'filament.pages.room-rack';
+
+    public static function getNavigationLabel(): string
+    {
+        return Facility::roomRackLabel();
+    }
+
+    public function getTitle(): string|\Illuminate\Contracts\Support\Htmlable
+    {
+        return Facility::roomRackLabel();
+    }
 
     public static function canAccess(): bool
     {

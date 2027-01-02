@@ -39,12 +39,7 @@
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">Inspection Checklist Included on Clean</div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-                        @foreach ([
-                            'Bed Linen & Pillowcases Changed',
-                            'Bathroom Sanitized & Disinfected',
-                            'Towels, Soap & Toiletries Restocked',
-                            'AC, Lights & Amenities Inspected',
-                        ] as $item)
+                        @foreach ($this->checklistItems as $item)
                             <label class="inline-flex items-center gap-2 text-slate-700">
                                 <input type="checkbox" wire:model="selectedChecklist" value="{{ $item }}" class="rounded border-slate-300 text-emerald-600">
                                 <span>{{ $item }}</span>
@@ -118,12 +113,9 @@
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Department Cost Center</label>
                         <select wire:model="consumableDepartment" class="w-full rounded-xl border-slate-300 text-xs py-2">
-                            <option value="accommodation">Rooms &amp; Housekeeping</option>
-                            <option value="sports">Badminton &amp; Sports Courts</option>
-                            <option value="hall">Banquet Halls &amp; Events</option>
-                            <option value="food">In-House Kitchen</option>
-                            <option value="card_room">Card Room</option>
-                            <option value="admin">General / Clubhouse</option>
+                            @foreach ($this->departmentOptions as $code => $label)
+                                <option value="{{ $code }}">{{ $label }}</option>
+                            @endforeach
                         </select>
                     </div>
 

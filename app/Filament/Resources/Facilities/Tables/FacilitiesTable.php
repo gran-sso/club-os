@@ -78,16 +78,7 @@ class FacilitiesTable
             ])
             ->filters([
                 \Filament\Tables\Filters\SelectFilter::make('type')
-                    ->options([
-                        'room' => 'Accommodation Rooms',
-                        'hall' => 'Halls & Event Venues',
-                        'court' => 'Sports Courts',
-                        'swimming_pool' => 'Swimming Pools',
-                        'gym' => 'Gymnasium',
-                        'bar' => 'Bar & Lounge',
-                        'card_room' => 'Card Room',
-                        'general' => 'General Infrastructure',
-                    ]),
+                    ->options(fn () => \App\Domain\Tariff\Models\Facility::typeOptions()),
                 \Filament\Tables\Filters\SelectFilter::make('billing_mode')
                     ->label('Billing Mode')
                     ->options(\App\Domain\Tariff\Models\Facility::billingModeOptions()),

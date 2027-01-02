@@ -47,11 +47,8 @@ class WaiterForm
 
                             Select::make('department_code')
                                 ->label('Primary Section / Department')
-                                ->options([
-                                    'bar' => 'Bar & Lounge',
-                                    'food' => 'Food & Restaurant',
-                                    'card_room' => 'Card Room',
-                                ])
+                                ->searchable()
+                                ->options(fn ($record) => \App\Domain\Tariff\Models\Department::optionsMap($record?->department_code))
                                 ->placeholder('All Departments / General Floor')
                                 ->nullable(),
                         ]),

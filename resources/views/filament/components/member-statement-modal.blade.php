@@ -3,10 +3,10 @@
     <div class="p-5 bg-gradient-to-br from-slate-50 to-amber-50/30 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap justify-between items-center gap-4 print:bg-none print:bg-white print:border-slate-300 print:shadow-none">
         <div class="flex items-center gap-3.5">
             <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-600 via-amber-500 to-yellow-400 flex items-center justify-center font-black text-slate-950 text-base shadow-sm shadow-amber-500/20 print:bg-none print:bg-slate-100 print:border-2 print:border-slate-900 print:text-slate-950">
-                {{ config('club.short_name', 'MC') }}
+                {{ \App\Domain\Shared\Models\SystemSetting::clubShortName() }}
             </div>
             <div>
-                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800">{{ config('club.name', 'Malabar Club') }} &bull; {{ config('club.location', 'Vadakkencherry') }}</div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }} &bull; {{ \App\Domain\Shared\Models\SystemSetting::clubLocation() }}</div>
                 <h3 class="text-base font-extrabold text-slate-900 tracking-tight">{{ $member->name }}</h3>
                 <div class="text-xs text-slate-600 flex items-center gap-2 mt-0.5">
                     <span class="font-mono font-bold text-amber-900 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200"># {{ $member->membership_number }}</span>

@@ -29,7 +29,7 @@
             <div class="flex items-center gap-2">
                 @if ($hasLodging)
                     <a href="{{ url('/admin/room-rack') }}" class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1">
-                        <span>Guest Rooms (101–105)</span>
+                        <span>{{ \App\Domain\Tariff\Models\Facility::roomRackLabel() }}</span>
                         <span>&rarr;</span>
                     </a>
                 @elseif ($hasSports)

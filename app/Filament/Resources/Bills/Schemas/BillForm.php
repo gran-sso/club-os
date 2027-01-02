@@ -7,7 +7,9 @@ use App\Domain\Billing\Models\Shift;
 use App\Domain\Access\Models\Guest;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Shared\Enums\BillStatus;
+use App\Domain\Tariff\Models\Department;
 use App\Domain\Tariff\Models\Tariff;
+use App\Domain\Tariff\Models\TaxSlab;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
@@ -75,14 +77,7 @@ class BillForm
                             Select::make('department_code')
                                 ->label('Operating Department')
                                 ->required()
-                                ->options([
-                                    'food' => 'Food & Restaurant (Catering)',
-                                    'bar' => 'Bar & Lounge (Liquor)',
-                                    'card_room' => 'Card Room',
-                                    'accommodation' => 'Accommodation (Rooms)',
-                                    'sports' => 'Sports & Badminton',
-                                    'general' => 'Club General Administration',
-                                ])
+                                ->options(fn ($record) => Department::optionsMap($record?->department_code))
                                 ->default('food')
                                 ->searchable()
                                 ->disabled(fn ($record) => $record && ($record->status?->value ?? $record->status) !== 'draft'),
@@ -249,14 +244,8 @@ class BillForm
                                     Select::make('department_code')
                                         ->label('Department')
                                         ->required()
-                                        ->options([
-                                            'food' => 'Food & Restaurant',
-                                            'bar' => 'Bar & Lounge',
-                                            'card_room' => 'Card Room',
-                                            'accommodation' => 'Accommodation',
-                                            'sports' => 'Sports',
-                                            'general' => 'General',
-                                        ])
+                                        ->searchable()
+                                        ->options(fn ($get) => Department::optionsMap($get('department_code')))
                                         ->default(fn ($get) => $get('../../department_code') ?? 'food')
                                         ->columnSpan(['default' => 1, 'lg' => 2]),
                                 ]),
@@ -281,13 +270,7 @@ class BillForm
 
                                     Select::make('tax_percent')
                                         ->label('GST Tax Rate')
-                                        ->options([
-                                            '0' => '0% (Exempt)',
-                                            '5' => '5% (Food & Restaurant)',
-                                            '12' => '12% (Standard Accommodation)',
-                                            '18' => '18% (Bar & Sports Standard)',
-                                            '28' => '28% (Luxury Tier)',
-                                        ])
+                                        ->options(fn ($get) => TaxSlab::optionsMap($get('tax_percent'), compactKeys: true))
                                         ->default('18')
                                         ->required()
                                         ->live(),

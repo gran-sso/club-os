@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Waiters\Tables;
 
 use App\Domain\Billing\Models\Waiter;
+use App\Domain\Tariff\Models\Department;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -35,12 +36,7 @@ class WaitersTable
                 TextColumn::make('department_code')
                     ->label('Department')
                     ->badge()
-                    ->formatStateUsing(fn ($state) => match ($state) {
-                        'bar' => 'Bar & Lounge',
-                        'food' => 'Food & Dining',
-                        'card_room' => 'Card Room',
-                        default => 'General Floor',
-                    })
+                    ->formatStateUsing(fn ($state) => $state ? (Department::optionsMap($state)[$state] ?? ucwords(str_replace('_', ' ', (string) $state))) : 'General Floor')
                     ->color(fn ($state) => match ($state) {
                         'bar' => 'warning',
                         'food' => 'success',
@@ -68,11 +64,7 @@ class WaitersTable
             ->filters([
                 SelectFilter::make('department_code')
                     ->label('Department')
-                    ->options([
-                        'bar' => 'Bar & Lounge',
-                        'food' => 'Food & Dining',
-                        'card_room' => 'Card Room',
-                    ]),
+                    ->options(fn () => Department::optionsMap(includeInactive: true)),
 
                 TernaryFilter::make('is_active')
                     ->label('Active Status'),

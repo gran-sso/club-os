@@ -44,21 +44,24 @@ class HallBookingService
      */
     public function resolveSessionWindow(string $sessionType, ?string $customStart = null, ?string $customEnd = null): array
     {
+        $presets = SystemSetting::hallSessionPresets();
+        $fmt = static fn (string $hhmm): string => strlen($hhmm) === 5 ? "{$hhmm}:00" : $hhmm;
+
         return match ($sessionType) {
             HallBooking::SESSION_MORNING => [
                 'session_type' => HallBooking::SESSION_MORNING,
-                'start_time' => '09:00:00',
-                'end_time' => '14:00:00',
+                'start_time' => $fmt($presets['morning']['start_time']),
+                'end_time' => $fmt($presets['morning']['end_time']),
             ],
             HallBooking::SESSION_EVENING => [
                 'session_type' => HallBooking::SESSION_EVENING,
-                'start_time' => '16:00:00',
-                'end_time' => '22:00:00',
+                'start_time' => $fmt($presets['evening']['start_time']),
+                'end_time' => $fmt($presets['evening']['end_time']),
             ],
             HallBooking::SESSION_FULL_DAY => [
                 'session_type' => HallBooking::SESSION_FULL_DAY,
-                'start_time' => '09:00:00',
-                'end_time' => '22:00:00',
+                'start_time' => $fmt($presets['full_day']['start_time']),
+                'end_time' => $fmt($presets['full_day']['end_time']),
             ],
             HallBooking::SESSION_CUSTOM => $this->normalizeCustomWindow($customStart, $customEnd),
             default => throw new InvalidArgumentException("Unsupported hall session type '{$sessionType}'."),

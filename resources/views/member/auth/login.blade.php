@@ -1,14 +1,14 @@
-<x-layouts.member title="Sign In — Malabar Club Member Portal">
+<x-layouts.member :title="'Sign In — ' . \App\Domain\Shared\Models\SystemSetting::clubName() . ' Member Portal'">
     <div class="max-w-md mx-auto py-6 sm:py-12">
         <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
             <!-- Header Brand Emblem -->
             <div class="text-center space-y-2">
                 <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-600 via-amber-500 to-yellow-400 p-0.5 mx-auto shadow-lg shadow-amber-500/20">
                     <div class="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center font-serif text-amber-400 font-extrabold text-2xl tracking-wider">
-                        MC
+                        {{ \App\Domain\Shared\Models\SystemSetting::clubShortName() }}
                     </div>
                 </div>
-                <h2 id="pwa-member-login-heading" class="text-xl font-extrabold text-white tracking-tight">Malabar Club</h2>
+                <h2 id="pwa-member-login-heading" class="text-xl font-extrabold text-white tracking-tight">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</h2>
                 <p class="text-xs text-slate-400">Sign in to your member portal &amp; digital card</p>
             </div>
 
@@ -98,7 +98,7 @@
                                class="w-5 h-5 rounded bg-slate-950 border-slate-700 accent-amber-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer">
                         <label for="remember" class="cursor-pointer text-slate-300 py-1.5 select-none">Stay signed in</label>
                     </div>
-                    <span class="text-[11px] text-slate-400 font-mono">Malabar Club &bull; 1978</span>
+                    <span class="text-[11px] text-slate-400 font-mono">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</span>
                 </div>
 
                 <!-- Submit Button -->

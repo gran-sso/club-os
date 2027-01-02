@@ -140,7 +140,7 @@
                 <!-- Dynamic Footer Counter -->
                 <div class="pt-3 border-t border-slate-200/70 text-[11px] text-slate-500 flex items-center justify-between px-1">
                     <span>{{ count($this->getSearchableArticles()) }} operational guides</span>
-                    <span>Malabar Club</span>
+                    <span>{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</span>
                 </div>
             </div>
 
@@ -157,12 +157,12 @@
                 <div class="hidden print:block pb-3 mb-4 border-b-2 border-slate-900">
                     <div class="flex items-center justify-between">
                         <div>
-                            <p class="text-xl font-black uppercase tracking-tight text-slate-900">Malabar Club</p>
+                            <p class="text-xl font-black uppercase tracking-tight text-slate-900">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</p>
                             <p class="text-xs font-bold text-slate-700 tracking-wide uppercase">Standard Operating Procedure (SOP) &bull; {{ $topic['tab_label'] }}</p>
                         </div>
                         <div class="text-right text-xs text-slate-600">
                             <p class="font-mono font-bold text-slate-900">{{ strtoupper($activeTopic) }}</p>
-                            <p>Palakkad, Kerala</p>
+                            <p>{{ \App\Domain\Shared\Models\SystemSetting::clubLocation() }}</p>
                         </div>
                     </div>
                 </div>
@@ -334,7 +334,7 @@
                 <!-- Printable Official SOP Footer (Only visible on paper / PDF) -->
                 <div class="hidden print:block pt-4 mt-6 border-t border-slate-300 text-[10px] text-slate-500">
                     <div class="flex items-center justify-between">
-                        <span>Malabar Club Operations Manual &bull; Confidential &bull; Internal Club Use Only</span>
+                        <span>{{ \App\Domain\Shared\Models\SystemSetting::clubName() }} Operations Manual &bull; Confidential &bull; Internal Club Use Only</span>
                         <span>Printed on {{ now()->format('d M Y, h:i A') }}</span>
                     </div>
                 </div>
@@ -362,12 +362,12 @@
         <div class="help-desk-reference-view hidden p-8 bg-white text-slate-900 space-y-5">
             <div class="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
                 <div>
-                    <p class="text-2xl font-black uppercase tracking-tight">Malabar Club</p>
+                    <p class="text-2xl font-black uppercase tracking-tight">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</p>
                     <p class="text-sm font-bold text-slate-700">Counter POS Keyboard Shortcuts &amp; Operational SOP</p>
                 </div>
                 <div class="text-right text-xs">
                     <p class="font-bold">Laminated Desk Reference</p>
-                    <p class="text-slate-500">Palakkad, Kerala</p>
+                    <p class="text-slate-500">{{ \App\Domain\Shared\Models\SystemSetting::clubLocation() }}</p>
                 </div>
             </div>
 

@@ -2,9 +2,9 @@
     <div class="space-y-6">
         <!-- 1. OFFICIAL CLUB LETTERHEAD (PRINT MEDIA ONLY) -->
         <div class="hidden print:block mb-6 border-b-2 border-slate-900 pb-4 text-center">
-            <h1 class="text-2xl font-black tracking-wider uppercase text-slate-900">Malabar Club</h1>
+            <h1 class="text-2xl font-black tracking-wider uppercase text-slate-900">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</h1>
             <p class="text-xs text-slate-600 font-semibold uppercase tracking-widest mt-0.5">
-                Vadakkencherry, Palakkad, Kerala &bull; Official Management &amp; Statutory Audit Report
+                {{ \App\Domain\Shared\Models\SystemSetting::clubAddress() }} &bull; Official Management &amp; Statutory Audit Report
             </p>
             <div class="flex justify-between items-center text-[11px] text-slate-600 mt-4 pt-2 border-t border-slate-300">
                 <span>Report Statement: <strong class="text-slate-900 uppercase font-mono">{{ str_replace('_', ' ', $activeTab) }}</strong></span>

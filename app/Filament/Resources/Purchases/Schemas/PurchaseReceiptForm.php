@@ -2,9 +2,13 @@
 
 namespace App\Filament\Resources\Purchases\Schemas;
 
+use App\Domain\Inventory\Models\InventoryCategory;
 use App\Domain\Inventory\Models\InventoryItem;
+use App\Domain\Inventory\Models\MeasurementUnit;
 use App\Domain\Inventory\Models\Supplier;
 use App\Domain\Shared\Exceptions\UnauthorizedActionException;
+use App\Domain\Tariff\Models\Department;
+use App\Domain\Tariff\Models\TaxSlab;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
@@ -142,33 +146,20 @@ class PurchaseReceiptForm
                                                 Select::make('department_code')
                                                     ->label('Department')
                                                     ->required()
-                                                    ->options([
-                                                        'bar' => 'Bar & Lounge',
-                                                        'food' => 'Food & Restaurant',
-                                                        'consumables' => 'Clubhouse Amenities',
-                                                    ])
+                                                    ->searchable()
+                                                    ->options(fn () => Department::optionsMap())
                                                     ->default('bar'),
                                                 Select::make('category')
                                                     ->label('Category')
                                                     ->required()
-                                                    ->options([
-                                                        'liquor' => 'IMFL / Spirits',
-                                                        'beer_wine' => 'Beer & Wine',
-                                                        'beverages' => 'Mixers & Soft Drinks',
-                                                        'tobacco' => 'Tobacco',
-                                                        'consumables' => 'Club Supplies',
-                                                    ])
+                                                    ->searchable()
+                                                    ->options(fn () => InventoryCategory::optionsMap())
                                                     ->default('liquor'),
                                                 Select::make('base_unit')
                                                     ->label('Tracking Unit')
                                                     ->required()
-                                                    ->options([
-                                                        'ml' => 'Milliliters (ml)',
-                                                        'bottle' => 'Bottles',
-                                                        'can' => 'Cans',
-                                                        'pcs' => 'Pieces',
-                                                        'portion' => 'Portions',
-                                                    ])
+                                                    ->searchable()
+                                                    ->options(fn () => MeasurementUnit::optionsMap())
                                                     ->default('ml'),
                                             ]),
                                             TextInput::make('reorder_level')
@@ -316,13 +307,7 @@ class PurchaseReceiptForm
                                 Grid::make(3)->schema([
                                     Select::make('tax_percent')
                                         ->label('Input GST Slabs (%)')
-                                        ->options([
-                                            '0.00' => '0% (Exempt / Liquor State Excise)',
-                                            '5.00' => '5% (Provisions & Food Raw Materials)',
-                                            '12.00' => '12% (Processed Consumables)',
-                                            '18.00' => '18% (Standard Rate)',
-                                            '28.00' => '28% (Luxury / Carbonated Drinks)',
-                                        ])
+                                        ->options(fn () => TaxSlab::optionsMap())
                                         ->default('0.00')
                                         ->live()
                                         ->required(),

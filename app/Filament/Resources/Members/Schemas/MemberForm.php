@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Members\Schemas;
 
 use App\Domain\Membership\Models\Member;
 use App\Domain\Membership\Models\MembershipCategory;
+use App\Domain\Shared\Models\SystemSetting;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -46,19 +47,7 @@ class MemberForm
                         Grid::make(3)->schema([
                             Select::make('title')
                                 ->label('Title / Prefix')
-                                ->options([
-                                    'Dr.' => 'Dr. (Doctor)',
-                                    'Adv.' => 'Adv. (Advocate)',
-                                    'Justice' => 'Justice (Hon’ble Judge)',
-                                    'Er.' => 'Er. (Engineer)',
-                                    'Col.' => 'Col. (Colonel)',
-                                    'Prof.' => 'Prof. (Professor)',
-                                    'Capt.' => 'Capt. (Captain)',
-                                    'Shri.' => 'Shri. (Mr.)',
-                                    'Smt.' => 'Smt. (Mrs.)',
-                                    'Ms.' => 'Ms.',
-                                    'Mr.' => 'Mr.',
-                                ])
+                                ->options(fn () => SystemSetting::memberTitles())
                                 ->nullable()
                                 ->searchable()
                                 ->placeholder('Prefix')
@@ -221,17 +210,7 @@ class MemberForm
                         Grid::make(3)->schema([
                             Select::make('committee_role')
                                 ->label('Managing Committee Portfolio')
-                                ->options([
-                                    'President' => 'President',
-                                    'Vice President' => 'Vice President',
-                                    'Hon. Secretary' => 'Honorary Secretary',
-                                    'Treasurer' => 'Treasurer',
-                                    'Managing Committee Member' => 'Managing Committee Member',
-                                    'Sports Committee Convenor' => 'Sports Committee Convenor',
-                                    'Bar Committee Convenor' => 'Bar Committee Convenor',
-                                    'Entertainment Committee Convenor' => 'Entertainment Committee Convenor',
-                                    'Past President' => 'Past President',
-                                ])
+                                ->options(fn () => SystemSetting::memberCommitteeRoles())
                                 ->nullable()
                                 ->searchable()
                                 ->placeholder('None (General Member)')
@@ -282,14 +261,8 @@ class MemberForm
                         Grid::make(2)->schema([
                             Select::make('id_proof_type')
                                 ->label('Government ID Proof')
-                                ->options([
-                                    'Aadhaar Card' => 'Aadhaar Card (12-digit)',
-                                    'Passport' => 'Indian Passport',
-                                    'Driving Licence' => 'Driving Licence',
-                                    'Voter ID Card' => 'Voter ID Card',
-                                    'PAN Card' => 'PAN Card',
-                                ])
-                                ->default('Aadhaar Card')
+                                ->options(fn () => SystemSetting::memberIdProofTypes())
+                                ->default(fn () => array_key_first(SystemSetting::memberIdProofTypes()) ?? 'Aadhaar Card')
                                 ->nullable()
                                 ->helperText('ID document kept on file under club rules.'),
 

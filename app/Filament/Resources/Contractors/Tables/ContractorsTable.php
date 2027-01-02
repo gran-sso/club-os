@@ -99,13 +99,7 @@ class ContractorsTable
 
                 SelectFilter::make('department_code')
                     ->label('Department')
-                    ->options([
-                        'food' => 'Food & Restaurant Catering',
-                        'bar' => 'Bar & Beverage Partner',
-                        'maintenance' => 'Maintenance',
-                        'security' => 'Security',
-                        'general' => 'General Services',
-                    ]),
+                    ->options(fn () => \App\Domain\Tariff\Models\Department::optionsMap(includeInactive: true)),
             ])
             ->recordActions([
                 Action::make('viewSettlements')

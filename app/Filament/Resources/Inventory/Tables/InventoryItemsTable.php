@@ -2,11 +2,14 @@
 
 namespace App\Filament\Resources\Inventory\Tables;
 
+use App\Domain\Inventory\Models\InventoryCategory;
 use App\Domain\Inventory\Models\InventoryItem;
 use App\Domain\Inventory\Services\InventoryService;
 use App\Domain\Shared\Exceptions\UnauthorizedActionException;
+use App\Domain\Tariff\Models\Department;
 use App\Domain\Tariff\Models\Facility;
 use App\Domain\Tariff\Models\Tariff;
+use App\Domain\Tariff\Models\TaxSlab;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -99,28 +102,10 @@ class InventoryItemsTable
             ])
             ->filters([
                 SelectFilter::make('category')
-                    ->options([
-                        'liquor' => 'Spirits & Liquor',
-                        'beer_wine' => 'Beer & Wine',
-                        'beverages' => 'Beverages & Soft Drinks',
-                        'food' => 'Food & Kitchen Ingredients',
-                        'rooms' => 'Rooms & Linen Consumables',
-                        'sports' => 'Sports & Court Consumables',
-                        'halls' => 'Hall & Banquet Supplies',
-                        'tobacco' => 'Tobacco',
-                        'consumables' => 'General Consumables',
-                    ]),
+                    ->options(fn () => InventoryCategory::optionsMap(includeInactive: true)),
                 SelectFilter::make('department_code')
                     ->label('Store / Department')
-                    ->options([
-                        'bar' => 'Bar Store',
-                        'food' => 'In-House Kitchen Store',
-                        'accommodation' => 'Rooms & Housekeeping',
-                        'sports' => 'Sports & Courts',
-                        'hall' => 'Halls & Events',
-                        'card_room' => 'Card Room',
-                        'admin' => 'General / Admin',
-                    ]),
+                    ->options(fn () => Department::optionsMap(includeInactive: true)),
                 Filter::make('unlinked_menu')
                     ->label('Unlinked (Not on Menu & Price List)')
                     ->query(fn (Builder $query): Builder => $query->doesntHave('servingMappings')),
@@ -146,16 +131,9 @@ class InventoryItemsTable
                             ->live(),
                         Select::make('department_code')
                             ->label('Target Department')
-                            ->options([
-                                'accommodation' => 'Rooms & Housekeeping',
-                                'sports' => 'Badminton / Sports Courts',
-                                'hall' => 'Halls & Events',
-                                'food' => 'In-House Kitchen',
-                                'bar' => 'Bar Operations',
-                                'card_room' => 'Card Room',
-                                'admin' => 'General / Admin',
-                            ])
-                            ->default(in_array($record->department_code, ['accommodation', 'sports', 'hall', 'food', 'bar', 'card_room', 'admin'], true) ? $record->department_code : 'accommodation')
+                            ->searchable()
+                            ->options(fn () => Department::optionsMap($record->department_code))
+                            ->default(fn () => $record->department_code ?: 'accommodation')
                             ->required()
                             ->visible(fn (Get $get): bool => $get('mode') === 'internal_issue'),
                         Select::make('facility_id')
@@ -333,15 +311,8 @@ class InventoryItemsTable
                 Select::make('department_code')
                     ->label('Club Operating Department')
                     ->required()
-                    ->options([
-                        'bar' => 'Bar & Lounge',
-                        'food' => 'Food & Restaurant',
-                        'accommodation' => 'Accommodation (Rooms)',
-                        'sports' => 'Sports & Fitness',
-                        'card_room' => 'Card Room',
-                        'membership' => 'Membership & Front Desk',
-                        'admin' => 'Administration',
-                    ])
+                    ->searchable()
+                    ->options(fn () => Department::optionsMap($defaultDepartment))
                     ->default($defaultDepartment),
             ]),
 
@@ -390,13 +361,7 @@ class InventoryItemsTable
                 Select::make('tax_percent')
                     ->label('GST Tax Rate (%)')
                     ->required()
-                    ->options([
-                        '0.00' => '0% (Nil / Exempted)',
-                        '5.00' => '5% (Food Services)',
-                        '12.00' => '12% (Accommodation)',
-                        '18.00' => '18% (Standard Bar / Club)',
-                        '28.00' => '28% (Luxury / Specific)',
-                    ])
+                    ->options(fn () => TaxSlab::optionsMap())
                     ->default('18.00'),
 
                 DatePicker::make('effective_from')

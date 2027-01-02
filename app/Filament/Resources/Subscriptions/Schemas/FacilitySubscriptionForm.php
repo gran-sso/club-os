@@ -46,13 +46,9 @@ class FacilitySubscriptionForm
                                 ->helperText('Prerequisite: Member must possess an active, non-expired club membership to hold a sports facility plan.'),
 
                             Select::make('facility_code')
-                                ->label('Sports Facility')
+                                ->label('Sports / Club Facility')
                                 ->required()
-                                ->options([
-                                    'badminton' => 'Badminton Court',
-                                    'swimming_pool' => 'Swimming Pool',
-                                    'gym' => 'Gymnasium & Health Club',
-                                ])
+                                ->options(fn ($record) => \App\Domain\Tariff\Models\Facility::subscribableFacilityOptions($record?->facility_code))
                                 ->default('badminton')
                                 ->live(),
                         ]),

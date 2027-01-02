@@ -89,9 +89,9 @@ class ClubGlobalSearchProvider implements GlobalSearchProvider
                     && $user->hasClubPermission('counter.operate'),
             ],
             [
-                'title' => '🏨 Guest Rooms (101–105) (Room Status & Cleaning)',
+                'title' => '🏨 ' . \App\Domain\Tariff\Models\Facility::roomRackLabel() . ' (Room Status & Cleaning)',
                 'url' => url('/admin/room-rack'),
-                'details' => ['Section' => 'Operations & Front Desk', 'Action' => 'View Deluxe Rooms 101–105'],
+                'details' => ['Section' => 'Operations & Front Desk', 'Action' => 'View ' . \App\Domain\Tariff\Models\Facility::roomRackLabel()],
                 'keywords' => ['guest rooms', 'accommodation deck', 'deck', 'room rack', 'room', 'rack', 'accommodation', 'hotel', 'deluxe', 'housekeeping', 'cleaning', 'rooms'],
                 'visible' => fn (): bool => LicenseManager::isActive('lodging')
                     && (bool) auth()->user()?->hasClubPermission('rooms.view_rack'),

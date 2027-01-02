@@ -324,7 +324,7 @@
                                     $targetRoomFacility = !empty($newBooking['facility_id']) ? App\Domain\Tariff\Models\Facility::find($newBooking['facility_id']) : null;
                                 @endphp
                                 <p class="text-xs text-slate-500">
-                                    {{ $targetRoomFacility ? "Selected: {$targetRoomFacility->name} ({$targetRoomFacility->code})" : config('club.name', 'Malabar Club') . ' Guest Accommodation Rooms' }}
+                                    {{ $targetRoomFacility ? "Selected: {$targetRoomFacility->name} ({$targetRoomFacility->code})" : \App\Domain\Shared\Models\SystemSetting::clubName() . ' Guest Accommodation Rooms' }}
                                 </p>
                             </div>
                         </div>
@@ -804,7 +804,7 @@
                 <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 p-6 space-y-4">
                     <div class="flex items-start justify-between border-b border-slate-200 pb-3">
                         <div>
-                            <div class="text-[10px] font-black uppercase tracking-wider text-emerald-700">{{ config('club.name', 'Malabar Club') }} • Tax Invoice / Room Folio</div>
+                            <div class="text-[10px] font-black uppercase tracking-wider text-emerald-700">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }} • Tax Invoice / Room Folio</div>
                             <h3 class="text-base font-extrabold text-slate-900">{{ $checkoutFolioPrintData['room_name'] }} — {{ $checkoutFolioPrintData['guest_name'] }}</h3>
                             <p class="text-[11px] font-mono text-slate-500">{{ $checkoutFolioPrintData['reservation_number'] }} • Checked Out: {{ $checkoutFolioPrintData['checked_out_at'] }}</p>
                         </div>

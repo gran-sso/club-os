@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\JournalHeaders\Schemas;
 
 use App\Domain\Finance\Models\Account;
+use App\Domain\Tariff\Models\Department;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -92,13 +93,8 @@ class JournalHeaderForm
 
                                     Select::make('department_code')
                                         ->label('Department')
-                                        ->options([
-                                            'bar' => 'Bar & Lounge',
-                                            'food' => 'Food & Restaurant',
-                                            'accommodation' => 'Accommodation',
-                                            'sports' => 'Sports & Badminton',
-                                            'admin' => 'Administration',
-                                        ])
+                                        ->searchable()
+                                        ->options(fn ($get) => Department::optionsMap($get('department_code')))
                                         ->nullable(),
                                 ]),
 

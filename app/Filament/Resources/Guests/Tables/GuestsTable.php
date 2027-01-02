@@ -69,38 +69,25 @@ class GuestsTable
                     ->form([
                         Select::make('facility_code')
                             ->label('Facility Access')
-                            ->options([
-                                'bar_card_room' => 'Bar & Card Room (₹200 + 18% GST = ₹236)',
-                                'badminton' => 'Badminton Court Daily Access (₹100 + 18% GST = ₹118)',
-                                'swimming_pool' => 'Swimming Pool Daily Access (₹200 + 18% GST = ₹236)',
-                                'gym' => 'Gym Daily Access (₹150 + 18% GST = ₹177)',
-                            ])
+                            ->options(fn () => \App\Domain\Tariff\Models\Facility::guestPassOptions())
                             ->default('bar_card_room')
                             ->required(),
                         Select::make('tender_type')
                             ->label('Payment Method')
                             ->options([
-                                'cash' => 'Cash in Drawer (₹236.00)',
-                                'digital' => 'UPI / QR / EDC Card (₹236.00)',
+                                'cash' => 'Cash in Drawer',
+                                'digital' => 'UPI / QR / EDC Card',
                             ])
                             ->default('cash')
                             ->required(),
                     ])
                     ->action(function ($record, array $data) {
                         $facilityCode = $data['facility_code'];
-                        $tariffCode = match ($facilityCode) {
-                            'badminton' => 'GUEST-BADMINTON-ENTRY',
-                            'swimming_pool' => 'GUEST-POOL-ENTRY',
-                            'gym' => 'GUEST-GYM-ENTRY',
-                            default => 'GUEST-BAR-ENTRY',
-                        };
-                        $departmentCode = in_array($facilityCode, ['badminton', 'swimming_pool', 'gym'], true)
-                            ? 'sports'
-                            : 'card_room';
-
-                        $tariff = Tariff::where('code', $tariffCode)->first();
-                        $ratePaise = $tariff ? $tariff->rate_paise : 20000;
-                        $taxPercent = $tariff ? $tariff->tax_percent : 18.0;
+                        $pricing = \App\Domain\Tariff\Models\Facility::resolveGuestPassPricing($facilityCode);
+                        $tariff = $pricing['tariff'];
+                        $ratePaise = $pricing['rate_paise'];
+                        $taxPercent = $pricing['tax_percent'];
+                        $departmentCode = $pricing['department_code'];
 
                         // Ensure active shift exists
                         $shift = Shift::where('status', 'open')->first();

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\CourtBookings\Schemas;
 use App\Domain\Facility\Models\FacilitySubscription;
 use App\Domain\Membership\Models\Member;
 use App\Domain\Shared\Enums\TenderType;
+use App\Domain\Shared\Models\SystemSetting;
 use App\Domain\Tariff\Models\Facility;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -35,7 +36,7 @@ class CourtBookingForm
                                 ->default(fn () => Facility::where('type', 'court')->first()?->id)
                                 ->searchable()
                                 ->preload()
-                                ->helperText('Badminton court facility at Malabar Club.'),
+                                ->helperText(fn () => 'Court facility at ' . SystemSetting::clubName() . '.'),
 
                             Select::make('member_id')
                                 ->label('Booking Club Member')
@@ -69,7 +70,7 @@ class CourtBookingForm
                     ]),
 
                 Section::make('Time Slot & Scheduling (60-Min Slots)')
-                    ->description('Malabar Club badminton court operates in 60-minute hourly intervals from 06:00 to 21:00.')
+                    ->description(fn () => SystemSetting::clubName() . ' sports court operates in 60-minute hourly intervals.')
                     ->columnSpanFull()
                     ->schema([
                         Grid::make(3)->schema([
@@ -83,24 +84,17 @@ class CourtBookingForm
                             Select::make('start_time')
                                 ->label('Hourly Time Slot')
                                 ->required()
-                                ->options([
-                                    '06:00:00' => '06:00 AM – 07:00 AM',
-                                    '07:00:00' => '07:00 AM – 08:00 AM',
-                                    '08:00:00' => '08:00 AM – 09:00 AM',
-                                    '09:00:00' => '09:00 AM – 10:00 AM',
-                                    '10:00:00' => '10:00 AM – 11:00 AM',
-                                    '11:00:00' => '11:00 AM – 12:00 PM',
-                                    '12:00:00' => '12:00 PM – 01:00 PM',
-                                    '13:00:00' => '01:00 PM – 02:00 PM',
-                                    '14:00:00' => '02:00 PM – 03:00 PM',
-                                    '15:00:00' => '03:00 PM – 04:00 PM',
-                                    '16:00:00' => '04:00 PM – 05:00 PM',
-                                    '17:00:00' => '05:00 PM – 06:00 PM',
-                                    '18:00:00' => '06:00 PM – 07:00 PM',
-                                    '19:00:00' => '07:00 PM – 08:00 PM',
-                                    '20:00:00' => '08:00 PM – 09:00 PM',
-                                ])
-                                ->default('06:00:00')
+                                ->options(function (): array {
+                                    $map = [];
+                                    foreach (Facility::courtHourlySlots() as [$start, $end]) {
+                                        $s = \Carbon\Carbon::createFromFormat('H:i', $start);
+                                        $e = \Carbon\Carbon::createFromFormat('H:i', $end);
+                                        $map["{$start}:00"] = $s->format('h:i A') . ' – ' . $e->format('h:i A');
+                                    }
+
+                                    return $map;
+                                })
+                                ->default(fn () => (Facility::courtHourlySlots()[0][0] ?? '06:00') . ':00')
                                 ->searchable()
                                 ->rules([
                                     fn ($get) => function (string $attribute, $value, \Closure $fail) use ($get) {

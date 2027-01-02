@@ -263,12 +263,8 @@ class MembersTable
                                     \Filament\Forms\Components\Select::make('dep_relationship')
                                         ->label('Relationship to Member')
                                         ->required()
-                                        ->options([
-                                            'Spouse' => 'Spouse',
-                                            'Child' => 'Child / Son / Daughter',
-                                            'Parent' => 'Parent / Mother / Father',
-                                        ])
-                                        ->default('Spouse'),
+                                        ->options(fn () => \App\Domain\Shared\Models\SystemSetting::dependentRelations())
+                                        ->default(fn () => array_key_first(\App\Domain\Shared\Models\SystemSetting::dependentRelations()) ?? 'Spouse'),
                                     \Filament\Forms\Components\TextInput::make('dep_phone')
                                         ->label('Contact Mobile Number')
                                         ->placeholder('e.g. +91 98470 54321'),

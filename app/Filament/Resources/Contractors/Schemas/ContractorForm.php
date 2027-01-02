@@ -42,13 +42,7 @@ class ContractorForm
                             Select::make('department_code')
                                 ->label('Club Section Managed')
                                 ->required()
-                                ->options([
-                                    'food' => 'Food & Restaurant Catering',
-                                    'bar' => 'Bar & Beverage Partner',
-                                    'maintenance' => 'Club Facilities & Maintenance',
-                                    'security' => 'Security & Access Operations',
-                                    'general' => 'General Clubhouse Services',
-                                ])
+                                ->options(fn ($record) => \App\Domain\Tariff\Models\Department::optionsMap($record?->department_code))
                                 ->default('food')
                                 ->searchable()
                                 ->helperText('Operating department whose sales and settlement cutoffs feed this contractor.'),

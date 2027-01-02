@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ $title ?? 'Counter POS' }} — Malabar Club</title>
+    <title>{{ $title ?? 'Counter POS' }} — {{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</title>
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,7 +17,7 @@
     <meta name="theme-color" content="#d97706">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="Malabar Club">
+    <meta name="apple-mobile-web-app-title" content="{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -66,10 +66,10 @@
             <div class="flex items-center min-w-0">
                 <a href="{{ url('/') }}" class="flex items-center space-x-2.5 group min-w-0">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-600 via-amber-500 to-yellow-400 flex items-center justify-center font-bold text-slate-950 shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform shrink-0">
-                        {{ config('club.short_name', 'MC') }}
+                        {{ \App\Domain\Shared\Models\SystemSetting::clubShortName() }}
                     </div>
                     <div class="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 truncate">
-                        {{ config('club.name', 'Malabar Club') }}
+                        {{ \App\Domain\Shared\Models\SystemSetting::clubName() }}
                     </div>
                 </a>
             </div>
@@ -108,7 +108,7 @@
                 @if ($posUser && $posUser->canAccessPanel(\Filament\Facades\Filament::getPanel('admin')))
                     @if (\App\Domain\Shared\Services\LicenseManager::isActive('lodging') && $posUser->hasClubPermission('rooms.view_rack'))
                         <a href="{{ url('/admin/room-rack') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all hidden lg:inline-flex items-center gap-1.5">
-                            🏨 Guest Rooms (101–105)
+                            🏨 {{ \App\Domain\Tariff\Models\Facility::roomRackLabel() }}
                         </a>
                     @endif
                     @if (\App\Domain\Shared\Services\LicenseManager::isActive('sports') && $posUser->hasClubPermission('courts.view_schedule'))

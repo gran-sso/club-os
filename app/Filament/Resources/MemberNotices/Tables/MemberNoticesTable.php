@@ -92,13 +92,10 @@ class MemberNoticesTable
             ->defaultSort('published_at', 'desc')
             ->filters([
                 SelectFilter::make('department')
-                    ->options([
-                        'admin' => 'Administration',
+                    ->options(fn () => array_merge(\App\Domain\Tariff\Models\Department::optionsMap(includeInactive: true), [
                         'accounts' => 'Accounts & Dues',
                         'reception' => 'Reception',
-                        'sports' => 'Sports',
-                        'food' => 'Dining / F&B',
-                    ]),
+                    ])),
 
                 SelectFilter::make('priority')
                     ->options([

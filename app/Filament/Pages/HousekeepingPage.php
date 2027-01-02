@@ -7,7 +7,9 @@ use App\Domain\Facility\Services\RoomReservationService;
 use App\Domain\Inventory\Models\InventoryItem;
 use App\Domain\Inventory\Models\InventoryMovement;
 use App\Domain\Inventory\Services\InventoryService;
+use App\Domain\Shared\Models\SystemSetting;
 use App\Domain\Shared\Services\LicenseManager;
+use App\Domain\Tariff\Models\Department;
 use App\Domain\Tariff\Models\Facility;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -40,12 +42,7 @@ class HousekeepingPage extends Page
         return (bool) ($user && $user->hasClubPermission('rooms.housekeeping'));
     }
 
-    public array $selectedChecklist = [
-        'Bed Linen & Pillowcases Changed',
-        'Bathroom Sanitized & Disinfected',
-        'Towels, Soap & Toiletries Restocked',
-        'AC, Lights & Amenities Inspected',
-    ];
+    public array $selectedChecklist = [];
 
     public ?string $cleaningNotes = null;
 
@@ -55,6 +52,21 @@ class HousekeepingPage extends Page
     public ?int $consumableFacilityId = null;
     public float $consumableQty = 1;
     public string $consumableReason = 'Room turnaround / amenities restock';
+
+    public function mount(): void
+    {
+        $this->selectedChecklist = SystemSetting::housekeepingChecklist();
+    }
+
+    public function getChecklistItemsProperty(): array
+    {
+        return SystemSetting::housekeepingChecklist();
+    }
+
+    public function getDepartmentOptionsProperty(): array
+    {
+        return Department::optionsMap($this->consumableDepartment);
+    }
 
     public function getRoomsProperty()
     {

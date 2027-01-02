@@ -104,7 +104,7 @@ final class ClubPermissionRegistry
             ],
             'frontdesk' => [
                 'title' => 'Front Desk, Rooms, Courts & Venues',
-                'description' => 'Guest Rooms (101–105), Halls & Event Venues, Badminton Courts, Facility Check-In & Webcam QR Desk, and bookings.',
+                'description' => \App\Domain\Tariff\Models\Facility::roomRackLabel() . ', Halls & Event Venues, Badminton Courts, Facility Check-In & Webcam QR Desk, and bookings.',
                 'icon' => 'heroicon-o-home-modern',
             ],
             'membership' => [
@@ -228,8 +228,8 @@ final class ClubPermissionRegistry
             // --- Front Desk, Rooms & Courts ---
             'rooms.view_rack' => [
                 'group' => 'frontdesk',
-                'label' => 'View Guest Rooms (101–105) & Bookings',
-                'description' => 'Open the Guest Rooms (101–105) live room board and inspect room booking records.',
+                'label' => 'View ' . \App\Domain\Tariff\Models\Facility::roomRackLabel() . ' & Bookings',
+                'description' => 'Open the ' . \App\Domain\Tariff\Models\Facility::roomRackLabel() . ' live room board and inspect room booking records.',
                 'default_roles' => ['manager', 'reception', 'cashier'],
             ],
             'rooms.manage_reservations' => [

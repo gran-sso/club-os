@@ -17,7 +17,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Sign In — {{ config('club.name', 'Malabar Club') }}</title>
+    <title>Sign In — {{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</title>
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
@@ -73,10 +73,10 @@
         <!-- Brand Header -->
         <div class="text-center mb-7">
             <div class="inline-flex w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-600 via-amber-500 to-yellow-400 items-center justify-center font-black text-2xl text-slate-950 shadow-md shadow-amber-500/20 mb-3.5">
-                {{ config('club.short_name', 'MC') }}
+                {{ \App\Domain\Shared\Models\SystemSetting::clubShortName() }}
             </div>
-            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">{{ config('club.name', 'Malabar Club') }}</h1>
-            <p class="text-xs text-slate-500 mt-1">{{ config('club.location', 'Vadakkencherry, Kerala') }} &bull; Club Access Terminal</p>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</h1>
+            <p class="text-xs text-slate-500 mt-1">{{ \App\Domain\Shared\Models\SystemSetting::clubLocation() }} &bull; Club Access Terminal</p>
         </div>
 
         <!-- Unified Login Card -->
@@ -241,7 +241,7 @@
                                     <button type="button" data-demo-staff="reception"
                                         class="min-h-12 p-2.5 rounded-xl bg-slate-50 hover:bg-amber-50/70 hover:border-amber-300 text-slate-700 border border-slate-200 transition-colors text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
                                         <div class="font-bold text-amber-700">Reception</div>
-                                        <div class="text-[10px] text-slate-500">Guest Rooms (101–105)</div>
+                                        <div class="text-[10px] text-slate-500">{{ \App\Domain\Tariff\Models\Facility::roomRackLabel() }}</div>
                                     </button>
                                     <button type="button" data-demo-staff="cashier1"
                                         class="min-h-12 p-2.5 rounded-xl bg-slate-50 hover:bg-amber-50/70 hover:border-amber-300 text-slate-700 border border-slate-200 transition-colors text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">

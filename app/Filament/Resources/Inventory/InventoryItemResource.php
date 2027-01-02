@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\Inventory;
 
+use App\Domain\Inventory\Models\InventoryCategory;
 use App\Domain\Inventory\Models\InventoryItem;
+use App\Domain\Inventory\Models\MeasurementUnit;
+use App\Domain\Tariff\Models\Department;
 use App\Filament\Resources\Inventory\Pages\ListInventoryItems;
 use App\Filament\Resources\Inventory\Tables\InventoryItemsTable;
 use BackedEnum;
@@ -123,33 +126,72 @@ class InventoryItemResource extends Resource
                             \Filament\Forms\Components\Select::make('department_code')
                                 ->label('Club Department / Store')
                                 ->required()
-                                ->options([
-                                    'bar' => 'Bar & Lounge',
-                                    'food' => 'Food & Kitchen',
-                                    'accommodation' => 'Rooms & Housekeeping',
-                                    'sports' => 'Sports & Courts',
-                                    'hall' => 'Banquet Halls & Venues',
-                                    'consumables' => 'General Clubhouse Amenities',
-                                ])
+                                ->searchable()
+                                ->options(fn (?InventoryItem $record) => Department::optionsMap($record?->department_code))
                                 ->default('bar'),
 
                             \Filament\Forms\Components\Select::make('category')
                                 ->label('Item Category')
                                 ->required()
                                 ->live()
-                                ->options([
-                                    'liquor' => 'IMFL / Imported Spirits (Whisky, Brandy, Rum, Vodka)',
-                                    'beer_wine' => 'Beer, Wine & Cider',
-                                    'beverages' => 'Non-Alcoholic Beverages & Mixers',
-                                    'tobacco' => 'Tobacco & Cigars',
-                                    'food_raw' => 'Kitchen Raw Ingredients',
-                                    'consumables' => 'General Club Supplies / Amenities',
+                                ->searchable()
+                                ->options(fn (?InventoryItem $record) => InventoryCategory::optionsMap($record?->category))
+                                ->default(fn () => array_key_first(InventoryCategory::optionsMap()) ?? 'liquor')
+                                ->afterStateUpdated(function (?string $state, callable $set, ?InventoryItem $record): void {
+                                    if ($record !== null || ! $state) {
+                                        return;
+                                    }
+                                    $cat = InventoryCategory::where('code', $state)->first();
+                                    if ($cat?->department_code) {
+                                        $set('department_code', $cat->department_code);
+                                    }
+                                    if ($cat?->default_unit) {
+                                        $set('base_unit', $cat->default_unit);
+                                    }
+                                })
+                                ->createOptionForm([
+                                    \Filament\Forms\Components\TextInput::make('name')
+                                        ->label('Category Name')
+                                        ->required()
+                                        ->maxLength(120)
+                                        ->placeholder('e.g. Bakery & Confectionery'),
+                                    \Filament\Forms\Components\TextInput::make('code')
+                                        ->label('Category Code (Slug)')
+                                        ->required()
+                                        ->maxLength(40)
+                                        ->unique(InventoryCategory::class, 'code')
+                                        ->dehydrateStateUsing(fn ($state) => strtolower(trim((string) preg_replace('/[^a-zA-Z0-9_]+/', '_', (string) $state), '_')))
+                                        ->placeholder('e.g. bakery'),
+                                    \Filament\Forms\Components\Select::make('department_code')
+                                        ->label('Default Department')
+                                        ->options(fn () => Department::optionsMap())
+                                        ->nullable(),
+                                    \Filament\Forms\Components\Toggle::make('is_excise_applicable')
+                                        ->label('Subject to Excise / FL-4 Liquor Register')
+                                        ->default(false),
                                 ])
-                                ->default('liquor'),
+                                ->createOptionUsing(function (array $data): string {
+                                    abort_unless((bool) auth()->user()?->hasAnyClubPermission(['stock.manage', 'tariffs.manage', 'settings.manage']), 403);
+                                    $code = strtolower(trim((string) preg_replace('/[^a-zA-Z0-9_]+/', '_', (string) $data['code']), '_'));
+                                    $cat = InventoryCategory::create([
+                                        'code' => $code,
+                                        'name' => trim((string) $data['name']),
+                                        'department_code' => $data['department_code'] ?? null,
+                                        'is_excise_applicable' => (bool) ($data['is_excise_applicable'] ?? false),
+                                        'sort_order' => ((int) InventoryCategory::max('sort_order')) + 1,
+                                        'is_active' => true,
+                                    ]);
+
+                                    return $cat->code;
+                                })
+                                ->createOptionAction(fn (Action $action) => $action
+                                    ->label('New Category')
+                                    ->modalHeading('Create Inventory Category')
+                                    ->visible(fn (): bool => (bool) auth()->user()?->hasAnyClubPermission(['stock.manage', 'tariffs.manage', 'settings.manage']))),
                         ]),
 
                         \Filament\Schemas\Components\Grid::make(2)
-                            ->visible(fn ($get): bool => in_array($get('category'), ['liquor', 'beer_wine'], true))
+                            ->visible(fn ($get): bool => InventoryCategory::isExciseCode($get('category')))
                             ->schema([
                                 \Filament\Forms\Components\Select::make('excise_category')
                                     ->label('Kerala Excise Register Group (FL-4)')
@@ -180,16 +222,36 @@ class InventoryItemResource extends Resource
                             \Filament\Forms\Components\Select::make('base_unit')
                                 ->label('Base Unit of Measurement')
                                 ->required()
-                                ->options([
-                                    'ml' => 'Milliliters (ml) — Standard for spirits & draft',
-                                    'bottle' => 'Bottles (Units) — Wine, Champagne',
-                                    'can' => 'Cans (Units) — Beer, Soda, Tonics',
-                                    'pcs' => 'Pieces / Packets',
-                                    'kg' => 'Kilograms (kg)',
-                                    'portion' => 'Standard Portions',
-                                ])
+                                ->searchable()
+                                ->options(fn (?InventoryItem $record) => MeasurementUnit::optionsMap($record?->base_unit))
                                 ->default('ml')
-                                ->helperText('All bar pours (30ml, 60ml) deduct from this base unit.'),
+                                ->createOptionForm([
+                                    \Filament\Forms\Components\TextInput::make('code')
+                                        ->label('Unit Code')
+                                        ->required()
+                                        ->maxLength(24)
+                                        ->unique(MeasurementUnit::class, 'code')
+                                        ->placeholder('e.g. keg'),
+                                    \Filament\Forms\Components\TextInput::make('name')
+                                        ->label('Unit Name')
+                                        ->required()
+                                        ->maxLength(80)
+                                        ->placeholder('e.g. Kegs (50L Draft)'),
+                                ])
+                                ->createOptionUsing(function (array $data): string {
+                                    abort_unless((bool) auth()->user()?->hasAnyClubPermission(['stock.manage', 'tariffs.manage', 'settings.manage']), 403);
+                                    $code = strtolower(trim((string) preg_replace('/[^a-zA-Z0-9_]+/', '_', (string) $data['code']), '_'));
+                                    $unit = MeasurementUnit::create([
+                                        'code' => $code,
+                                        'name' => trim((string) $data['name']),
+                                        'symbol' => $code,
+                                        'sort_order' => ((int) MeasurementUnit::max('sort_order')) + 1,
+                                        'is_active' => true,
+                                    ]);
+
+                                    return $unit->code;
+                                })
+                                ->helperText('All bar pours (30ml, 60ml) or stock issues deduct from this base unit.'),
 
                             \Filament\Forms\Components\TextInput::make('reorder_level')
                                 ->label('Low Stock Alert Level')

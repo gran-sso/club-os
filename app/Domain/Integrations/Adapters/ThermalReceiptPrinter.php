@@ -5,6 +5,7 @@ namespace App\Domain\Integrations\Adapters;
 use App\Domain\Billing\Models\Bill;
 use App\Domain\Billing\Models\PaymentReceipt;
 use App\Domain\Integrations\Contracts\ReceiptPrinterInterface;
+use App\Domain\Shared\Models\SystemSetting;
 
 class ThermalReceiptPrinter implements ReceiptPrinterInterface
 {
@@ -51,8 +52,8 @@ class ThermalReceiptPrinter implements ReceiptPrinterInterface
 
     public function render80mmReceipt(?Bill $bill = null, ?PaymentReceipt $receipt = null): string
     {
-        $clubName = config('club.name', config('app.name', 'Malabar Club'));
-        $clubLocation = config('club.location', 'Vadakkencherry, Kerala');
+        $clubName = SystemSetting::clubName();
+        $clubLocation = SystemSetting::clubLocation();
         $headerClub = $this->centerLine($clubName);
         $headerLoc = $this->centerLine($clubLocation);
         $date = ($bill?->created_at ?? $receipt?->created_at ?? now())->timezone(config('club.timezone', 'Asia/Kolkata'));
@@ -193,8 +194,8 @@ TXT;
         ?string $tabNumber = null,
         ?string $accompanyingGuestName = null
     ): string {
-        $clubName = config('club.name', config('app.name', 'Malabar Club'));
-        $clubLocation = config('club.location', 'Vadakkencherry, Kerala');
+        $clubName = SystemSetting::clubName();
+        $clubLocation = SystemSetting::clubLocation();
         $headerClub = $this->centerLine($clubName);
         $headerLoc = $this->centerLine($clubLocation);
         $date = now()->timezone(config('club.timezone', 'Asia/Kolkata'));
@@ -291,7 +292,7 @@ TXT;
         ?string $notes = null,
         ?string $ticketTitle = null
     ): string {
-        $clubName = config('club.name', config('app.name', 'Malabar Club'));
+        $clubName = SystemSetting::clubName();
         $headerClub = $this->centerLine($clubName);
         $baseTitle = $ticketTitle ?: 'ORDER TICKET (OT)';
         $roundTag = $roundNumber > 1 ? "{$baseTitle} - ROUND #{$roundNumber} ADD-ON" : "{$baseTitle} - ROUND #1";
@@ -344,8 +345,8 @@ TXT;
 
     public function render80mmShiftHandoverSlip(array $details): string
     {
-        $clubName = config('club.name', config('app.name', 'Malabar Club'));
-        $clubLocation = config('club.location', 'Vadakkencherry, Kerala');
+        $clubName = SystemSetting::clubName();
+        $clubLocation = SystemSetting::clubLocation();
         $headerClub = $this->centerLine($clubName);
         $headerLoc = $this->centerLine($clubLocation);
         $titleLine = $this->centerLine('SHIFT CLOSING & HANDOVER SUMMARY');

@@ -430,7 +430,7 @@
             <div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 text-xs">
                 <div class="flex items-start justify-between border-b border-slate-200 pb-3">
                     <div>
-                        <div class="text-[10px] font-black uppercase text-slate-500">{{ config('club.name', 'Malabar Club') }} • {{ $printVoucherData['title'] }}</div>
+                        <div class="text-[10px] font-black uppercase text-slate-500">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }} • {{ $printVoucherData['title'] }}</div>
                         <h3 class="text-base font-extrabold text-slate-900">{{ $printVoucherData['number'] }}</h3>
                         <p class="font-mono text-[11px] text-slate-500">{{ $printVoucherData['date'] }} • Ledger: {{ $printVoucherData['journal_number'] }}</p>
                     </div>

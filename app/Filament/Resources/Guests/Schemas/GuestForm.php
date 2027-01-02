@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Guests\Schemas;
 
 use App\Domain\Membership\Models\AffiliatedMember;
 use App\Domain\Membership\Models\Member;
+use App\Domain\Shared\Models\SystemSetting;
+use App\Domain\Tariff\Models\Facility;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -57,14 +59,8 @@ class GuestForm
                         Grid::make(2)->schema([
                             Select::make('id_proof_type')
                                 ->label('Government ID Proof')
-                                ->options([
-                                    'Aadhaar Card' => 'Aadhaar Card (12-digit)',
-                                    'Passport' => 'Indian / Foreign Passport',
-                                    'Driving Licence' => 'Driving Licence',
-                                    'Voter ID Card' => 'Voter ID Card (EPIC)',
-                                    'PAN Card' => 'PAN Card',
-                                ])
-                                ->default('Aadhaar Card')
+                                ->options(fn () => SystemSetting::memberIdProofTypes())
+                                ->default(fn () => array_key_first(SystemSetting::memberIdProofTypes()) ?? 'Aadhaar Card')
                                 ->required()
                                 ->helperText('Club rules require ID proof check before entry to Bar or Card Room.'),
 
@@ -90,8 +86,8 @@ class GuestForm
                             Select::make('sponsor_type')
                                 ->label('Sponsor Type')
                                 ->required()
-                                ->options([
-                                    Member::class => 'Malabar Club Primary Member',
+                                ->options(fn () => [
+                                    Member::class => SystemSetting::clubName() . ' Primary Member',
                                     AffiliatedMember::class => 'Affiliated Reciprocal Club Member',
                                 ])
                                 ->default(Member::class)
@@ -160,12 +156,7 @@ class GuestForm
                                 Select::make('pass_facility_code')
                                     ->label('Facility Access Pass')
                                     ->required(fn ($get): bool => (bool) $get('issue_pass_now'))
-                                    ->options([
-                                        'bar_card_room' => 'Bar & Card Room Entry (₹200 + 18% GST = ₹236)',
-                                        'badminton' => 'Badminton Court Daily Access (₹100 + 18% GST = ₹118)',
-                                        'swimming_pool' => 'Swimming Pool Daily Access (₹200 + 18% GST = ₹236)',
-                                        'gym' => 'Gym Daily Access (₹150 + 18% GST = ₹177)',
-                                    ])
+                                    ->options(fn () => Facility::guestPassOptions())
                                     ->default('bar_card_room'),
 
                                 Select::make('pass_tender_type')

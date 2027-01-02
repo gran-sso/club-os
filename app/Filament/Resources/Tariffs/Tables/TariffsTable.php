@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Tariffs\Tables;
 
+use App\Domain\Tariff\Models\Department;
 use Filament\Actions\EditAction;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -80,14 +81,7 @@ class TariffsTable
             ->filters([
                 SelectFilter::make('department_code')
                     ->searchable()
-                    ->options([
-                        'membership' => 'Membership',
-                        'bar' => 'Bar & Lounge',
-                        'card_room' => 'Card Room',
-                        'food' => 'Food & Restaurant',
-                        'accommodation' => 'Accommodation',
-                        'sports' => 'Sports',
-                    ]),
+                    ->options(fn () => Department::optionsMap(includeInactive: true)),
                 Filter::make('unlinked_bar')
                     ->label('Bar Items Missing Stock Link')
                     ->query(fn (Builder $query): Builder => $query

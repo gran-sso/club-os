@@ -12,6 +12,7 @@ use App\Domain\Shared\Enums\TenderType;
 use App\Domain\Shared\Exceptions\InsufficientFundsException;
 use App\Domain\Shared\Exceptions\ShiftNotOpenException;
 use App\Domain\Shared\Exceptions\UnauthorizedActionException;
+use App\Domain\Shared\Models\SystemSetting;
 use App\Domain\Tariff\Models\Facility;
 use Carbon\Carbon;
 use Filament\Notifications\Notification;
@@ -164,23 +165,7 @@ class CourtSchedulePage extends Page
 
         $dateStr = Carbon::parse($this->selectedDate)->toDateString();
 
-        $hours = [
-            ['06:00', '07:00'],
-            ['07:00', '08:00'],
-            ['08:00', '09:00'],
-            ['09:00', '10:00'],
-            ['10:00', '11:00'],
-            ['11:00', '12:00'],
-            ['12:00', '13:00'],
-            ['13:00', '14:00'],
-            ['14:00', '15:00'],
-            ['15:00', '16:00'],
-            ['16:00', '17:00'],
-            ['17:00', '18:00'],
-            ['18:00', '19:00'],
-            ['19:00', '20:00'],
-            ['20:00', '21:00'],
-        ];
+        $hours = Facility::courtHourlySlots();
 
         $slots = [];
 
@@ -229,6 +214,17 @@ class CourtSchedulePage extends Page
                 ->title('Time Slot Expired')
                 ->body("Badminton court booking for a past time ({$slotStart->format('d M Y, g:i A')}) is not permitted.")
                 ->danger()
+                ->send();
+
+            return;
+        }
+
+        $maxAdvanceDays = (int) SystemSetting::get('court_advance_booking_days', 0);
+        if ($maxAdvanceDays > 0 && $slotStart->copy()->startOfDay()->gt(now()->startOfDay()->addDays($maxAdvanceDays))) {
+            Notification::make()
+                ->title('Outside Advance Booking Window')
+                ->body("Court slots can only be reserved up to {$maxAdvanceDays} days in advance.")
+                ->warning()
                 ->send();
 
             return;

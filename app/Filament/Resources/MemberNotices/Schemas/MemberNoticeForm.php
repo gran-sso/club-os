@@ -34,13 +34,10 @@ class MemberNoticeForm
 
                             Select::make('department')
                                 ->label('Issuing Department')
-                                ->options([
-                                    'admin' => '🏛️ Administration & Secretary',
+                                ->options(fn () => array_merge(\App\Domain\Tariff\Models\Department::optionsMap(), [
                                     'accounts' => '💰 Accounts & Finance',
                                     'reception' => '🏨 Reception & Front Desk',
-                                    'sports' => '🏸 Sports & Fitness',
-                                    'food' => '🍽️ Dining & Food Contractor',
-                                ])
+                                ]))
                                 ->default('admin')
                                 ->required(),
                         ]),

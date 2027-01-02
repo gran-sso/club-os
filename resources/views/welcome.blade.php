@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Malabar Club — Staff &amp; Member Portals</title>
+    <title>{{ \App\Domain\Shared\Models\SystemSetting::clubName() }} — Staff &amp; Member Portals</title>
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
@@ -28,11 +28,11 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
             <div class="flex items-center gap-3.5">
                 <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-600 via-amber-500 to-yellow-400 flex items-center justify-center font-black text-slate-950 text-xl shadow-lg shadow-amber-500/20">
-                    {{ config('club.short_name', 'MC') }}
+                    {{ \App\Domain\Shared\Models\SystemSetting::clubShortName() }}
                 </div>
                 <div>
                     <div class="font-extrabold text-lg tracking-tight text-white">
-                        <span>{{ config('club.name', 'Malabar Club') }}</span>
+                        <span>{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</span>
                     </div>
                     <p class="text-xs text-slate-400">Private Members' Club Management Platform</p>
                 </div>
@@ -79,7 +79,7 @@
                     <span>Server-Authoritative Operational Systems Active</span>
                 </div>
                 <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
-                    Malabar Club Portals &amp; Operations
+                    {{ \App\Domain\Shared\Models\SystemSetting::clubName() }} Portals &amp; Operations
                 </h1>
                 <p class="text-base text-slate-400 max-w-2xl mx-auto leading-relaxed">
                     Integrated systems for members and club staff. Digital membership card, real-time prepaid wallet, visual room rack, high-throughput counter POS, and administrative ledger.
@@ -143,9 +143,9 @@
                             </div>
                             <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold">Reception</span>
                         </div>
-                        <h3 class="text-lg font-bold text-white group-hover:text-emerald-400 transition-colors">Guest Rooms (101–105)</h3>
+                        <h3 class="text-lg font-bold text-white group-hover:text-emerald-400 transition-colors">{{ \App\Domain\Tariff\Models\Facility::roomRackLabel() }}</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            Front-desk room board (Rooms 101–105), cleaning status tracking, and guest check-in/out.
+                            Front-desk room board, cleaning status tracking, and guest check-in/out.
                         </p>
                     </div>
                     <div class="pt-5 flex items-center text-xs font-bold text-emerald-400 group-hover:translate-x-1 transition-transform">
@@ -201,7 +201,7 @@
     <!-- Footer -->
     <footer class="border-t border-slate-800/80 bg-slate-950/60 py-6 text-center text-xs text-slate-500">
         <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span>© {{ date('Y') }} {{ config('club.name', 'Malabar Club') }}. {{ config('club.address', 'Vadakkencherry, Palakkad District, Kerala') }}. All rights reserved.</span>
+            <span>© {{ date('Y') }} {{ \App\Domain\Shared\Models\SystemSetting::clubName() }}. {{ \App\Domain\Shared\Models\SystemSetting::clubAddress() }}. All rights reserved.</span>
             <div class="flex items-center gap-3">
                 <span class="font-mono text-[11px]">System Status: Online ({{ config('club.timezone', 'Asia/Kolkata') }})</span>
                 <span class="text-slate-700">•</span>

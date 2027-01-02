@@ -3104,12 +3104,12 @@
                     <div class="border-b border-slate-300 pb-3 flex items-center justify-between gap-4">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-base shadow-2xs print:bg-slate-100 print:text-slate-950 print:border-2 print:border-slate-900">
-                                MC
+                                {{ \App\Domain\Shared\Models\SystemSetting::clubShortName() }}
                             </div>
                             <div>
-                                <h2 class="text-lg font-bold uppercase tracking-tight text-slate-900">{{ config('club.name', 'Malabar Club') }}</h2>
-                                <p class="text-xs font-medium text-slate-600 uppercase tracking-wider">Secretariat &bull; Vadakkencherry, Palakkad &bull; Kerala 678683</p>
-                                <p class="text-[11px] text-slate-500">Affiliated to Premier Clubs across India &bull; Est. 1998 &bull; Phone: +91 4922 255222</p>
+                                <h2 class="text-lg font-bold uppercase tracking-tight text-slate-900">{{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</h2>
+                                <p class="text-xs font-medium text-slate-600 uppercase tracking-wider">Secretariat &bull; {{ \App\Domain\Shared\Models\SystemSetting::clubAddress() }}</p>
+                                <p class="text-[11px] text-slate-500">Affiliated Reciprocal Club Secretariat &bull; {{ \App\Domain\Shared\Models\SystemSetting::clubPhone() }}</p>
                             </div>
                         </div>
                         <div class="text-right">
@@ -3135,7 +3135,7 @@
                     <div class="text-xs leading-relaxed space-y-2.5 text-slate-800">
                         <p>Dear Sir / Madam,</p>
                         <p>
-                            We have great pleasure in introducing our esteemed member, <strong>{{ $generatedLetter['member_name'] }}</strong> (Membership No: <strong class="font-mono">{{ $generatedLetter['membership_number'] }}</strong>, Classification: <strong>{{ $generatedLetter['category_name'] }}</strong>), who is a bonafide member of Malabar Club in good standing with all statutory subscriptions up to date.
+                            We have great pleasure in introducing our esteemed member, <strong>{{ $generatedLetter['member_name'] }}</strong> (Membership No: <strong class="font-mono">{{ $generatedLetter['membership_number'] }}</strong>, Classification: <strong>{{ $generatedLetter['category_name'] }}</strong>), who is a bonafide member of {{ \App\Domain\Shared\Models\SystemSetting::clubName() }} in good standing with all statutory subscriptions up to date.
                         </p>
                         <p>
                             {{ $generatedLetter['member_name'] }} proposes to visit your esteemed club during the period from <strong>{{ $generatedLetter['visit_start'] }}</strong> to <strong>{{ $generatedLetter['visit_end'] }}</strong> accompanied by {{ $generatedLetter['accompanying'] ?: 'family members' }}.
@@ -3144,7 +3144,7 @@
                             Under our mutual reciprocal affiliation agreement, we would be grateful if you could kindly extend temporary visiting privileges, dining, accommodation, and sports facilities to our member during their stay. Any expenses incurred will be settled directly by the member as per your club's counter billing regulations.
                         </p>
                         <p>
-                            We thank you in advance for your kind courtesy and hospitality, and assure you of our warmest reciprocity whenever your members visit Palakkad.
+                            We thank you in advance for your kind courtesy and hospitality, and assure you of our warmest reciprocity whenever your members visit {{ \App\Domain\Shared\Models\SystemSetting::clubLocation() }}.
                         </p>
                     </div>
 
@@ -3157,7 +3157,7 @@
                         </div>
                         <div class="text-right space-y-0.5">
                             <p class="text-slate-600">Yours faithfully,</p>
-                            <p class="font-bold text-slate-900 pt-3">For {{ config('club.name', 'Malabar Club') }}</p>
+                            <p class="font-bold text-slate-900 pt-3">For {{ \App\Domain\Shared\Models\SystemSetting::clubName() }}</p>
                             <p class="font-bold text-sm text-slate-900">{{ $generatedLetter['secretary_name'] }}</p>
                             <p class="text-[11px] text-slate-500 uppercase font-medium">Honorary Secretary / General Manager</p>
                         </div>
