@@ -102,8 +102,12 @@ class MasterTaxonomiesAndDynamicConfigTest extends TestCase
             ->call('saveTaxSlab')
             ->assertHasNoErrors()
             ->set('activeTab', 'club_lists')
-            ->set('housekeepingChecklistText', "Change Bed Linen\nSanitize Suite\nCheck Mini Bar")
-            ->set('committeeRolesText', "President\nHon. Secretary\nGolf Captain")
+            ->set('checklistItems', ['Change Bed Linen', 'Sanitize Suite', 'Check Mini Bar'])
+            ->set('newChecklistItem', 'Inspect AC & Coffee Tray')
+            ->call('addListItem', 'checklist')
+            ->call('removeListItem', 'checklist', 1)
+            ->set('newCommitteeRole', 'Golf Captain')
+            ->call('addListItem', 'committee')
             ->set('morningLabel', 'Morning Brunch Slot')
             ->set('morningStart', '08:30')
             ->set('morningEnd', '13:30')
@@ -114,7 +118,7 @@ class MasterTaxonomiesAndDynamicConfigTest extends TestCase
         $this->assertContains('bakery_cafe', Department::posMenuCodes());
         $this->assertArrayHasKey('keg_50l', MeasurementUnit::optionsMap());
         $this->assertArrayHasKey('3.00', TaxSlab::optionsMap());
-        $this->assertSame(['Change Bed Linen', 'Sanitize Suite', 'Check Mini Bar'], SystemSetting::housekeepingChecklist());
+        $this->assertSame(['Change Bed Linen', 'Check Mini Bar', 'Inspect AC & Coffee Tray'], SystemSetting::housekeepingChecklist());
         $this->assertArrayHasKey('Golf Captain', SystemSetting::memberCommitteeRoles());
 
         $window = app(HallBookingService::class)->resolveSessionWindow(HallBooking::SESSION_MORNING);

@@ -387,102 +387,238 @@
         <!-- ================================================================= -->
         @if ($activeTab === 'club_lists')
             <div class="space-y-5 animate-fade-in">
-                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-5">
-                    <div>
-                        <h3 class="text-sm font-extrabold text-slate-900">Housekeeping Checklists &amp; Member Profile Lists</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Enter one item per line. Changes apply immediately to Housekeeping Board, Member Admission, and Guest forms.</p>
+
+                <!-- 1. Ordered Operational Lists: Housekeeping Checklist & Committee Roles -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <!-- Housekeeping Checklist Builder Card -->
+                    <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs flex flex-col justify-between gap-4">
+                        <div class="space-y-4">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-base">🧹</span>
+                                        <h3 class="text-sm font-extrabold text-slate-900">Housekeeping Inspection Checklist</h3>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">Steps verified when marking a room Clean &amp; Inspected.</p>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">{{ count($checklistItems) }} Steps</span>
+                                    <button type="button" wire:click="resetListDefault('checklist')" class="text-[11px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer">Reset</button>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                @foreach ($checklistItems as $idx => $step)
+                                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 group hover:border-amber-300 transition-colors">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <span class="w-5 h-5 rounded-md bg-white border border-slate-200 text-[10px] font-mono font-bold text-slate-500 flex items-center justify-center shrink-0">{{ $idx + 1 }}</span>
+                                            <span class="text-xs font-semibold text-slate-800 truncate">{{ $step }}</span>
+                                        </div>
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            @if ($idx > 0)
+                                                <button type="button" wire:click="moveListItem('checklist', {{ $idx }}, -1)" title="Move up"
+                                                    class="w-6 h-6 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-800 hover:bg-white cursor-pointer">↑</button>
+                                            @endif
+                                            @if ($idx < count($checklistItems) - 1)
+                                                <button type="button" wire:click="moveListItem('checklist', {{ $idx }}, 1)" title="Move down"
+                                                    class="w-6 h-6 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-800 hover:bg-white cursor-pointer">↓</button>
+                                            @endif
+                                            <button type="button" wire:click="removeListItem('checklist', {{ $idx }})" title="Remove step"
+                                                class="w-6 h-6 rounded-lg text-xs font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer">&times;</button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+                            <input type="text" wire:model="newChecklistItem" wire:keydown.enter.prevent="addListItem('checklist')"
+                                placeholder="Add inspection step (e.g. Balcony & Mini-Bar Checked)..."
+                                class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <button type="button" wire:click="addListItem('checklist')"
+                                class="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold cursor-pointer shrink-0">
+                                + Add
+                            </button>
+                        </div>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Housekeeping Inspection Checklist</label>
-                            <textarea rows="5" wire:model="housekeepingChecklistText"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
-                            <span class="text-[10px] text-slate-400 mt-1 block">Checklist items shown when clearing a dirty guest room.</span>
+                    <!-- Committee Portfolios Builder Card -->
+                    <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs flex flex-col justify-between gap-4">
+                        <div class="space-y-4">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-base">🏛️</span>
+                                        <h3 class="text-sm font-extrabold text-slate-900">Managing Committee Portfolios</h3>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">Governance designations selectable on Member profiles.</p>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">{{ count($committeeRoles) }} Roles</span>
+                                    <button type="button" wire:click="resetListDefault('committee')" class="text-[11px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer">Reset</button>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap gap-2">
+                                @foreach ($committeeRoles as $idx => $roleLabel)
+                                    <span class="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 hover:border-amber-300 transition-colors">
+                                        <span>{{ $roleLabel }}</span>
+                                        <button type="button" wire:click="removeListItem('committee', {{ $idx }})" title="Remove role"
+                                            class="w-5 h-5 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer font-bold">&times;</button>
+                                    </span>
+                                @endforeach
+                            </div>
                         </div>
 
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Managing Committee Portfolios</label>
-                            <textarea rows="5" wire:model="committeeRolesText"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
-                            <span class="text-[10px] text-slate-400 mt-1 block">Governance roles selectable on Member profiles.</span>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Member Salutations / Titles</label>
-                            <textarea rows="4" wire:model="memberTitlesText"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Accepted KYC ID Proof Types</label>
-                            <textarea rows="4" wire:model="idProofTypesText"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Dependent Relationship Types</label>
-                            <textarea rows="3" wire:model="dependentRelationsText"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Room Rack Title Override (Optional)</label>
-                            <input type="text" wire:model="roomRackLabel"
-                                placeholder="Leave blank to auto-detect from active room codes (e.g. Guest Rooms (201–212))"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                            <span class="text-[10px] text-slate-400 mt-1 block">Automatically derives room number range from Facilities Master when left blank.</span>
+                        <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+                            <input type="text" wire:model="newCommitteeRole" wire:keydown.enter.prevent="addListItem('committee')"
+                                placeholder="Add portfolio (e.g. Billiards Convenor, Library Chair)..."
+                                class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <button type="button" wire:click="addListItem('committee')"
+                                class="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold cursor-pointer shrink-0">
+                                + Add
+                            </button>
                         </div>
                     </div>
                 </div>
 
-                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
-                    <div>
-                        <h3 class="text-sm font-extrabold text-slate-900">Banquet Hall Standard Session Timings</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Presets shown on the Halls &amp; Event Venues schedule alongside custom hourly slots.</p>
+                <!-- 2. Short Member Lookup Chips (Titles, KYC ID Types, Dependent Relations) -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    @foreach ([
+                        ['key' => 'titles', 'icon' => '🎓', 'title' => 'Member Titles', 'items' => $memberTitles, 'model' => 'newMemberTitle', 'placeholder' => 'e.g. Brig., Rev.'],
+                        ['key' => 'id_proofs', 'icon' => '🪪', 'title' => 'Accepted KYC IDs', 'items' => $idProofTypes, 'model' => 'newIdProofType', 'placeholder' => 'e.g. OCI Card'],
+                        ['key' => 'relations', 'icon' => '👨‍👩‍👧', 'title' => 'Dependent Relations', 'items' => $dependentRelations, 'model' => 'newDependentRelation', 'placeholder' => 'e.g. Ward, Grandchild'],
+                    ] as $chipCard)
+                        <div class="p-5 bg-white border border-slate-200 rounded-3xl shadow-xs flex flex-col justify-between gap-4">
+                            <div class="space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span>{{ $chipCard['icon'] }}</span>
+                                        <h4 class="text-xs font-extrabold text-slate-900 truncate">{{ $chipCard['title'] }}</h4>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-700">{{ count($chipCard['items']) }}</span>
+                                        <button type="button" wire:click="resetListDefault('{{ $chipCard['key'] }}')" class="text-[10px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer">Reset</button>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap gap-1.5">
+                                    @foreach ($chipCard['items'] as $idx => $val)
+                                        <span class="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 hover:border-amber-300">
+                                            <span>{{ $val }}</span>
+                                            <button type="button" wire:click="removeListItem('{{ $chipCard['key'] }}', {{ $idx }})"
+                                                class="w-4 h-4 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer">&times;</button>
+                                        </span>
+                                    @endforeach
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 pt-2 border-t border-slate-100">
+                                <input type="text" wire:model="{{ $chipCard['model'] }}" wire:keydown.enter.prevent="addListItem('{{ $chipCard['key'] }}')"
+                                    placeholder="{{ $chipCard['placeholder'] }}"
+                                    class="flex-1 min-w-0 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                <button type="button" wire:click="addListItem('{{ $chipCard['key'] }}')"
+                                    class="h-8 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold cursor-pointer shrink-0">
+                                    +
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                <!-- 3. Room Rack Title Override & Banquet Hall Presets -->
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">Accommodation Labels &amp; Banquet Hall Session Presets</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Customize Room Rack naming and default hall time slots shown on the Event Venue calendar.</p>
+                        </div>
+                        <div class="w-full sm:w-80">
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Room Rack Title Override (Optional)</label>
+                            <input type="text" wire:model="roomRackLabel"
+                                placeholder="Auto-detects from rooms (e.g. Guest Rooms (201–212))"
+                                class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                            <div class="text-xs font-extrabold text-slate-800">Morning Session</div>
-                            <input type="text" wire:model="morningLabel"
-                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-slate-900">☀️ Morning Session</span>
+                                <span class="text-[10px] font-mono text-slate-500 uppercase">Preset 1</span>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">Session Display Name</label>
+                                <input type="text" wire:model="morningLabel"
+                                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
                             <div class="grid grid-cols-2 gap-2">
-                                <input type="time" wire:model="morningStart"
-                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
-                                <input type="time" wire:model="morningEnd"
-                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Starts At</label>
+                                    <input type="time" wire:model="morningStart"
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Ends At</label>
+                                    <input type="time" wire:model="morningEnd"
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                </div>
                             </div>
                         </div>
 
                         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                            <div class="text-xs font-extrabold text-slate-800">Evening Session</div>
-                            <input type="text" wire:model="eveningLabel"
-                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-slate-900">🌆 Evening Session</span>
+                                <span class="text-[10px] font-mono text-slate-500 uppercase">Preset 2</span>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">Session Display Name</label>
+                                <input type="text" wire:model="eveningLabel"
+                                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
                             <div class="grid grid-cols-2 gap-2">
-                                <input type="time" wire:model="eveningStart"
-                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
-                                <input type="time" wire:model="eveningEnd"
-                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Starts At</label>
+                                    <input type="time" wire:model="eveningStart"
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Ends At</label>
+                                    <input type="time" wire:model="eveningEnd"
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                </div>
                             </div>
                         </div>
 
                         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                            <div class="text-xs font-extrabold text-slate-800">Full-Day Session</div>
-                            <input type="text" wire:model="fullDayLabel"
-                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-slate-900">🗓️ Full-Day Session</span>
+                                <span class="text-[10px] font-mono text-slate-500 uppercase">Preset 3</span>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">Session Display Name</label>
+                                <input type="text" wire:model="fullDayLabel"
+                                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
                             <div class="grid grid-cols-2 gap-2">
-                                <input type="time" wire:model="fullDayStart"
-                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
-                                <input type="time" wire:model="fullDayEnd"
-                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Starts At</label>
+                                    <input type="time" wire:model="fullDayStart"
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Ends At</label>
+                                    <input type="time" wire:model="fullDayEnd"
+                                        class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="flex justify-end pt-2">
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <span class="text-[11px] text-slate-500">Remember to click <strong>Save Lists &amp; Presets</strong> after adding or removing chips.</span>
                         <button type="button" wire:click="saveClubLists"
-                            class="h-10 px-5 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl border border-amber-500/80 shadow-xs transition-all active:scale-98 cursor-pointer">
+                            class="h-10 px-5 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl border border-amber-500/80 shadow-xs transition-all active:scale-98 cursor-pointer shrink-0">
                             <svg class="w-4 h-4 text-slate-950 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
                             </svg>

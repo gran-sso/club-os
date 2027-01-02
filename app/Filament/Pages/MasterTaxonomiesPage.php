@@ -54,12 +54,22 @@ class MasterTaxonomiesPage extends Page
     public int $slabSortOrder = 20;
     public bool $slabIsActive = true;
 
-    // Dynamic Operational Lists & Presets
-    public string $housekeepingChecklistText = '';
-    public string $committeeRolesText = '';
-    public string $memberTitlesText = '';
-    public string $idProofTypesText = '';
-    public string $dependentRelationsText = '';
+    // Dynamic Operational Lists & Presets (Interactive Item/Chip Builders)
+    public array $checklistItems = [];
+    public string $newChecklistItem = '';
+
+    public array $committeeRoles = [];
+    public string $newCommitteeRole = '';
+
+    public array $memberTitles = [];
+    public string $newMemberTitle = '';
+
+    public array $idProofTypes = [];
+    public string $newIdProofType = '';
+
+    public array $dependentRelations = [];
+    public string $newDependentRelation = '';
+
     public string $roomRackLabel = '';
 
     // Hall Session Presets
@@ -288,13 +298,144 @@ class MasterTaxonomiesPage extends Page
         $this->resetTaxSlabForm();
     }
 
+    /**
+     * @return array<string, array{prop: string, input: string, label: string, defaults: callable}>
+     */
+    private function listRegistry(): array
+    {
+        return [
+            'checklist' => [
+                'prop' => 'checklistItems',
+                'input' => 'newChecklistItem',
+                'label' => 'Housekeeping Inspection Checklist',
+                'defaults' => fn (): array => [
+                    'Bed Linen & Pillowcases Changed',
+                    'Bathroom Sanitized & Disinfected',
+                    'Towels, Soap & Toiletries Restocked',
+                    'AC, Lights & Amenities Inspected',
+                ],
+            ],
+            'committee' => [
+                'prop' => 'committeeRoles',
+                'input' => 'newCommitteeRole',
+                'label' => 'Managing Committee Portfolios',
+                'defaults' => fn (): array => [
+                    'President',
+                    'Vice President',
+                    'Hon. Secretary',
+                    'Treasurer',
+                    'Managing Committee Member',
+                    'Sports Committee Convenor',
+                    'Bar Committee Convenor',
+                    'Entertainment Committee Convenor',
+                    'Past President',
+                ],
+            ],
+            'titles' => [
+                'prop' => 'memberTitles',
+                'input' => 'newMemberTitle',
+                'label' => 'Member Salutations / Titles',
+                'defaults' => fn (): array => ['Dr.', 'Adv.', 'Justice', 'Er.', 'Col.', 'Prof.', 'Capt.', 'Shri.', 'Smt.', 'Ms.', 'Mr.'],
+            ],
+            'id_proofs' => [
+                'prop' => 'idProofTypes',
+                'input' => 'newIdProofType',
+                'label' => 'Accepted KYC ID Proof Types',
+                'defaults' => fn (): array => ['Aadhaar Card', 'Passport', 'Driving Licence', 'Voter ID Card', 'PAN Card'],
+            ],
+            'relations' => [
+                'prop' => 'dependentRelations',
+                'input' => 'newDependentRelation',
+                'label' => 'Dependent Relationship Types',
+                'defaults' => fn (): array => ['Spouse', 'Child', 'Parent'],
+            ],
+        ];
+    }
+
+    public function addListItem(string $listKey): void
+    {
+        $meta = $this->listRegistry()[$listKey] ?? null;
+        if (! $meta) {
+            return;
+        }
+
+        $inputProp = $meta['input'];
+        $arrayProp = $meta['prop'];
+        $value = trim((string) $this->{$inputProp});
+
+        if ($value === '') {
+            return;
+        }
+
+        $items = $this->{$arrayProp};
+        $exists = collect($items)->contains(fn ($v) => mb_strtolower((string) $v) === mb_strtolower($value));
+        if (! $exists) {
+            $items[] = $value;
+            $this->{$arrayProp} = array_values($items);
+        }
+
+        $this->{$inputProp} = '';
+    }
+
+    public function removeListItem(string $listKey, int $index): void
+    {
+        $meta = $this->listRegistry()[$listKey] ?? null;
+        if (! $meta) {
+            return;
+        }
+
+        $arrayProp = $meta['prop'];
+        $items = $this->{$arrayProp};
+        if (count($items) <= 1) {
+            Notification::make()
+                ->title('Cannot Remove Last Item')
+                ->body("{$meta['label']} must keep at least one item.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        unset($items[$index]);
+        $this->{$arrayProp} = array_values($items);
+    }
+
+    public function moveListItem(string $listKey, int $index, int $direction): void
+    {
+        $meta = $this->listRegistry()[$listKey] ?? null;
+        if (! $meta) {
+            return;
+        }
+
+        $arrayProp = $meta['prop'];
+        $items = array_values($this->{$arrayProp});
+        $targetIndex = $index + $direction;
+
+        if (! isset($items[$index]) || ! isset($items[$targetIndex])) {
+            return;
+        }
+
+        [$items[$index], $items[$targetIndex]] = [$items[$targetIndex], $items[$index]];
+        $this->{$arrayProp} = $items;
+    }
+
+    public function resetListDefault(string $listKey): void
+    {
+        $meta = $this->listRegistry()[$listKey] ?? null;
+        if (! $meta) {
+            return;
+        }
+
+        $this->{$meta['prop']} = ($meta['defaults'])();
+    }
+
     public function loadLists(): void
     {
-        $this->housekeepingChecklistText = implode("\n", SystemSetting::housekeepingChecklist());
-        $this->committeeRolesText = implode("\n", array_values(SystemSetting::memberCommitteeRoles()));
-        $this->memberTitlesText = implode("\n", array_values(SystemSetting::memberTitles()));
-        $this->idProofTypesText = implode("\n", array_values(SystemSetting::memberIdProofTypes()));
-        $this->dependentRelationsText = implode("\n", array_values(SystemSetting::dependentRelations()));
+        $this->checklistItems = SystemSetting::housekeepingChecklist();
+        $this->committeeRoles = array_values(SystemSetting::memberCommitteeRoles());
+        $this->memberTitles = array_values(SystemSetting::memberTitles());
+        $this->idProofTypes = array_values(SystemSetting::memberIdProofTypes());
+        $this->dependentRelations = array_values(SystemSetting::dependentRelations());
         $this->roomRackLabel = (string) SystemSetting::get('room_rack_label', '');
 
         $presets = SystemSetting::hallSessionPresets();
@@ -311,16 +452,16 @@ class MasterTaxonomiesPage extends Page
 
     public function saveClubLists(): void
     {
-        $parseLines = fn (string $text): array => array_values(array_unique(array_filter(
-            array_map(fn ($line) => trim($line), preg_split('/\r\n|\r|\n/', $text) ?: []),
+        $cleanList = fn (array $items): array => array_values(array_unique(array_filter(
+            array_map(fn ($v) => trim((string) $v), $items),
             fn ($v) => $v !== ''
         )));
 
-        $checklist = $parseLines($this->housekeepingChecklistText);
-        $committees = $parseLines($this->committeeRolesText);
-        $titles = $parseLines($this->memberTitlesText);
-        $idProofs = $parseLines($this->idProofTypesText);
-        $relations = $parseLines($this->dependentRelationsText);
+        $checklist = $cleanList($this->checklistItems);
+        $committees = $cleanList($this->committeeRoles);
+        $titles = $cleanList($this->memberTitles);
+        $idProofs = $cleanList($this->idProofTypes);
+        $relations = $cleanList($this->dependentRelations);
 
         if (empty($checklist) || empty($committees) || empty($titles) || empty($idProofs) || empty($relations)) {
             Notification::make()
@@ -331,6 +472,12 @@ class MasterTaxonomiesPage extends Page
 
             return;
         }
+
+        $this->checklistItems = $checklist;
+        $this->committeeRoles = $committees;
+        $this->memberTitles = $titles;
+        $this->idProofTypes = $idProofs;
+        $this->dependentRelations = $relations;
 
         SystemSetting::setJsonList('housekeeping_checklist_items', $checklist, 'taxonomies');
         SystemSetting::setJsonList('member_committee_roles', $committees, 'taxonomies');
