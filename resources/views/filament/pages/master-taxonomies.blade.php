@@ -1,64 +1,137 @@
 <x-filament-panels::page>
     <div class="space-y-6">
-        <!-- Tab Bar -->
-        <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-            @foreach ([
-                'departments' => 'Club Departments',
-                'units' => 'Units of Measure',
-                'tax_slabs' => 'GST Tax Slabs',
-                'club_lists' => 'Checklists, Member Lists & Hall Presets',
-            ] as $key => $label)
-                <button type="button" wire:click="setTab('{{ $key }}')"
-                    class="px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer {{ $activeTab === $key ? 'bg-amber-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50' }}">
-                    {{ $label }}
-                </button>
-            @endforeach
 
-            <a href="{{ \App\Filament\Resources\InventoryCategories\InventoryCategoryResource::getUrl('index') }}"
-               class="ml-auto px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
-                Manage Inventory Categories &rarr;
-            </a>
+        <!-- Top Header & Quick Actions Bar (Matches SystemSettingsPage layout) -->
+        <div class="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-xs">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+
+                <!-- Left: Icon & Title Hierarchy -->
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center font-black text-slate-950 text-base shadow-xs shrink-0 mt-0.5 sm:mt-0">
+                        🗂️
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">Departments, Taxonomies &amp; Club Lists</h2>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                                Master
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5 line-clamp-1 sm:line-clamp-none">
+                            Configure operating departments, dispense units, GST tax slabs, housekeeping checklists, and member dropdown lists across the club.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right: Contextual Actions -->
+                <div class="flex items-center gap-2.5 shrink-0 w-full sm:w-auto justify-start sm:justify-end pt-2 sm:pt-0 border-t border-slate-100 sm:border-t-0">
+                    <a href="{{ \App\Filament\Resources\InventoryCategories\InventoryCategoryResource::getUrl('index') }}"
+                       class="h-10 px-4 inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs transition-all active:scale-98 cursor-pointer shrink-0">
+                        <span>🏷️</span>
+                        <span>Inventory Categories &rarr;</span>
+                    </a>
+
+                    @if ($activeTab === 'club_lists')
+                        <button type="button"
+                            wire:click="saveClubLists"
+                            class="h-10 px-5 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl border border-amber-500/80 shadow-xs transition-all active:scale-98 cursor-pointer shrink-0">
+                            <svg class="w-4 h-4 text-slate-950 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
+                            </svg>
+                            <span>Save Lists &amp; Presets</span>
+                        </button>
+                    @endif
+                </div>
+
+            </div>
         </div>
 
-        <!-- TAB 1: DEPARTMENTS -->
+        <!-- Validation Errors Summary Banner -->
+        @if ($errors->any())
+            <div class="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-900 text-xs space-y-1.5">
+                <div class="font-extrabold flex items-center gap-2">
+                    <span>⚠️</span>
+                    <span>Please fix the following errors before saving:</span>
+                </div>
+                <ul class="list-disc list-inside space-y-0.5 text-[11px] font-medium">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <!-- Taxonomy Navigation Tabs -->
+        <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2 select-none">
+            @foreach ([
+                'departments' => ['icon' => '🏛️', 'label' => 'Club Departments'],
+                'units' => ['icon' => '⚖️', 'label' => 'Units of Measure'],
+                'tax_slabs' => ['icon' => '🧾', 'label' => 'GST Tax Slabs'],
+                'club_lists' => ['icon' => '📋', 'label' => 'Checklists, Member Lists & Hall Presets'],
+            ] as $key => $tabMeta)
+                <button type="button"
+                    wire:click="setTab('{{ $key }}')"
+                    class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shrink-0 {{ $activeTab === $key ? 'bg-slate-900 text-amber-400 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                    <span>{{ $tabMeta['icon'] }}</span>
+                    <span>{{ $tabMeta['label'] }}</span>
+                </button>
+            @endforeach
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 1: CLUB DEPARTMENTS                                           -->
+        <!-- ================================================================= -->
         @if ($activeTab === 'departments')
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                    <h3 class="text-sm font-extrabold text-slate-900">{{ $editDeptId ? 'Edit Department' : 'Add Club Department' }}</h3>
-                    <div class="space-y-3 text-xs">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 animate-fade-in">
+                <!-- Left Form Card -->
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4 self-start">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">{{ $editDeptId ? 'Edit Department' : 'Add Club Department' }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Define operating sections used across tariffs, bills, inventory stores, and waiter menus.</p>
+                    </div>
+
+                    <div class="space-y-4 pt-1">
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Department Code</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Department Code</label>
                             <input type="text" wire:model="deptCode" {{ $editDeptId ? 'readonly' : '' }}
                                 placeholder="e.g. bakery or poolside_bar"
-                                class="w-full rounded-xl border-slate-300 text-xs font-mono {{ $editDeptId ? 'bg-slate-100' : '' }}">
-                            @error('deptCode') <span class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
+                                class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none {{ $editDeptId ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-slate-50' }}">
+                            <span class="text-[10px] text-slate-400 mt-1 block">Lowercase identifier slug (locked once saved).</span>
+                            @error('deptCode') <span class="text-rose-600 text-[11px] font-semibold mt-1 block">{{ $message }}</span> @enderror
                         </div>
+
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Display Name</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Display Name</label>
                             <input type="text" wire:model="deptName" placeholder="e.g. Poolside Lounge & Bakery"
-                                class="w-full rounded-xl border-slate-300 text-xs">
-                            @error('deptName') <span class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            @error('deptName') <span class="text-rose-600 text-[11px] font-semibold mt-1 block">{{ $message }}</span> @enderror
                         </div>
+
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Display Order</label>
-                            <input type="number" wire:model="deptSortOrder" class="w-full rounded-xl border-slate-300 text-xs font-mono">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Display Sort Order</label>
+                            <input type="number" wire:model="deptSortOrder"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
                         </div>
-                        <label class="flex items-center gap-2 text-slate-700 font-semibold">
-                            <input type="checkbox" wire:model="deptIsPosMenu" class="rounded border-slate-300 text-amber-600">
-                            <span>Show in Waiter Mobile Menu</span>
-                        </label>
-                        <label class="flex items-center gap-2 text-slate-700 font-semibold">
-                            <input type="checkbox" wire:model="deptIsActive" class="rounded border-slate-300 text-amber-600">
-                            <span>Active</span>
-                        </label>
-                        <div class="flex gap-2 pt-2">
+
+                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-700 cursor-pointer">
+                                <input type="checkbox" wire:model="deptIsPosMenu" class="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                                <span>Show in Waiter Mobile Menu</span>
+                            </label>
+                            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-700 cursor-pointer">
+                                <input type="checkbox" wire:model="deptIsActive" class="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                                <span>Active for Transactions</span>
+                            </label>
+                        </div>
+
+                        <div class="flex items-center gap-2.5 pt-2">
                             <button type="button" wire:click="saveDepartment"
-                                class="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold cursor-pointer">
-                                {{ $editDeptId ? 'Update Department' : 'Create Department' }}
+                                class="flex-1 h-10 px-5 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl border border-amber-500/80 shadow-xs transition-all active:scale-98 cursor-pointer">
+                                <span>{{ $editDeptId ? 'Update Department' : 'Create Department' }}</span>
                             </button>
                             @if ($editDeptId)
                                 <button type="button" wire:click="resetDepartmentForm"
-                                    class="py-2 px-3 rounded-xl bg-slate-100 text-slate-700 font-bold cursor-pointer">
+                                    class="h-10 px-4 inline-flex items-center justify-center bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs cursor-pointer">
                                     Cancel
                                 </button>
                             @endif
@@ -66,32 +139,45 @@
                     </div>
                 </div>
 
-                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
-                    <h3 class="text-sm font-extrabold text-slate-900 mb-3">Active &amp; Historical Club Departments</h3>
+                <!-- Right Table Card -->
+                <div class="lg:col-span-2 bg-white border border-slate-200 rounded-3xl shadow-xs overflow-hidden self-start">
+                    <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">Active &amp; Historical Club Departments</h3>
+                            <p class="text-[11px] text-slate-500">System accounting departments remain protected; display names and waiter menus can be customized.</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-slate-100 text-slate-700 shrink-0">{{ $this->departments->count() }} Depts</span>
+                    </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-xs text-left">
-                            <thead class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase font-bold text-slate-600">
                                 <tr>
-                                    <th class="py-2 pr-3">Code</th>
-                                    <th class="py-2 pr-3">Name</th>
-                                    <th class="py-2 pr-3">Waiter Menu</th>
-                                    <th class="py-2 pr-3">Status</th>
-                                    <th class="py-2 text-right">Action</th>
+                                    <th class="px-4 py-3">Code</th>
+                                    <th class="px-4 py-3">Department Name</th>
+                                    <th class="px-4 py-3">Waiter App</th>
+                                    <th class="px-4 py-3">Status</th>
+                                    <th class="px-4 py-3 text-right">Action</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 @foreach ($this->departments as $d)
-                                    <tr>
-                                        <td class="py-2.5 pr-3 font-mono font-bold text-slate-700">{{ $d->code }}</td>
-                                        <td class="py-2.5 pr-3 font-semibold text-slate-900">{{ $d->name }}</td>
-                                        <td class="py-2.5 pr-3">{{ $d->is_pos_menu ? 'Yes' : '—' }}</td>
-                                        <td class="py-2.5 pr-3">
-                                            <span class="px-2 py-0.5 rounded font-bold text-[10px] {{ $d->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500' }}">
+                                    <tr class="hover:bg-slate-50/80 transition-colors">
+                                        <td class="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">{{ $d->code }}</td>
+                                        <td class="px-4 py-3 font-bold text-slate-900">{{ $d->name }}</td>
+                                        <td class="px-4 py-3">
+                                            @if ($d->is_pos_menu)
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Waiter Menu</span>
+                                            @else
+                                                <span class="text-slate-400">—</span>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $d->is_active ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200' }}">
                                                 {{ $d->is_active ? 'Active' : 'Inactive' }}
                                             </span>
                                         </td>
-                                        <td class="py-2.5 text-right">
-                                            <button type="button" wire:click="editDepartment({{ $d->id }})" class="text-amber-700 font-bold hover:underline cursor-pointer">
+                                        <td class="px-4 py-3 text-right">
+                                            <button type="button" wire:click="editDepartment({{ $d->id }})" class="text-xs font-bold text-amber-700 hover:text-amber-900 hover:underline cursor-pointer">
                                                 Edit
                                             </button>
                                         </td>
@@ -104,47 +190,61 @@
             </div>
         @endif
 
-        <!-- TAB 2: UNITS OF MEASURE -->
+        <!-- ================================================================= -->
+        <!-- TAB 2: UNITS OF MEASURE                                           -->
+        <!-- ================================================================= -->
         @if ($activeTab === 'units')
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                    <h3 class="text-sm font-extrabold text-slate-900">{{ $editUnitId ? 'Edit Unit' : 'Add Measurement Unit' }}</h3>
-                    <div class="space-y-3 text-xs">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 animate-fade-in">
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4 self-start">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">{{ $editUnitId ? 'Edit Measurement Unit' : 'Add Measurement Unit' }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Define stock tracking units for bar pours, kitchen weights, and club supplies.</p>
+                    </div>
+
+                    <div class="space-y-4 pt-1">
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Unit Code</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Code</label>
                             <input type="text" wire:model="unitCode" {{ $editUnitId ? 'readonly' : '' }}
                                 placeholder="e.g. tray, keg, case"
-                                class="w-full rounded-xl border-slate-300 text-xs font-mono {{ $editUnitId ? 'bg-slate-100' : '' }}">
-                            @error('unitCode') <span class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
+                                class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none {{ $editUnitId ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-slate-50' }}">
+                            @error('unitCode') <span class="text-rose-600 text-[11px] font-semibold mt-1 block">{{ $message }}</span> @enderror
                         </div>
+
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Display Name</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Display Label</label>
                             <input type="text" wire:model="unitName" placeholder="e.g. Kegs (50L Draft)"
-                                class="w-full rounded-xl border-slate-300 text-xs">
-                            @error('unitName') <span class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            @error('unitName') <span class="text-rose-600 text-[11px] font-semibold mt-1 block">{{ $message }}</span> @enderror
                         </div>
-                        <div class="grid grid-cols-2 gap-2">
+
+                        <div class="grid grid-cols-2 gap-3">
                             <div>
-                                <label class="block font-bold text-slate-700 mb-1">Short Symbol</label>
-                                <input type="text" wire:model="unitSymbol" placeholder="keg" class="w-full rounded-xl border-slate-300 text-xs">
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Short Symbol</label>
+                                <input type="text" wire:model="unitSymbol" placeholder="keg"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
                             </div>
                             <div>
-                                <label class="block font-bold text-slate-700 mb-1">Decimal Places</label>
-                                <input type="number" min="0" max="3" wire:model="unitDecimalPlaces" class="w-full rounded-xl border-slate-300 text-xs font-mono">
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Decimal Places</label>
+                                <input type="number" min="0" max="3" wire:model="unitDecimalPlaces"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
                             </div>
                         </div>
-                        <label class="flex items-center gap-2 text-slate-700 font-semibold">
-                            <input type="checkbox" wire:model="unitIsActive" class="rounded border-slate-300 text-amber-600">
-                            <span>Active</span>
-                        </label>
-                        <div class="flex gap-2 pt-2">
+
+                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-700 cursor-pointer">
+                                <input type="checkbox" wire:model="unitIsActive" class="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                                <span>Active for Inventory &amp; Purchases</span>
+                            </label>
+                        </div>
+
+                        <div class="flex items-center gap-2.5 pt-2">
                             <button type="button" wire:click="saveUnit"
-                                class="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold cursor-pointer">
-                                {{ $editUnitId ? 'Update Unit' : 'Add Unit' }}
+                                class="flex-1 h-10 px-5 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl border border-amber-500/80 shadow-xs transition-all active:scale-98 cursor-pointer">
+                                <span>{{ $editUnitId ? 'Update Unit' : 'Add Unit' }}</span>
                             </button>
                             @if ($editUnitId)
                                 <button type="button" wire:click="resetUnitForm"
-                                    class="py-2 px-3 rounded-xl bg-slate-100 text-slate-700 font-bold cursor-pointer">
+                                    class="h-10 px-4 inline-flex items-center justify-center bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs cursor-pointer">
                                     Cancel
                                 </button>
                             @endif
@@ -152,66 +252,89 @@
                     </div>
                 </div>
 
-                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
-                    <h3 class="text-sm font-extrabold text-slate-900 mb-3">Inventory &amp; Dispense Units</h3>
-                    <table class="w-full text-xs text-left">
-                        <thead class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
-                            <tr>
-                                <th class="py-2 pr-3">Code</th>
-                                <th class="py-2 pr-3">Name</th>
-                                <th class="py-2 pr-3">Symbol</th>
-                                <th class="py-2 pr-3">Status</th>
-                                <th class="py-2 text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @foreach ($this->measurementUnits as $u)
+                <div class="lg:col-span-2 bg-white border border-slate-200 rounded-3xl shadow-xs overflow-hidden self-start">
+                    <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">Inventory &amp; Dispense Units</h3>
+                            <p class="text-[11px] text-slate-500">Units selectable across Inventory Master, Tariffs, and Goods Receipt Notes.</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-slate-100 text-slate-700 shrink-0">{{ $this->measurementUnits->count() }} Units</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase font-bold text-slate-600">
                                 <tr>
-                                    <td class="py-2.5 pr-3 font-mono font-bold">{{ $u->code }}</td>
-                                    <td class="py-2.5 pr-3 font-semibold">{{ $u->name }}</td>
-                                    <td class="py-2.5 pr-3 font-mono">{{ $u->symbol }}</td>
-                                    <td class="py-2.5 pr-3">{{ $u->is_active ? 'Active' : 'Inactive' }}</td>
-                                    <td class="py-2.5 text-right">
-                                        <button type="button" wire:click="editUnit({{ $u->id }})" class="text-amber-700 font-bold hover:underline cursor-pointer">Edit</button>
-                                    </td>
+                                    <th class="px-4 py-3">Code</th>
+                                    <th class="px-4 py-3">Display Label</th>
+                                    <th class="px-4 py-3">Symbol</th>
+                                    <th class="px-4 py-3">Status</th>
+                                    <th class="px-4 py-3 text-right">Action</th>
                                 </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($this->measurementUnits as $u)
+                                    <tr class="hover:bg-slate-50/80 transition-colors">
+                                        <td class="px-4 py-3 font-mono font-bold text-slate-700">{{ $u->code }}</td>
+                                        <td class="px-4 py-3 font-bold text-slate-900">{{ $u->name }}</td>
+                                        <td class="px-4 py-3 font-mono text-slate-600">{{ $u->symbol }}</td>
+                                        <td class="px-4 py-3">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $u->is_active ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200' }}">
+                                                {{ $u->is_active ? 'Active' : 'Inactive' }}
+                                            </span>
+                                        </td>
+                                        <td class="px-4 py-3 text-right">
+                                            <button type="button" wire:click="editUnit({{ $u->id }})" class="text-xs font-bold text-amber-700 hover:text-amber-900 hover:underline cursor-pointer">Edit</button>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         @endif
 
-        <!-- TAB 3: GST TAX SLABS -->
+        <!-- ================================================================= -->
+        <!-- TAB 3: GST TAX SLABS                                              -->
+        <!-- ================================================================= -->
         @if ($activeTab === 'tax_slabs')
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                    <h3 class="text-sm font-extrabold text-slate-900">{{ $editSlabId ? 'Edit Tax Slab' : 'Add GST / Tax Slab' }}</h3>
-                    <div class="space-y-3 text-xs">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 animate-fade-in">
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4 self-start">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">{{ $editSlabId ? 'Edit GST Tax Slab' : 'Add GST / Tax Slab' }}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Configure statutory GST percentages available in Menu Tariffs, Bills, and Purchase Receipts.</p>
+                    </div>
+
+                    <div class="space-y-4 pt-1">
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Tax Rate (%)</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tax Rate (%)</label>
                             <input type="number" step="0.01" min="0" max="100" wire:model="slabRate" placeholder="e.g. 18.00"
-                                class="w-full rounded-xl border-slate-300 text-xs font-mono">
-                            @error('slabRate') <span class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            @error('slabRate') <span class="text-rose-600 text-[11px] font-semibold mt-1 block">{{ $message }}</span> @enderror
                         </div>
+
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Display Label</label>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Display Label</label>
                             <input type="text" wire:model="slabLabel" placeholder="e.g. 18% (Standard Club Services)"
-                                class="w-full rounded-xl border-slate-300 text-xs">
-                            @error('slabLabel') <span class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            @error('slabLabel') <span class="text-rose-600 text-[11px] font-semibold mt-1 block">{{ $message }}</span> @enderror
                         </div>
-                        <label class="flex items-center gap-2 text-slate-700 font-semibold">
-                            <input type="checkbox" wire:model="slabIsActive" class="rounded border-slate-300 text-amber-600">
-                            <span>Active</span>
-                        </label>
-                        <div class="flex gap-2 pt-2">
+
+                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-700 cursor-pointer">
+                                <input type="checkbox" wire:model="slabIsActive" class="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                                <span>Active in Tax Dropdowns</span>
+                            </label>
+                        </div>
+
+                        <div class="flex items-center gap-2.5 pt-2">
                             <button type="button" wire:click="saveTaxSlab"
-                                class="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold cursor-pointer">
-                                {{ $editSlabId ? 'Update Slab' : 'Add Tax Slab' }}
+                                class="flex-1 h-10 px-5 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl border border-amber-500/80 shadow-xs transition-all active:scale-98 cursor-pointer">
+                                <span>{{ $editSlabId ? 'Update Slab' : 'Add Tax Slab' }}</span>
                             </button>
                             @if ($editSlabId)
                                 <button type="button" wire:click="resetTaxSlabForm"
-                                    class="py-2 px-3 rounded-xl bg-slate-100 text-slate-700 font-bold cursor-pointer">
+                                    class="h-10 px-4 inline-flex items-center justify-center bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs cursor-pointer">
                                     Cancel
                                 </button>
                             @endif
@@ -219,101 +342,153 @@
                     </div>
                 </div>
 
-                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
-                    <h3 class="text-sm font-extrabold text-slate-900 mb-3">Configured GST / Tax Slabs</h3>
-                    <table class="w-full text-xs text-left">
-                        <thead class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
-                            <tr>
-                                <th class="py-2 pr-3">Rate %</th>
-                                <th class="py-2 pr-3">Label</th>
-                                <th class="py-2 pr-3">Status</th>
-                                <th class="py-2 text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @foreach ($this->taxSlabs as $s)
+                <div class="lg:col-span-2 bg-white border border-slate-200 rounded-3xl shadow-xs overflow-hidden self-start">
+                    <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">Configured GST / Tax Slabs</h3>
+                            <p class="text-[11px] text-slate-500">Rates automatically split 50:50 into CGST and SGST on invoices and reports.</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-slate-100 text-slate-700 shrink-0">{{ $this->taxSlabs->count() }} Slabs</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase font-bold text-slate-600">
                                 <tr>
-                                    <td class="py-2.5 pr-3 font-mono font-bold">{{ number_format((float) $s->rate_percent, 2) }}%</td>
-                                    <td class="py-2.5 pr-3 font-semibold">{{ $s->label }}</td>
-                                    <td class="py-2.5 pr-3">{{ $s->is_active ? 'Active' : 'Inactive' }}</td>
-                                    <td class="py-2.5 text-right">
-                                        <button type="button" wire:click="editTaxSlab({{ $s->id }})" class="text-amber-700 font-bold hover:underline cursor-pointer">Edit</button>
-                                    </td>
+                                    <th class="px-4 py-3">Rate %</th>
+                                    <th class="px-4 py-3">Display Label</th>
+                                    <th class="px-4 py-3">Status</th>
+                                    <th class="px-4 py-3 text-right">Action</th>
                                 </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($this->taxSlabs as $s)
+                                    <tr class="hover:bg-slate-50/80 transition-colors">
+                                        <td class="px-4 py-3 font-mono font-bold text-slate-900">{{ number_format((float) $s->rate_percent, 2) }}%</td>
+                                        <td class="px-4 py-3 font-semibold text-slate-800">{{ $s->label }}</td>
+                                        <td class="px-4 py-3">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $s->is_active ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200' }}">
+                                                {{ $s->is_active ? 'Active' : 'Inactive' }}
+                                            </span>
+                                        </td>
+                                        <td class="px-4 py-3 text-right">
+                                            <button type="button" wire:click="editTaxSlab({{ $s->id }})" class="text-xs font-bold text-amber-700 hover:text-amber-900 hover:underline cursor-pointer">Edit</button>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         @endif
 
-        <!-- TAB 4: CHECKLISTS, MEMBER LISTS & HALL PRESETS -->
+        <!-- ================================================================= -->
+        <!-- TAB 4: CHECKLISTS, MEMBER LISTS & HALL PRESETS                    -->
+        <!-- ================================================================= -->
         @if ($activeTab === 'club_lists')
-            <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-6">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+            <div class="space-y-5 animate-fade-in">
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-5">
                     <div>
-                        <label class="block font-extrabold text-slate-800 mb-1">Housekeeping Inspection Checklist (1 item per line)</label>
-                        <textarea rows="5" wire:model="housekeepingChecklistText" class="w-full rounded-xl border-slate-300 text-xs"></textarea>
+                        <h3 class="text-sm font-extrabold text-slate-900">Housekeeping Checklists &amp; Member Profile Lists</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Enter one item per line. Changes apply immediately to Housekeeping Board, Member Admission, and Guest forms.</p>
                     </div>
-                    <div>
-                        <label class="block font-extrabold text-slate-800 mb-1">Managing Committee Portfolios (1 role per line)</label>
-                        <textarea rows="5" wire:model="committeeRolesText" class="w-full rounded-xl border-slate-300 text-xs"></textarea>
-                    </div>
-                    <div>
-                        <label class="block font-extrabold text-slate-800 mb-1">Member Salutations / Titles (1 per line)</label>
-                        <textarea rows="4" wire:model="memberTitlesText" class="w-full rounded-xl border-slate-300 text-xs"></textarea>
-                    </div>
-                    <div>
-                        <label class="block font-extrabold text-slate-800 mb-1">Accepted KYC ID Proof Types (1 per line)</label>
-                        <textarea rows="4" wire:model="idProofTypesText" class="w-full rounded-xl border-slate-300 text-xs"></textarea>
-                    </div>
-                    <div>
-                        <label class="block font-extrabold text-slate-800 mb-1">Dependent Relationship Types (1 per line)</label>
-                        <textarea rows="3" wire:model="dependentRelationsText" class="w-full rounded-xl border-slate-300 text-xs"></textarea>
-                    </div>
-                    <div>
-                        <label class="block font-extrabold text-slate-800 mb-1">Accommodation / Room Rack Title Override (Optional)</label>
-                        <input type="text" wire:model="roomRackLabel" placeholder="Leave blank to auto-detect from active rooms (e.g. Guest Rooms (201–212))"
-                            class="w-full rounded-xl border-slate-300 text-xs">
-                        <p class="text-[11px] text-slate-500 mt-1">Auto-detects room codes when left empty.</p>
-                    </div>
-                </div>
 
-                <div class="border-t border-slate-200 pt-5 space-y-3 text-xs">
-                    <h4 class="font-extrabold text-slate-900">Banquet Hall Standard Session Timings</h4>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                            <div class="font-bold text-slate-700">Morning Session</div>
-                            <input type="text" wire:model="morningLabel" class="w-full rounded-lg border-slate-300 text-xs">
-                            <div class="grid grid-cols-2 gap-2">
-                                <input type="time" wire:model="morningStart" class="rounded-lg border-slate-300 text-xs font-mono">
-                                <input type="time" wire:model="morningEnd" class="rounded-lg border-slate-300 text-xs font-mono">
-                            </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Housekeeping Inspection Checklist</label>
+                            <textarea rows="5" wire:model="housekeepingChecklistText"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
+                            <span class="text-[10px] text-slate-400 mt-1 block">Checklist items shown when clearing a dirty guest room.</span>
                         </div>
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                            <div class="font-bold text-slate-700">Evening Session</div>
-                            <input type="text" wire:model="eveningLabel" class="w-full rounded-lg border-slate-300 text-xs">
-                            <div class="grid grid-cols-2 gap-2">
-                                <input type="time" wire:model="eveningStart" class="rounded-lg border-slate-300 text-xs font-mono">
-                                <input type="time" wire:model="eveningEnd" class="rounded-lg border-slate-300 text-xs font-mono">
-                            </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Managing Committee Portfolios</label>
+                            <textarea rows="5" wire:model="committeeRolesText"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
+                            <span class="text-[10px] text-slate-400 mt-1 block">Governance roles selectable on Member profiles.</span>
                         </div>
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                            <div class="font-bold text-slate-700">Full-Day Session</div>
-                            <input type="text" wire:model="fullDayLabel" class="w-full rounded-lg border-slate-300 text-xs">
-                            <div class="grid grid-cols-2 gap-2">
-                                <input type="time" wire:model="fullDayStart" class="rounded-lg border-slate-300 text-xs font-mono">
-                                <input type="time" wire:model="fullDayEnd" class="rounded-lg border-slate-300 text-xs font-mono">
-                            </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Member Salutations / Titles</label>
+                            <textarea rows="4" wire:model="memberTitlesText"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Accepted KYC ID Proof Types</label>
+                            <textarea rows="4" wire:model="idProofTypesText"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Dependent Relationship Types</label>
+                            <textarea rows="3" wire:model="dependentRelationsText"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Room Rack Title Override (Optional)</label>
+                            <input type="text" wire:model="roomRackLabel"
+                                placeholder="Leave blank to auto-detect from active room codes (e.g. Guest Rooms (201–212))"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <span class="text-[10px] text-slate-400 mt-1 block">Automatically derives room number range from Facilities Master when left blank.</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="flex justify-end">
-                    <button type="button" wire:click="saveClubLists"
-                        class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer">
-                        Save Club Lists &amp; Presets
-                    </button>
+                <div class="p-6 bg-white border border-slate-200 rounded-3xl shadow-xs space-y-4">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900">Banquet Hall Standard Session Timings</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Presets shown on the Halls &amp; Event Venues schedule alongside custom hourly slots.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                            <div class="text-xs font-extrabold text-slate-800">Morning Session</div>
+                            <input type="text" wire:model="morningLabel"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="time" wire:model="morningStart"
+                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                <input type="time" wire:model="morningEnd"
+                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                            </div>
+                        </div>
+
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                            <div class="text-xs font-extrabold text-slate-800">Evening Session</div>
+                            <input type="text" wire:model="eveningLabel"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="time" wire:model="eveningStart"
+                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                <input type="time" wire:model="eveningEnd"
+                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                            </div>
+                        </div>
+
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                            <div class="text-xs font-extrabold text-slate-800">Full-Day Session</div>
+                            <input type="text" wire:model="fullDayLabel"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="time" wire:model="fullDayStart"
+                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                                <input type="time" wire:model="fullDayEnd"
+                                    class="px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end pt-2">
+                        <button type="button" wire:click="saveClubLists"
+                            class="h-10 px-5 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl border border-amber-500/80 shadow-xs transition-all active:scale-98 cursor-pointer">
+                            <svg class="w-4 h-4 text-slate-950 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
+                            </svg>
+                            <span>Save Lists &amp; Presets</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         @endif
